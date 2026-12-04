@@ -316,6 +316,7 @@ const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> 
         id: "forma",
         label: "Forma workbench",
         href: "/forma/",
+        external: true,
         icon: ListTree,
       },
       {

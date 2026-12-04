@@ -322,7 +322,7 @@ const rowView = (
     .id(ids.text(row.id))
     .class("fw-outliner__text")
     .attr("rows", "1")
-    .value(row.text)
+    .prop("defaultValue", row.text)
     .attr("aria-label", `Item text, level ${row.depth + 1}`)
     .attr("spellcheck", String(inputs.spellcheck ?? true))
     .attr("data-outline-text", "true");
@@ -472,7 +472,7 @@ const placeholderView = (
       h.textarea
         .class("fw-outliner__text")
         .attr("rows", "1")
-        .value("")
+        .prop("defaultValue", "")
         .attr("placeholder", placeholder.label)
         .attr("aria-label", name)
         .attr("spellcheck", String(inputs.spellcheck ?? true))

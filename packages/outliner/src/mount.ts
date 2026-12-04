@@ -164,6 +164,7 @@ export const Surface = Mount.makeStream("OutlinerSurface", {}, (element: HTMLEle
           const unacknowledged = new Map<string, Typed[]>();
           let composing = false;
           const acknowledge = (next: Model) => {
+            const ids = domIds(next.id);
             for (const [id, typed] of unacknowledged) {
               const text = find(next.items, id)?.text;
               const at = text === undefined ? -1 : typed.findIndex((entry) => entry.value === text);
@@ -176,7 +177,7 @@ export const Surface = Mount.makeStream("OutlinerSurface", {}, (element: HTMLEle
               unacknowledged.set(id, ahead);
               const newest = ahead[ahead.length - 1]!;
               queueMicrotask(() => {
-                const element = doc.getElementById(domIds(next.id).text(id));
+                const element = doc.getElementById(ids.text(id));
                 if (!(element instanceof HTMLTextAreaElement) || composing) return;
                 if (element.value === newest.value) return;
                 element.value = newest.value;
@@ -185,6 +186,23 @@ export const Surface = Mount.makeStream("OutlinerSurface", {}, (element: HTMLEle
                 }
               });
             }
+            // Sync programmatic updates (undo, redo, paste, completion, project switch)
+            // without using a controlled `value` prop that reverts in-flight keystrokes.
+            queueMicrotask(() => {
+              if (disposed || composing) return;
+              const syncItems = (items: ReadonlyArray<(typeof next.items)[number]>) => {
+                for (const item of items) {
+                  if (!unacknowledged.has(item.id)) {
+                    const element = doc.getElementById(ids.text(item.id));
+                    if (element instanceof HTMLTextAreaElement && element.value !== item.text) {
+                      element.value = item.text;
+                    }
+                  }
+                  if (item.children.length > 0) syncItems(item.children);
+                }
+              };
+              syncItems(next.items);
+            });
           };
           Object.defineProperty(host, MODEL_PROPERTY, {
             configurable: true,

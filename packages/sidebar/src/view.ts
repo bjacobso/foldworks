@@ -15,6 +15,8 @@ import { styles } from "./styles";
  */
 export type NavigationTarget<ParentMessage> = Readonly<{
   href?: string;
+  /** Opt out of client-side router interception (`rel="external"`). */
+  external?: boolean;
   onClick?: ParentMessage;
 }>;
 
@@ -110,6 +112,7 @@ const navigationControl = <ParentMessage>(
   }
 
   let el = h.a.pipe(applySx(...recipe)).attr("href", target.href);
+  if (target.external === true) el = el.attr("rel", "external");
   for (const [name, value] of Object.entries(attrs)) {
     el = el.attr(name as any, value);
   }
