@@ -134,6 +134,13 @@ export const view = <Message, R = never>(
     view: (parts) => {
       let viewport = parts
         .viewport(h.div)
+        .style({
+          border: "none",
+          margin: "0",
+          padding: "0",
+          background: "transparent",
+          overflow: "visible",
+        })
         .pipe(
           applySlot(
             config.slotProps?.viewport,
