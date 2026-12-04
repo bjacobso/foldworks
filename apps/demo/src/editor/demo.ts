@@ -15,39 +15,24 @@ const ProjectReference: BlockDefinition = {
     ["Planning", "In progress", "Complete"].includes(attrs.status ?? ""),
   portable: (node) => `${node.attrs.label} (${node.attrs.status})`,
   view: (node, h) =>
-    h.div(
-      [h.Class("editor-demo-project")],
-      [
-        h.span(
-          [h.Class("editor-demo-project__icon"), h.AriaHidden(true)],
-          ["↗"],
-        ),
-        h.div(
-          [],
-          [
-            h.small([], ["PROJECT REFERENCE"]),
-            h.input([
-              h.AriaLabel("Project label"),
-              h.Value(node.attrs.label ?? ""),
-              h.OnChange((value) =>
-                Message.Attributes({ id: node.id, key: "label", value }),
-              ),
-            ]),
-          ],
-        ),
-        h.select(
-          [
-            h.AriaLabel("Project status"),
-            h.Value(node.attrs.status ?? "Planning"),
-            h.OnChange((value) =>
-              Message.Attributes({ id: node.id, key: "status", value }),
-            ),
-          ],
-          ["Planning", "In progress", "Complete"].map((value) =>
-            h.option([h.Value(value)], [value]),
+    h.div.class("editor-demo-project").children(
+      h.span.class("editor-demo-project__icon").attr("aria-hidden", "true").children("↗"),
+      h.div(
+        h.small("PROJECT REFERENCE"),
+        h.input
+          .attr("aria-label", "Project label")
+          .value(node.attrs.label ?? "")
+          .on("change", ({ value }) => Message.Attributes({ id: node.id, key: "label", value })),
+      ),
+      h.select
+        .attr("aria-label", "Project status")
+        .value(node.attrs.status ?? "Planning")
+        .on("change", ({ value }) => Message.Attributes({ id: node.id, key: "status", value }))
+        .children(
+          ...["Planning", "In progress", "Complete"].map((value) =>
+            h.option.attr("value", value).children(value),
           ),
         ),
-      ],
     ),
 };
 

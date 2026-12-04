@@ -1,25 +1,23 @@
-import { Schema as S, Stream } from "effect";
-import { Subscription } from "foldkit";
+import { Stream } from "effect";
+import { Subscription } from "effect/ui";
 import { Agent } from "@foldworks/agent";
 
 import { scenarioStream } from "./scenario";
 
-export const subscriptions = Subscription.make<Agent.Model, Agent.Message>()((entry) => ({
-  agentStream: entry(
-    {
-      runId: S.String,
-      segment: S.Union([Agent.Segment, S.Literal("None")]),
-      modelId: S.String,
-    },
-    {
-      modelToDependencies: (model) => model.runState._tag === "Streaming"
-        ? { runId: model.runState.runId, segment: model.runState.segment, modelId: model.selectedModel }
-        : { runId: "", segment: "None" as const, modelId: model.selectedModel },
-      dependenciesToStream: ({ runId, segment, modelId }) => segment === "None"
-        ? Stream.empty
-        : scenarioStream(segment, runId, modelId).pipe(
-            Stream.map((envelope) => Agent.Message.ReceivedStreamEvent({ envelope })),
-          ),
-    },
-  ),
-}));
+export const subscriptions = (
+  model: Agent.Model,
+): ReadonlyArray<Subscription.Subscription<Agent.Message>> => {
+  if (model.runState._tag !== "Streaming") return [];
+  const { runId, segment } = model.runState;
+  const modelId = model.selectedModel;
+  return [
+    Subscription.make(
+      "agentStream",
+      [runId, segment, modelId] as const,
+      ([nextRunId, nextSegment, nextModelId]) =>
+        scenarioStream(nextSegment, nextRunId, nextModelId).pipe(
+          Stream.map((envelope) => Agent.Message.ReceivedStreamEvent({ envelope })),
+        ),
+    ),
+  ];
+};

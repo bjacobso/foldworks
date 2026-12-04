@@ -1,12 +1,17 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   SelectedFile: { path: S.String },
   ChangedMode: { mode: S.Literals(["Unified", "Split"]) },
   SelectedLine: { path: S.String, side: S.Literals(["old", "new"]), line: S.Number },
   StartedSelection: { path: S.String, side: S.Literals(["old", "new"]), line: S.Number },
-  ExtendedSelection: { path: S.String, side: S.Literals(["old", "new"]), line: S.Number, method: S.Literals(["Pointer", "Keyboard"]) },
+  ExtendedSelection: {
+    path: S.String,
+    side: S.Literals(["old", "new"]),
+    line: S.Number,
+    method: S.Literals(["Pointer", "Keyboard"]),
+  },
   EndedSelection: {},
   ChangedDraft: { value: S.String },
   SubmittedComment: {},

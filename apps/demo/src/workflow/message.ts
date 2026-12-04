@@ -1,11 +1,10 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 
-import { Dialog } from "@foldkit/ui";
 import { Workflow } from "@foldworks/workflow";
 import { WorkflowOrientation } from "../app/route";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   CompletedExportDocument: {},
   CompletedImportDocument: { json: S.String },
   CancelledImportDocument: {},
@@ -16,7 +15,7 @@ export const Message = defineMessageUnion({
   ClickedImportDocument: {},
   GotWorkflowMessage: { message: Workflow.Message },
   SelectedOrientation: { orientation: WorkflowOrientation },
-  GotInspectorMessage: { message: Dialog.Message },
+  ClosedInspector: {},
   ClickedNode: { nodeId: S.String },
   ClickedQuickAdd: { locationId: S.String },
   ChangedSelectedNodeTitle: { value: S.String },
@@ -28,7 +27,7 @@ export const Message = defineMessageUnion({
 });
 export type Message = typeof Message.Type;
 
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   Changed: {},
   RequestedOrientation: { orientation: WorkflowOrientation },
 });

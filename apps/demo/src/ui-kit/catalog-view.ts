@@ -1,10 +1,24 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
-
+import {
+  Eye,
+  EyeOff,
+  FileText,
+  Folder,
+  Inbox,
+  Paperclip,
+  Search,
+  Settings,
+  User,
+} from "@lucide/icons";
+import { Schema as S } from "effect";
+import { UiSchema, type View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { highlight } from "@foldworks/code-editor";
 import {
   Accordion,
   Alert,
   AlertDialog,
   AppHeader,
+  applySx,
   AspectRatio,
   Attachment,
   Avatar,
@@ -29,6 +43,7 @@ import {
   Form,
   Heading,
   HoverCard,
+  Icon,
   Input,
   InputGroup,
   InputOtp,
@@ -55,10 +70,10 @@ import {
   Sheet,
   Sidebar,
   Skeleton,
-  SplitView,
   Slider,
   Sonner,
   Spinner,
+  SplitView,
   Stat,
   Stateful,
   Stepper,
@@ -72,22 +87,7 @@ import {
   Tooltip,
   VisuallyHidden,
 } from "@foldworks/ui";
-import { highlight } from "@foldworks/code-editor";
-import {
-  Eye,
-  EyeOff,
-  FileText,
-  Folder,
-  Inbox,
-  Paperclip,
-  Search,
-  Settings,
-  User,
-} from "@lucide/icons";
-import { Icon } from "@foldworks/ui";
 
-import { Message } from "./message";
-import { catalogSnippet, type Model } from "./model";
 import {
   AccountTabs,
   ActionMenu,
@@ -95,22 +95,77 @@ import {
   DepartmentSelect,
   ToolCombobox,
 } from "./components";
-import { className, uiKitStyles as styles } from "./styles";
+import { Message } from "./message";
+import { catalogSnippet, type Model, ToastVariant } from "./model";
+import { uiKitStyles as styles } from "./styles";
 
 const action = (label: string) => Message.ClickedAction({ action: label });
 const toggleComponent = (component: string, isOpen: boolean) =>
   Message.ToggledComponent({ component, isOpen });
 
+const ToastTriggerMessage = UiSchema.TaggedEnum({
+  Clicked: { variant: ToastVariant },
+});
+
+const ToastTriggerEvents = UiSchema.TaggedEnum({
+  Requested: { variant: ToastVariant },
+});
+
+const ToastTriggers = Html.component({
+  name: "CatalogToastTriggers",
+  model: S.Struct({ count: S.Int }),
+  message: ToastTriggerMessage,
+  events: ToastTriggerEvents,
+}).make({
+  init: () => ({ count: 0 }),
+  update: ($, message) =>
+    ToastTriggerMessage.match(message, {
+      Clicked: ({ variant }) => {
+        const next = $.model.count + 1;
+        return $.evolve({ count: next })
+          .send(Stateful.Toast.Headless, {
+            _tag: "RequestedAdd",
+            toast: {
+              id: `catalog-toast-${next}`,
+              title: `${variant[0]!.toUpperCase()}${variant.slice(1)} notification`,
+              description: "Hover to pause the timer or use Dismiss to remove it.",
+              type: variant,
+            },
+          })
+          .emit(ToastTriggerEvents.Requested({ variant }));
+      },
+    }),
+  view: (h) =>
+    Layout.Row.view(
+      {
+        gap: "sm",
+        wrap: true,
+        children: (["info", "success", "warning", "error"] as const).map((variant) =>
+          Button.view(
+            {
+              label: `${variant[0]!.toUpperCase()}${variant.slice(1)} toast`,
+              size: "sm",
+              variant:
+                variant === "error" ? "danger" : variant === "success" ? "primary" : "outline",
+              onClick: ToastTriggerMessage.Clicked({ variant }),
+            },
+            h,
+          ),
+        ),
+      },
+      h,
+    ),
+});
+
 const section = (
   title: string,
-  children: ReadonlyArray<Html | string>,
-  h: HtmlBuilder<Message>,
+  children: ReadonlyArray<View.Input<Message>>,
+  h: Html.H<Message>,
   wide = false,
-): Html =>
-  h.section(
-    [h.Class(className(styles.catalogSection, wide ? styles.catalogSectionWide : {}))],
-    [h.h3([h.Class(className(styles.catalogHeading))], [title]), ...children],
-  );
+): View.Content<Message> =>
+  h.section
+    .pipe(applySx(styles.catalogSection, wide && styles.catalogSectionWide))
+    .children(h.h3.pipe(applySx(styles.catalogHeading)).children(title), ...children);
 
 const departmentOptions = [
   { value: "Engineering", label: "Engineering", group: "Product" },
@@ -125,7 +180,7 @@ const toolOptions = [
   { value: "Toast", label: "Toast", group: "Feedback" },
 ] as const;
 
-const foundations = (model: Model, h: HtmlBuilder<Message>): Html =>
+const foundations = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "First-principles foundations",
     [
@@ -167,7 +222,7 @@ const foundations = (model: Model, h: HtmlBuilder<Message>): Html =>
                       gap: { base: "sm", lg: "lg" },
                       responsiveTo: "container",
                       children: ["Container query", "Responsive gap", "One-to-twelve columns"].map(
-                        (label) => h.div([h.Class(className(styles.catalogTile))], [label]),
+                        (label) => h.div.pipe(applySx(styles.catalogTile)).children(label),
                       ),
                     },
                     h,
@@ -242,7 +297,7 @@ const foundations = (model: Model, h: HtmlBuilder<Message>): Html =>
     true,
   );
 
-const statefulFoundations = (model: Model, h: HtmlBuilder<Message>): Html =>
+const statefulFoundations = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "Stateful floating primitives",
     [
@@ -250,87 +305,80 @@ const statefulFoundations = (model: Model, h: HtmlBuilder<Message>): Html =>
         {
           tone: "muted",
           children: [
-            "These examples run Foldkit state machines for keyboard navigation, focus return, dismissal, collision-aware anchoring, and timed lifecycle behavior.",
+            "These examples run headless Effect UI state machines for keyboard navigation, focus return, dismissal, collision-aware anchoring, and timed lifecycle behavior.",
           ],
         },
         h,
       ),
-      h.div(
-        [h.Class(className(styles.catalogOverlayButtons))],
-        [
-          h.submodel({
-            slotId: model.actionMenu.id,
-            model: model.actionMenu,
-            view: ActionMenu.view,
-            viewInputs: Stateful.Menu.styledViewInputs(
+      h.div.pipe(applySx(styles.catalogOverlayButtons)).children(
+        ActionMenu.view(
+          {
+            key: "catalog-action-menu",
+            open: model.isActionMenuOpen,
+            trigger: ["Stateful menu"],
+            ariaLabel: "Document actions",
+            items: [
               {
-                trigger: ["Stateful menu"],
-                ariaLabel: "Document actions",
-                items: [
-                  {
-                    value: "Edit",
-                    label: "Edit document",
-                    group: "Document",
-                    shortcut: "⌘E",
-                    media: [Icon.view({ icon: FileText, size: 15 }, h)],
-                  },
-                  { value: "Duplicate", label: "Duplicate", group: "Document", shortcut: "⌘D" },
-                  { value: "Delete", label: "Delete", group: "Danger zone", isDestructive: true },
-                ],
+                value: "Edit",
+                label: "Edit document",
+                group: "Document",
+                shortcut: "⌘E",
+                media: [Icon.view({ icon: FileText, size: 15 }, h)],
               },
-              h,
-            ),
-            toParentMessage: (message) => Message.GotActionMenuMessage({ message }),
-          }),
-          h.submodel({
-            slotId: model.popover.id,
-            model: model.popover,
-            view: Stateful.Popover.view,
-            viewInputs: Stateful.Popover.styledViewInputs(
-              {
-                trigger: ["Stateful popover"],
-                ariaLabel: "Deployment details",
-                showArrow: true,
-                anchor: { placement: "bottom-start" },
-                content: [
-                  Layout.Stack.view(
-                    {
-                      gap: "sm",
-                      children: [
-                        Heading.view({ level: 5, size: "sm", children: ["Deployment details"] }, h),
-                        Text.view(
-                          {
-                            size: "sm",
-                            tone: "muted",
-                            children: ["Anchored, portaled, focus-managed content."],
-                          },
-                          h,
-                        ),
-                        Tag.view({ label: "Ready", tone: "success" }, h),
-                      ],
-                    },
-                    h,
-                  ),
-                ],
-              },
-              h,
-            ),
-            toParentMessage: (message) => Message.GotPopoverMessage({ message }),
-          }),
-          h.submodel({
-            slotId: model.tooltip.id,
-            model: model.tooltip,
-            view: Stateful.Tooltip.view,
-            viewInputs: Stateful.Tooltip.styledViewInputs(
-              {
-                trigger: ["Hover or focus"],
-                label: "Escape dismisses this collision-aware tooltip",
-              },
-              h,
-            ),
-            toParentMessage: (message) => Message.GotTooltipMessage({ message }),
-          }),
-        ],
+              { value: "Duplicate", label: "Duplicate", group: "Document", shortcut: "⌘D" },
+              { value: "Delete", label: "Delete", group: "Danger zone", isDestructive: true },
+            ],
+            onOpen: () => Message.SetActionMenuOpen({ open: true }),
+            onClose: () => Message.SetActionMenuOpen({ open: false }),
+            onPick: (value) => Message.SelectedActionMenu({ value }),
+          },
+          h,
+        ),
+        Stateful.Popover.view(
+          {
+            key: "catalog-stateful-popover",
+            open: model.isPopoverOpen,
+            trigger: ["Stateful popover"],
+            ariaLabel: "Deployment details",
+            showArrow: true,
+            anchor: { side: "bottom", align: "start" },
+            onOpen: () => Message.SetPopoverOpen({ open: true }),
+            onClose: () => Message.SetPopoverOpen({ open: false }),
+            content: [
+              Layout.Stack.view(
+                {
+                  gap: "sm",
+                  children: [
+                    Heading.view({ level: 5, size: "sm", children: ["Deployment details"] }, h),
+                    Text.view(
+                      {
+                        size: "sm",
+                        tone: "muted",
+                        children: ["Anchored, portaled, focus-managed content."],
+                      },
+                      h,
+                    ),
+                    Tag.view({ label: "Ready", tone: "success" }, h),
+                  ],
+                },
+                h,
+              ),
+            ],
+          },
+          h,
+        ),
+        Stateful.Tooltip.view(
+          {
+            key: "catalog-stateful-tooltip",
+            open: model.isTooltipOpen,
+            delay: 250,
+            trigger: ["Hover or focus"],
+            label: "Escape dismisses this collision-aware tooltip",
+            onOpen: () => Message.SetTooltipOpen({ open: true }),
+            onClose: () => Message.SetTooltipOpen({ open: false }),
+          },
+          h,
+        ),
       ),
       Layout.Grid.view(
         {
@@ -343,28 +391,32 @@ const statefulFoundations = (model: Model, h: HtmlBuilder<Message>): Html =>
                 children: [
                   Label.view(
                     {
-                      for: Stateful.Combobox.inputId(model.departmentCombobox.id),
+                      for: "catalog-department-combobox",
                       children: ["Single-select combobox"],
                     },
                     h,
                   ),
-                  h.submodel({
-                    slotId: model.departmentCombobox.id,
-                    model: model.departmentCombobox,
-                    view: DepartmentCombobox.view,
-                    viewInputs: Stateful.Combobox.styledViewInputs(
-                      {
-                        options: departmentOptions,
-                        query: model.departmentCombobox.inputValue,
-                        value: model.department,
-                        ariaLabel: "Department combobox",
-                        name: "stateful-department",
-                        openOnFocus: true,
-                      },
-                      h,
-                    ),
-                    toParentMessage: (message) => Message.GotComboboxMessage({ message }),
-                  }),
+                  DepartmentCombobox.view(
+                    {
+                      key: "catalog-department-combobox",
+                      id: "catalog-department-combobox",
+                      open: model.isDepartmentComboboxOpen,
+                      options: departmentOptions,
+                      query: model.departmentComboboxQuery,
+                      value: model.department,
+                      ariaLabel: "Department combobox",
+                      name: "stateful-department",
+                      openOnFocus: true,
+                      onOpen: () => Message.SetDepartmentComboboxOpen({ open: true }),
+                      onClose: () => Message.SetDepartmentComboboxOpen({ open: false }),
+                      onInputChange: (query) => Message.ChangedDepartmentComboboxQuery({ query }),
+                      onSelect: (value) =>
+                        Message.SelectedDepartmentCombobox({
+                          value: Array.isArray(value) ? (value[0] ?? null) : value,
+                        }),
+                    },
+                    h,
+                  ),
                   Text.view(
                     { size: "sm", tone: "muted", children: [`Selected: ${model.department}`] },
                     h,
@@ -379,28 +431,33 @@ const statefulFoundations = (model: Model, h: HtmlBuilder<Message>): Html =>
                 children: [
                   Label.view(
                     {
-                      for: Stateful.Combobox.inputId(model.toolCombobox.id),
+                      for: "catalog-tool-combobox",
                       children: ["Multi-select combobox"],
                     },
                     h,
                   ),
-                  h.submodel({
-                    slotId: model.toolCombobox.id,
-                    model: model.toolCombobox,
-                    view: ToolCombobox.view,
-                    viewInputs: Stateful.Combobox.Multi.styledViewInputs(
-                      {
-                        options: toolOptions,
-                        query: model.toolCombobox.inputValue,
-                        values: model.selectedTools,
-                        ariaLabel: "UI tools combobox",
-                        name: "stateful-tools",
-                        openOnFocus: true,
-                      },
-                      h,
-                    ),
-                    toParentMessage: (message) => Message.GotMultiComboboxMessage({ message }),
-                  }),
+                  ToolCombobox.view(
+                    {
+                      key: "catalog-tool-combobox",
+                      id: "catalog-tool-combobox",
+                      open: model.isToolComboboxOpen,
+                      multiple: true,
+                      options: toolOptions,
+                      query: model.toolComboboxQuery,
+                      value: model.selectedTools,
+                      ariaLabel: "UI tools combobox",
+                      name: "stateful-tools",
+                      openOnFocus: true,
+                      onOpen: () => Message.SetToolComboboxOpen({ open: true }),
+                      onClose: () => Message.SetToolComboboxOpen({ open: false }),
+                      onInputChange: (query) => Message.ChangedToolComboboxQuery({ query }),
+                      onSelect: (value) =>
+                        Message.SelectedToolsCombobox({
+                          values: Array.isArray(value) ? [...value] : value === null ? [] : [value],
+                        }),
+                    },
+                    h,
+                  ),
                   Layout.Row.view(
                     {
                       gap: "xs",
@@ -426,41 +483,29 @@ const statefulFoundations = (model: Model, h: HtmlBuilder<Message>): Html =>
         },
         h,
       ),
-      Layout.Row.view(
+      Stateful.Toast.view(
         {
-          gap: "sm",
-          wrap: true,
-          children: (["Info", "Success", "Warning", "Error"] as const).map((variant) =>
-            Button.view(
-              {
-                label: `${variant} toast`,
-                size: "sm",
-                variant:
-                  variant === "Error" ? "danger" : variant === "Success" ? "primary" : "outline",
-                onClick: Message.RequestedToast({ variant }),
+          key: "catalog-toasts",
+          position: "BottomRight",
+          timeout: 4000,
+          ariaLabel: "Demo notifications",
+          onDismiss: (id) => Message.DismissedToast({ id }),
+          children: [
+            ToastTriggers(h, {
+              onEmit: {
+                Requested: ({ variant }) => Message.RequestedToast({ variant }),
               },
-              h,
-            ),
-          ),
+            }),
+          ],
         },
         h,
       ),
-      h.submodel({
-        slotId: model.toasts.id,
-        model: model.toasts,
-        view: Stateful.Toast.view,
-        viewInputs: Stateful.Toast.styledViewInputs(
-          { position: "BottomRight", ariaLabel: "Demo notifications" },
-          h,
-        ),
-        toParentMessage: (message) => Message.GotToastMessage({ message }),
-      }),
     ],
     h,
     true,
   );
 
-const dataDisplay = (model: Model, h: HtmlBuilder<Message>): Html =>
+const dataDisplay = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "Data display and feedback",
     [
@@ -472,14 +517,13 @@ const dataDisplay = (model: Model, h: HtmlBuilder<Message>): Html =>
         { title: "Payment failed", description: "Update the card on file.", tone: "danger" },
         h,
       ),
-      h.div(
-        [h.Class(className(styles.catalogRow))],
-        [
+      h.div
+        .pipe(applySx(styles.catalogRow))
+        .children(
           Avatar.view({ alt: "Maya Chen", fallback: "MC", size: "lg" }, h),
           Kbd.view({ keys: ["⌘", "K"] }, h),
           Spinner.view({ label: "Syncing" }, h),
-        ],
-      ),
+        ),
       Progress.view({ value: model.sliderValue, ariaLabel: "Project completion" }, h),
       Skeleton.view({ label: "Loading account summary", height: "36px" }, h),
       Card.view(
@@ -523,7 +567,7 @@ const dataDisplay = (model: Model, h: HtmlBuilder<Message>): Html =>
       AspectRatio.view(
         {
           ratio: 3 / 1,
-          children: [h.div([h.Class(className(styles.catalogMedia))], ["Aspect ratio · 3:1"])],
+          children: [h.div.pipe(applySx(styles.catalogMedia)).children("Aspect ratio · 3:1")],
         },
         h,
       ),
@@ -575,7 +619,7 @@ const dataDisplay = (model: Model, h: HtmlBuilder<Message>): Html =>
     h,
   );
 
-const forms = (model: Model, h: HtmlBuilder<Message>): Html =>
+const forms = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "Forms and selection",
     [
@@ -637,25 +681,27 @@ const forms = (model: Model, h: HtmlBuilder<Message>): Html =>
         },
         h,
       ),
-      h.submodel({
-        slotId: model.departmentSelect.id,
-        model: model.departmentSelect,
-        view: DepartmentSelect.view,
-        viewInputs: Stateful.Select.styledViewInputs(
-          {
-            value: model.department,
-            ariaLabel: "Custom department select",
-            name: "department",
-            options: [
-              { value: "Engineering", label: "Engineering" },
-              { value: "Operations", label: "Operations", isDisabled: true },
-              { value: "People", label: "People" },
-            ],
-          },
-          h,
-        ),
-        toParentMessage: (message) => Message.GotSelectMessage({ message }),
-      }),
+      DepartmentSelect.view(
+        {
+          key: "catalog-select",
+          open: model.isDepartmentSelectOpen,
+          value: model.department,
+          ariaLabel: "Custom department select",
+          name: "department",
+          options: [
+            { value: "Engineering", label: "Engineering" },
+            { value: "Operations", label: "Operations", isDisabled: true },
+            { value: "People", label: "People" },
+          ],
+          onOpen: () => Message.SetDepartmentSelectOpen({ open: true }),
+          onClose: () => Message.SetDepartmentSelectOpen({ open: false }),
+          onSelect: (value) =>
+            value === null
+              ? Message.SetDepartmentSelectOpen({ open: false })
+              : Message.SelectedDepartment({ value }),
+        },
+        h,
+      ),
       InputOtp.view(
         {
           value: model.otp,
@@ -686,64 +732,58 @@ const forms = (model: Model, h: HtmlBuilder<Message>): Html =>
         },
         h,
       ),
-      h.div(
-        [h.Class(className(styles.catalogRow))],
-        [
-          Toggle.view(
-            {
-              label: "Bold",
-              isPressed: model.termsAccepted,
-              onToggle: (isChecked) => Message.ToggledTerms({ isChecked }),
-            },
-            h,
-          ),
-          ToggleGroup.view(
-            {
-              values: [model.selectedView],
-              ariaLabel: "Density",
-              onChange: (values) => Message.SelectedView({ value: values[0] ?? "Overview" }),
-              options: [
-                { value: "Overview", label: "Comfortable" },
-                { value: "Details", label: "Compact" },
-                { value: "Activity", label: "Dense" },
-              ],
-            },
-            h,
-          ),
-        ],
+      h.div.pipe(applySx(styles.catalogRow)).children(
+        Toggle.view(
+          {
+            label: "Bold",
+            isPressed: model.termsAccepted,
+            onToggle: (isChecked) => Message.ToggledTerms({ isChecked }),
+          },
+          h,
+        ),
+        ToggleGroup.view(
+          {
+            values: [model.selectedView],
+            ariaLabel: "Density",
+            onChange: (values) => Message.SelectedView({ value: values[0] ?? "Overview" }),
+            options: [
+              { value: "Overview", label: "Comfortable" },
+              { value: "Details", label: "Compact" },
+              { value: "Activity", label: "Dense" },
+            ],
+          },
+          h,
+        ),
       ),
-      h.div(
-        [h.Class(className(styles.catalogRow))],
-        [
-          Toggle.view(
-            {
-              label: "Failing journeys only",
-              isPressed: model.mixedPermissions,
-              count: 0,
-              countLabel: "0 journeys",
-              onToggle: (isChecked) => Message.ToggledMixedPermissions({ isChecked }),
-            },
-            h,
-          ),
-          ToggleGroup.view(
-            {
-              values: [model.selectedView],
-              ariaLabel: "Form pages",
-              onChange: (values) => Message.SelectedView({ value: values[0] ?? "Overview" }),
-              options: [
-                { value: "Overview", label: "Page 1", count: 3, countLabel: "3 hidden fields" },
-                {
-                  value: "Details",
-                  label: "Page 2",
-                  needsAttention: true,
-                  attentionLabel: "Linked field is on this page",
-                },
-                { value: "Activity", label: "Page 3", isDisabled: true },
-              ],
-            },
-            h,
-          ),
-        ],
+      h.div.pipe(applySx(styles.catalogRow)).children(
+        Toggle.view(
+          {
+            label: "Failing journeys only",
+            isPressed: model.mixedPermissions,
+            count: 0,
+            countLabel: "0 journeys",
+            onToggle: (isChecked) => Message.ToggledMixedPermissions({ isChecked }),
+          },
+          h,
+        ),
+        ToggleGroup.view(
+          {
+            values: [model.selectedView],
+            ariaLabel: "Form pages",
+            onChange: (values) => Message.SelectedView({ value: values[0] ?? "Overview" }),
+            options: [
+              { value: "Overview", label: "Page 1", count: 3, countLabel: "3 hidden fields" },
+              {
+                value: "Details",
+                label: "Page 2",
+                needsAttention: true,
+                attentionLabel: "Linked field is on this page",
+              },
+              { value: "Activity", label: "Page 3", isDisabled: true },
+            ],
+          },
+          h,
+        ),
       ),
       ButtonGroup.view(
         {
@@ -769,7 +809,7 @@ const forms = (model: Model, h: HtmlBuilder<Message>): Html =>
     h,
   );
 
-const navigation = (model: Model, h: HtmlBuilder<Message>): Html =>
+const navigation = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "Navigation",
     [
@@ -797,24 +837,20 @@ const navigation = (model: Model, h: HtmlBuilder<Message>): Html =>
         { page: model.page, pageCount: 4, onChange: (page) => Message.SelectedPage({ page }) },
         h,
       ),
-      h.submodel({
-        slotId: model.tabs.id,
-        model: model.tabs,
-        view: AccountTabs.view,
-        viewInputs: Stateful.Tabs.styledViewInputs(
-          {
-            selectedValue: model.selectedView,
-            ariaLabel: "Account views",
-            tabs: [
-              { value: "Overview", label: "Overview", content: ["Account overview"] },
-              { value: "Details", label: "Details", content: ["Account details"] },
-              { value: "Activity", label: "Activity", content: ["Recent activity"] },
-            ],
-          },
-          h,
-        ),
-        toParentMessage: (message) => Message.GotTabsMessage({ message }),
-      }),
+      AccountTabs.view(
+        {
+          key: "catalog-tabs",
+          value: model.selectedView,
+          ariaLabel: "Account views",
+          tabs: [
+            { value: "Overview", label: "Overview", content: ["Account overview"] },
+            { value: "Details", label: "Details", content: ["Account details"] },
+            { value: "Activity", label: "Activity", content: ["Recent activity"] },
+          ],
+          onSelect: (value) => Message.SelectedView({ value }),
+        },
+        h,
+      ),
       TabBar.view(
         {
           id: "catalog-tab-bar",
@@ -838,69 +874,60 @@ const navigation = (model: Model, h: HtmlBuilder<Message>): Html =>
         },
         h,
       ),
-      h.div(
-        [h.Class(className(styles.catalogRow))],
-        [
-          h.div(
-            [h.Class(className(styles.catalogSidebar))],
-            [
-              Sidebar.view(
+      h.div.pipe(applySx(styles.catalogRow)).children(
+        h.div.pipe(applySx(styles.catalogSidebar)).children(
+          Sidebar.view(
+            {
+              header: [h.strong.children("Acme")],
+              groups: [
                 {
-                  header: [h.strong([], ["Acme"])],
-                  groups: [
+                  label: "Workspace",
+                  items: [
                     {
-                      label: "Workspace",
-                      items: [
-                        {
-                          label: "Overview",
-                          href: "#",
-                          isCurrent: true,
-                          media: Icon.view({ icon: Folder, size: 15 }, h),
-                        },
-                        {
-                          label: "Settings",
-                          href: "#",
-                          media: Icon.view({ icon: Settings, size: 15 }, h),
-                        },
-                      ],
+                      label: "Overview",
+                      href: "#",
+                      isCurrent: true,
+                      media: Icon.view({ icon: Folder, size: 15 }, h),
                     },
-                  ],
-                  footer: ["maya@example.com"],
-                },
-                h,
-              ),
-            ],
-          ),
-          h.div(
-            [h.Class(className(styles.catalogSidebar))],
-            [
-              Sidebar.view(
-                {
-                  ariaLabel: "Form pages",
-                  groups: [
                     {
-                      label: "Pages",
-                      items: [1, 2, 3].map((page) => ({
-                        label: `Page ${page}`,
-                        onClick: Message.SelectedPage({ page }),
-                        isCurrent: model.page === page,
-                        count: page * 4,
-                        countLabel: `${page * 4} fields`,
-                      })),
+                      label: "Settings",
+                      href: "#",
+                      media: Icon.view({ icon: Settings, size: 15 }, h),
                     },
                   ],
                 },
-                h,
-              ),
-            ],
+              ],
+              footer: ["maya@example.com"],
+            },
+            h,
           ),
-        ],
+        ),
+        h.div.pipe(applySx(styles.catalogSidebar)).children(
+          Sidebar.view(
+            {
+              ariaLabel: "Form pages",
+              groups: [
+                {
+                  label: "Pages",
+                  items: [1, 2, 3].map((page) => ({
+                    label: `Page ${page}`,
+                    onClick: Message.SelectedPage({ page }),
+                    isCurrent: model.page === page,
+                    count: page * 4,
+                    countLabel: `${page * 4} fields`,
+                  })),
+                },
+              ],
+            },
+            h,
+          ),
+        ),
       ),
     ],
     h,
   );
 
-const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
+const disclosureAndLayout = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "Disclosure and layout",
     [
@@ -938,7 +965,7 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
                     key: "fields",
                     label: "Fields",
                     width: "minmax(12rem, 1fr)",
-                    children: [h.div([h.Class(className(styles.catalogTile))], ["Field list"])],
+                    children: [h.div.pipe(applySx(styles.catalogTile)).children("Field list")],
                   },
                   {
                     key: "preview",
@@ -946,7 +973,7 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
                     width: "minmax(12rem, 2fr)",
                     sticky: true,
                     children: [
-                      h.div([h.Class(className(styles.catalogTile))], ["Document preview"]),
+                      h.div.pipe(applySx(styles.catalogTile)).children("Document preview"),
                     ],
                   },
                 ],
@@ -965,7 +992,7 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
               label: "Is it accessible?",
               isOpen: model.isDetailsOpen,
               onToggle: (isOpen) => Message.ToggledDetails({ isOpen }),
-              children: ["Yes. Keyboard and ARIA behavior comes from Foldkit."],
+              children: ["Yes. Keyboard and ARIA behavior comes from Effect UI."],
             },
             {
               id: "catalog-accordion-two",
@@ -993,7 +1020,7 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
           id: "catalog-carousel",
           slides: [1, 2, 3].map((value) => ({
             label: `Slide ${value}`,
-            content: [h.div([h.Class(className(styles.catalogTile))], [`Carousel slide ${value}`])],
+            content: [h.div.pipe(applySx(styles.catalogTile)).children(`Carousel slide ${value}`)],
           })),
         },
         h,
@@ -1002,7 +1029,7 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
         {
           ariaLabel: "Resizable panel",
           children: [
-            h.div([h.Class(className(styles.catalogTile))], ["Drag the bottom-right corner"]),
+            h.div.pipe(applySx(styles.catalogTile)).children("Drag the bottom-right corner"),
           ],
         },
         h,
@@ -1012,15 +1039,15 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
           ariaLabel: "Release notes",
           maxHeight: "120px",
           children: [
-            h.div(
-              [h.Class(className(styles.catalogScrollContent))],
-              Array.from({ length: 8 }, (_, index) =>
-                h.div(
-                  [h.Class(className(styles.catalogScrollItem))],
-                  [`Release note ${index + 1}`],
+            h.div
+              .pipe(applySx(styles.catalogScrollContent))
+              .children(
+                ...Array.from({ length: 8 }, (_, index) =>
+                  h.div
+                    .pipe(applySx(styles.catalogScrollItem))
+                    .children(`Release note ${index + 1}`),
                 ),
               ),
-            ),
           ],
         },
         h,
@@ -1029,7 +1056,7 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
         {
           direction: "rtl",
           children: [
-            h.div([h.Class(className(styles.catalogTile))], ["Right-to-left direction scope"]),
+            h.div.pipe(applySx(styles.catalogTile)).children("Right-to-left direction scope"),
           ],
         },
         h,
@@ -1042,38 +1069,43 @@ const disclosureAndLayout = (model: Model, h: HtmlBuilder<Message>): Html =>
 const overlayDialog = (
   kind: "Dialog" | "AlertDialog" | "Sheet" | "Drawer",
   model: Model,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   if (kind === "Dialog")
-    return h.submodel({
-      slotId: model.dialog.id,
-      model: model.dialog,
-      view: Stateful.Dialog.view,
-      viewInputs: Stateful.Dialog.styledViewInputs(
-        {
-          title: "Dialog example",
-          description: "Edit your profile. Escape closes and restores focus to the trigger.",
-          content: ({ initialFocus }, h) => [
-            h.label([h.For("dialog-name")], ["Display name"]),
-            Input.view(
-              {
-                id: "dialog-name",
-                ariaLabel: "Display name",
-                value: model.name,
-                onInput: (value) => Message.ChangedName({ value }),
-                attributes: initialFocus,
-              },
-              h,
-            ),
-          ],
-          footer: ({ closeButton }, h) => [
-            Button.view({ label: "Close", variant: "outline", attributes: closeButton }, h),
-          ],
-        },
-        h,
-      ),
-      toParentMessage: (message) => Message.GotDialogMessage({ message }),
-    });
+    return Stateful.Dialog.view(
+      {
+        key: "catalog-dialog",
+        open: model.isDialogOpen,
+        title: "Dialog example",
+        description: "Edit your profile. Escape closes and restores focus to the trigger.",
+        onOpen: () => Message.SetDialogOpen({ open: true }),
+        onClose: () => Message.SetDialogOpen({ open: false }),
+        content: ({ initialFocus }, child) => [
+          child.label.attr("for", "dialog-name").children("Display name"),
+          Input.view(
+            {
+              id: "dialog-name",
+              ariaLabel: "Display name",
+              value: model.name,
+              onInput: (value) => Message.ChangedName({ value }),
+              modify: (el) => initialFocus(el as never) as never,
+            },
+            child,
+          ),
+        ],
+        footer: ({ close }, child) => [
+          Button.view(
+            {
+              label: "Close",
+              variant: "outline",
+              modify: (el) => close(el as never) as never,
+            },
+            child,
+          ),
+        ],
+      },
+      h,
+    );
   const component = kind === "AlertDialog" ? AlertDialog : kind === "Sheet" ? Sheet : Drawer;
   return component.view(
     {
@@ -1097,7 +1129,7 @@ const overlayDialog = (
   );
 };
 
-const overlaysAndMenus = (model: Model, h: HtmlBuilder<Message>): Html => {
+const overlaysAndMenus = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const menuGroups = [
     {
       label: "Actions",
@@ -1111,83 +1143,77 @@ const overlaysAndMenus = (model: Model, h: HtmlBuilder<Message>): Html => {
   return section(
     "Overlays, menus, and command",
     [
-      h.div(
-        [h.Class(className(styles.catalogOverlayButtons))],
-        [
-          ...(["Dialog", "AlertDialog", "Sheet", "Drawer"] as const).map((kind) =>
-            Button.view(
-              {
-                label: kind,
-                size: "sm",
-                variant: "outline",
-                onClick:
-                  kind === "Dialog"
-                    ? Message.GotDialogMessage({ message: Stateful.Dialog.Message.RequestedOpen() })
-                    : toggleComponent(kind, true),
-              },
-              h,
-            ),
+      h.div.pipe(applySx(styles.catalogOverlayButtons)).children(
+        ...(["Dialog", "AlertDialog", "Sheet", "Drawer"] as const).map((kind) =>
+          Button.view(
+            {
+              label: kind,
+              size: "sm",
+              variant: "outline",
+              onClick:
+                kind === "Dialog"
+                  ? Message.SetDialogOpen({ open: true })
+                  : toggleComponent(kind, true),
+            },
+            h,
           ),
-        ],
+        ),
       ),
       overlayDialog("Dialog", model, h),
       overlayDialog("AlertDialog", model, h),
       overlayDialog("Sheet", model, h),
       overlayDialog("Drawer", model, h),
-      h.div(
-        [h.Class(className(styles.catalogRow))],
-        [
-          Popover.view(
-            {
-              id: "catalog-popover",
-              trigger: ["Popover"],
-              content: ["Contextual settings"],
-              isOpen: model.openComponent === "Popover",
-              onOpenChange: (isOpen) => toggleComponent("Popover", isOpen),
-            },
-            h,
-          ),
-          HoverCard.view(
-            {
-              id: "catalog-hover-card",
-              trigger: ["Hover card"],
-              content: ["Preview account details"],
-              isOpen: model.openComponent === "HoverCard",
-              onOpenChange: (isOpen) => toggleComponent("HoverCard", isOpen),
-            },
-            h,
-          ),
-          Tooltip.view(
-            {
-              id: "catalog-tooltip",
-              trigger: ["Tooltip"],
-              label: "Helpful context",
-              isOpen: model.openComponent === "Tooltip",
-              onOpenChange: (isOpen) => toggleComponent("Tooltip", isOpen),
-            },
-            h,
-          ),
-          Tooltip.view(
-            {
-              mode: "stateless",
-              id: "catalog-stateless-tooltip",
-              trigger: ["CSS tooltip"],
-              label: "Shown on hover or focus without model state",
-              placement: "bottom",
-            },
-            h,
-          ),
-          DropdownMenu.view(
-            {
-              id: "catalog-dropdown",
-              trigger: ["Dropdown menu"],
-              groups: menuGroups,
-              isOpen: model.openComponent === "DropdownMenu",
-              onOpenChange: (isOpen) => toggleComponent("DropdownMenu", isOpen),
-            },
-            h,
-          ),
-        ],
+      h.div.pipe(applySx(styles.catalogRow)).children(
+        Popover.view(
+          {
+            id: "catalog-popover",
+            trigger: ["Popover"],
+            content: ["Contextual settings"],
+            isOpen: model.openComponent === "Popover",
+            onOpenChange: (isOpen) => toggleComponent("Popover", isOpen),
+          },
+          h,
+        ),
+        HoverCard.view(
+          {
+            id: "catalog-hover-card",
+            trigger: ["Hover card"],
+            content: ["Preview account details"],
+            isOpen: model.openComponent === "HoverCard",
+            onOpenChange: (isOpen) => toggleComponent("HoverCard", isOpen),
+          },
+          h,
+        ),
+        Tooltip.view(
+          {
+            id: "catalog-tooltip",
+            trigger: ["Tooltip"],
+            label: "Helpful context",
+            isOpen: model.openComponent === "Tooltip",
+            onOpenChange: (isOpen) => toggleComponent("Tooltip", isOpen),
+          },
+          h,
+        ),
+        Tooltip.view(
+          {
+            mode: "stateless",
+            id: "catalog-stateless-tooltip",
+            trigger: ["CSS tooltip"],
+            label: "Shown on hover or focus without model state",
+            placement: "bottom",
+          },
+          h,
+        ),
+        DropdownMenu.view(
+          {
+            id: "catalog-dropdown",
+            trigger: ["Dropdown menu"],
+            groups: menuGroups,
+            isOpen: model.openComponent === "DropdownMenu",
+            onOpenChange: (isOpen) => toggleComponent("DropdownMenu", isOpen),
+          },
+          h,
+        ),
       ),
       ContextMenu.view(
         {
@@ -1196,7 +1222,7 @@ const overlaysAndMenus = (model: Model, h: HtmlBuilder<Message>): Html => {
           isOpen: model.openComponent === "ContextMenu",
           onOpen: toggleComponent("ContextMenu", true),
           children: [
-            h.div([h.Class(className(styles.catalogTile))], ["Right-click for the context menu"]),
+            h.div.pipe(applySx(styles.catalogTile)).children("Right-click for the context menu"),
           ],
         },
         h,
@@ -1213,12 +1239,13 @@ const overlaysAndMenus = (model: Model, h: HtmlBuilder<Message>): Html => {
         },
         h,
       ),
-      h.submodel({
-        slotId: model.command.id,
-        model: model.command,
-        view: Stateful.Command.view,
-        viewInputs: {
+      Stateful.Command.view(
+        {
+          key: "catalog-command",
+          query: model.statefulCommandQuery,
           ariaLabel: "Workspace commands",
+          onSearchChange: (query) => Message.ChangedStatefulCommandQuery({ query }),
+          onSelect: (value) => Message.SelectedCommand({ value }),
           items: [
             {
               value: "profile",
@@ -1237,8 +1264,8 @@ const overlaysAndMenus = (model: Model, h: HtmlBuilder<Message>): Html => {
             { value: "publish", label: "Publish changes", group: "Actions" },
           ],
         },
-        toParentMessage: (message) => Message.GotCommandMessage({ message }),
-      }),
+        h,
+      ),
       Combobox.view(
         {
           id: "catalog-combobox",
@@ -1247,7 +1274,7 @@ const overlaysAndMenus = (model: Model, h: HtmlBuilder<Message>): Html => {
           placeholder: "Select framework",
           onChange: (value) => Message.ChangedCommandQuery({ value }),
           options: [
-            { value: "Foldkit", label: "Foldkit" },
+            { value: "Effect UI", label: "Effect UI" },
             { value: "React", label: "React" },
           ],
         },
@@ -1259,7 +1286,7 @@ const overlaysAndMenus = (model: Model, h: HtmlBuilder<Message>): Html => {
   );
 };
 
-const calendarAndMessages = (model: Model, h: HtmlBuilder<Message>): Html =>
+const calendarAndMessages = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "Calendar and messages",
     [
@@ -1321,262 +1348,242 @@ const calendarAndMessages = (model: Model, h: HtmlBuilder<Message>): Html =>
     h,
   );
 
-const detailsGrid = className(styles.detailsGrid);
-
-const metricsAndDetails = (model: Model, h: HtmlBuilder<Message>): Html =>
+const metricsAndDetails = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   section(
     "Metrics and details",
     [
-      h.div(
-        [h.Class(className(styles.statGrid))],
-        [
-          Stat.view(
-            {
-              label: "Passing journeys",
-              value: "4 / 4",
-              tone: "success",
-              description: "Every expectation holds.",
-            },
-            h,
-          ),
-          Stat.view(
-            {
-              label: "Coverage gaps",
-              value: "3",
-              tone: "danger",
-              delta: { value: "2", trend: "down", tone: "success", label: "since last release" },
-            },
-            h,
-          ),
-          Stat.view(
-            {
-              label: "Needs review",
-              value: "2",
-              tone: "warning",
-              description: "Conditions without a journey.",
-            },
-            h,
-          ),
-          Stat.view(
-            {
-              label: "Mapped fields",
-              value: "279",
-              delta: { value: "+12", trend: "up", label: "this week" },
-              children: [
-                Progress.view(
-                  { value: 279, max: 310, size: "sm", ariaLabel: "Mapped fields", caption: "90%" },
-                  h,
-                ),
-              ],
-            },
-            h,
-          ),
-        ],
+      h.div.pipe(applySx(styles.statGrid)).children(
+        Stat.view(
+          {
+            label: "Passing journeys",
+            value: "4 / 4",
+            tone: "success",
+            description: "Every expectation holds.",
+          },
+          h,
+        ),
+        Stat.view(
+          {
+            label: "Coverage gaps",
+            value: "3",
+            tone: "danger",
+            delta: { value: "2", trend: "down", tone: "success", label: "since last release" },
+          },
+          h,
+        ),
+        Stat.view(
+          {
+            label: "Needs review",
+            value: "2",
+            tone: "warning",
+            description: "Conditions without a journey.",
+          },
+          h,
+        ),
+        Stat.view(
+          {
+            label: "Mapped fields",
+            value: "279",
+            delta: { value: "+12", trend: "up", label: "this week" },
+            children: [
+              Progress.view(
+                { value: 279, max: 310, size: "sm", ariaLabel: "Mapped fields", caption: "90%" },
+                h,
+              ),
+            ],
+          },
+          h,
+        ),
       ),
-      h.div(
-        [h.Class(detailsGrid)],
-        [
-          Card.view(
-            {
-              title: "Release source",
-              description: "Horizontal rows with dividers.",
-              children: [
-                DescriptionList.view(
-                  {
-                    dividers: true,
-                    items: [
-                      { term: "Form", value: "I-9 Employment Eligibility" },
-                      { term: "Edition", value: "08/01/23", format: "code" },
-                      {
-                        term: "Status",
-                        value: [Badge.view({ label: "Ready", tone: "success", dot: true }, h)],
-                        format: "chips",
-                      },
-                      {
-                        term: "Tags",
-                        value: [
-                          Badge.view(
-                            { label: "Calculated", tone: "accent", variant: "outline" },
-                            h,
-                          ),
-                          Badge.view({ label: "Hidden", tone: "muted" }, h),
-                          Badge.view({ label: "text", tone: "info", mono: true }, h),
-                        ],
-                        format: "chips",
-                      },
-                      { term: "Reviewer" },
-                    ],
-                  },
-                  h,
-                ),
-              ],
-            },
-            h,
-          ),
-          Card.view(
-            {
-              title: "Field inspector",
-              description: "Stacked, compact rows.",
-              children: [
-                DescriptionList.view(
-                  {
-                    layout: "stacked",
-                    size: "sm",
-                    items: [
-                      { term: "Key", value: "applicant.alien_number", format: "code" },
-                      {
-                        term: "Visibility",
-                        value: "Shown when citizenship is not citizen",
-                        format: "muted",
-                      },
-                      {
-                        term: "Coverage",
-                        value: [
-                          Progress.view(
-                            {
-                              value: 2,
-                              max: 9,
-                              size: "sm",
-                              tone: "warning",
-                              ariaLabel: "Condition coverage",
-                              caption: "2 / 9",
-                            },
-                            h,
-                          ),
-                        ],
-                      },
-                    ],
-                  },
-                  h,
-                ),
-              ],
-            },
-            h,
-          ),
-        ],
-      ),
-      h.div(
-        [h.Class(detailsGrid)],
-        [
-          h.div(
-            [h.Class(className(styles.catalogStack))],
-            [
-              Progress.view(
+      h.div.pipe(applySx(styles.detailsGrid)).children(
+        Card.view(
+          {
+            title: "Release source",
+            description: "Horizontal rows with dividers.",
+            children: [
+              DescriptionList.view(
                 {
-                  value: 9,
-                  max: 9,
-                  size: "sm",
-                  tone: "success",
-                  ariaLabel: "Complete coverage",
-                  caption: "9 / 9",
-                },
-                h,
-              ),
-              Progress.view(
-                {
-                  value: 2,
-                  max: 9,
-                  size: "sm",
-                  tone: "warning",
-                  ariaLabel: "Partial coverage",
-                  caption: "2 / 9",
-                },
-                h,
-              ),
-              Progress.view(
-                {
-                  value: 0,
-                  max: 4,
-                  size: "sm",
-                  tone: "danger",
-                  ariaLabel: "Missing coverage",
-                  caption: "0 / 4",
-                },
-                h,
-              ),
-              Progress.view(
-                {
-                  value: model.sliderValue,
-                  tone: "info",
-                  ariaLabel: "Verification",
-                  caption: `${model.sliderValue}%`,
-                },
-                h,
-              ),
-              Legend.view(
-                {
-                  ariaLabel: "PDF widget states",
+                  dividers: true,
                   items: [
-                    { label: "Filled", marker: { kind: "swatch", tone: "success", fill: "soft" } },
+                    { term: "Form", value: "I-9 Employment Eligibility" },
+                    { term: "Edition", value: "08/01/23", format: "code" },
                     {
-                      label: "Blank",
-                      marker: { kind: "swatch", tone: "neutral", fill: "outline" },
+                      term: "Status",
+                      value: [Badge.view({ label: "Ready", tone: "success", dot: true }, h)],
+                      format: "chips",
                     },
                     {
-                      label: "Omitted",
-                      marker: { kind: "swatch", tone: "warning", fill: "dashed" },
+                      term: "Tags",
+                      value: [
+                        Badge.view({ label: "Calculated", tone: "accent", variant: "outline" }, h),
+                        Badge.view({ label: "Hidden", tone: "muted" }, h),
+                        Badge.view({ label: "text", tone: "info", mono: true }, h),
+                      ],
+                      format: "chips",
                     },
-                    { label: "Missing", marker: { kind: "swatch", tone: "danger", fill: "solid" } },
+                    { term: "Reviewer" },
                   ],
                 },
                 h,
               ),
             ],
+          },
+          h,
+        ),
+        Card.view(
+          {
+            title: "Field inspector",
+            description: "Stacked, compact rows.",
+            children: [
+              DescriptionList.view(
+                {
+                  layout: "stacked",
+                  size: "sm",
+                  items: [
+                    { term: "Key", value: "applicant.alien_number", format: "code" },
+                    {
+                      term: "Visibility",
+                      value: "Shown when citizenship is not citizen",
+                      format: "muted",
+                    },
+                    {
+                      term: "Coverage",
+                      value: [
+                        Progress.view(
+                          {
+                            value: 2,
+                            max: 9,
+                            size: "sm",
+                            tone: "warning",
+                            ariaLabel: "Condition coverage",
+                            caption: "2 / 9",
+                          },
+                          h,
+                        ),
+                      ],
+                    },
+                  ],
+                },
+                h,
+              ),
+            ],
+          },
+          h,
+        ),
+      ),
+      h.div.pipe(applySx(styles.detailsGrid)).children(
+        h.div.pipe(applySx(styles.catalogStack)).children(
+          Progress.view(
+            {
+              value: 9,
+              max: 9,
+              size: "sm",
+              tone: "success",
+              ariaLabel: "Complete coverage",
+              caption: "9 / 9",
+            },
+            h,
+          ),
+          Progress.view(
+            {
+              value: 2,
+              max: 9,
+              size: "sm",
+              tone: "warning",
+              ariaLabel: "Partial coverage",
+              caption: "2 / 9",
+            },
+            h,
+          ),
+          Progress.view(
+            {
+              value: 0,
+              max: 4,
+              size: "sm",
+              tone: "danger",
+              ariaLabel: "Missing coverage",
+              caption: "0 / 4",
+            },
+            h,
+          ),
+          Progress.view(
+            {
+              value: model.sliderValue,
+              tone: "info",
+              ariaLabel: "Verification",
+              caption: `${model.sliderValue}%`,
+            },
+            h,
           ),
           Legend.view(
             {
-              ariaLabel: "Field visibility",
-              orientation: "vertical",
+              ariaLabel: "PDF widget states",
               items: [
+                { label: "Filled", marker: { kind: "swatch", tone: "success", fill: "soft" } },
                 {
-                  label: "Shown",
-                  value: "214",
-                  marker: { kind: "icon", icon: Eye, tone: "accent" },
+                  label: "Blank",
+                  marker: { kind: "swatch", tone: "neutral", fill: "outline" },
                 },
                 {
-                  label: "Hidden",
-                  value: "65",
-                  marker: { kind: "icon", icon: EyeOff, tone: "muted" },
+                  label: "Omitted",
+                  marker: { kind: "swatch", tone: "warning", fill: "dashed" },
                 },
-                {
-                  label: "Required",
-                  description: "Blocks release when missing",
-                  marker: { kind: "symbol", symbol: "*", tone: "danger" },
-                },
-                {
-                  label: "Chart series",
-                  marker: { kind: "swatch", shape: "line", color: "var(--chart-2)" },
-                },
+                { label: "Missing", marker: { kind: "swatch", tone: "danger", fill: "solid" } },
               ],
             },
             h,
           ),
-        ],
+        ),
+        Legend.view(
+          {
+            ariaLabel: "Field visibility",
+            orientation: "vertical",
+            items: [
+              {
+                label: "Shown",
+                value: "214",
+                marker: { kind: "icon", icon: Eye, tone: "accent" },
+              },
+              {
+                label: "Hidden",
+                value: "65",
+                marker: { kind: "icon", icon: EyeOff, tone: "muted" },
+              },
+              {
+                label: "Required",
+                description: "Blocks release when missing",
+                marker: { kind: "symbol", symbol: "*", tone: "danger" },
+              },
+              {
+                label: "Chart series",
+                marker: { kind: "swatch", shape: "line", color: "var(--chart-2)" },
+              },
+            ],
+          },
+          h,
+        ),
       ),
-      h.div(
-        [h.Class(detailsGrid)],
-        [
-          CodeBlock.view(
-            {
-              code: catalogSnippet,
-              language: "liquid",
-              title: "legal-name.liquid",
-              lineNumbers: true,
-              copy: { onCopy: Message.ClickedCopySnippet(), isCopied: model.isSnippetCopied },
-            },
-            h,
-          ),
-          CodeBlock.view(
-            {
-              code: '{\n  "field": "applicant.alien_number",\n  "required": true,\n  "pages": [1, 2]\n}',
-              language: "json",
-              highlight,
-              maxHeight: "96px",
-              ariaLabel: "Field payload",
-            },
-            h,
-          ),
-        ],
+      h.div.pipe(applySx(styles.detailsGrid)).children(
+        CodeBlock.view(
+          {
+            code: catalogSnippet,
+            language: "liquid",
+            title: "legal-name.liquid",
+            lineNumbers: true,
+            copy: { onCopy: Message.ClickedCopySnippet(), isCopied: model.isSnippetCopied },
+          },
+          h,
+        ),
+        CodeBlock.view(
+          {
+            code: '{\n  "field": "applicant.alien_number",\n  "required": true,\n  "pages": [1, 2]\n}',
+            language: "json",
+            highlight,
+            maxHeight: "96px",
+            ariaLabel: "Field payload",
+          },
+          h,
+        ),
       ),
       Card.view(
         {
@@ -1611,10 +1618,11 @@ const metricsAndDetails = (model: Model, h: HtmlBuilder<Message>): Html =>
     true,
   );
 
-export const catalogView = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [h.Class(className(styles.catalogGrid)), h.DataAttribute("component-catalog", "true")],
-    [
+export const catalogView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.div
+    .pipe(applySx(styles.catalogGrid))
+    .attr("data-component-catalog", "true")
+    .children(
       foundations(model, h),
       statefulFoundations(model, h),
       dataDisplay(model, h),
@@ -1624,5 +1632,4 @@ export const catalogView = (model: Model, h: HtmlBuilder<Message>): Html =>
       overlaysAndMenus(model, h),
       calendarAndMessages(model, h),
       metricsAndDetails(model, h),
-    ],
-  );
+    );

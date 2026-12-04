@@ -1,14 +1,6 @@
 import { resolve } from "node:path";
 import { chromium, firefox, webkit, type Browser, type Page } from "playwright";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { build, preview, type PreviewServer } from "vite";
 
 const appRoot = resolve(import.meta.dirname, "..");
@@ -45,29 +37,19 @@ const select = async (
   await page.waitForTimeout(30);
 };
 const source = async (value: string) => {
-  await page
-    .getByRole("button", { name: "Markdown source", exact: true })
-    .click();
-  await page
-    .getByRole("textbox", { name: "Markdown source", exact: true })
-    .fill(value);
+  await page.getByRole("button", { name: "Markdown source", exact: true }).click();
+  await page.getByRole("textbox", { name: "Markdown source", exact: true }).fill(value);
   await page.getByRole("button", { name: "Apply source", exact: true }).click();
   await expect
-    .poll(() =>
-      page
-        .getByRole("textbox", { name: "Markdown source", exact: true })
-        .count(),
-    )
+    .poll(() => page.getByRole("textbox", { name: "Markdown source", exact: true }).count())
     .toBe(0);
 };
 const exported = async () => {
-  await page
-    .getByRole("button", { name: "Export Markdown", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Export Markdown", exact: true }).click();
   return page.getByRole("textbox", { name: "Exported Markdown" }).inputValue();
 };
 
-describe.sequential("native document editor", () => {
+describe("native document editor", () => {
   beforeAll(async () => {
     await build({
       root: appRoot,
@@ -126,18 +108,12 @@ describe.sequential("native document editor", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.insertText("👨‍👩‍👧‍👦");
     await page.keyboard.press("Backspace");
-    await expect
-      .poll(() => page.locator("[data-text-id]").nth(1).textContent())
-      .toBe("");
+    await expect.poll(() => page.locator("[data-text-id]").nth(1).textContent()).toBe("");
     await page.keyboard.press("Backspace");
     await expect.poll(() => page.locator("[data-text-id]").count()).toBe(1);
     await page.keyboard.press("Control+z");
     await expect.poll(() => page.locator("[data-text-id]").count()).toBe(2);
-    expect(
-      await root().evaluate(
-        (element) => element === (window as any).editorHost,
-      ),
-    ).toBe(true);
+    expect(await root().evaluate((element) => element === (window as any).editorHost)).toBe(true);
   });
 
   it("formats a backward cross-block selection and preserves it through toolbar focus", async () => {
@@ -148,31 +124,21 @@ describe.sequential("native document editor", () => {
     await select(1, 3, 0, 2);
     await page.keyboard.type("!");
     await expect.poll(() => page.locator("[data-text-id]").count()).toBe(1);
-    expect(await page.locator("[data-text-id]").first().textContent()).toBe(
-      "Al!ga",
-    );
+    expect(await page.locator("[data-text-id]").first().textContent()).toBe("Al!ga");
   });
 
   it("mounts application Foldkit block views, edits attributes, moves and undoes", async () => {
-    await expect
-      .poll(() => page.getByRole("textbox", { name: "Project label" }).count())
-      .toBe(1);
-    await page
-      .getByRole("textbox", { name: "Project label" })
-      .fill("New launch");
+    await expect.poll(() => page.getByRole("textbox", { name: "Project label" }).count()).toBe(1);
+    await page.getByRole("textbox", { name: "Project label" }).fill("New launch");
     await page.getByRole("textbox", { name: "Project label" }).press("Tab");
-    await page
-      .getByRole("combobox", { name: "Project status" })
-      .selectOption("Complete");
+    await page.getByRole("combobox", { name: "Project status" }).selectOption("Complete");
     expect(await exported()).toContain("New launch");
     expect(await exported()).toContain('status="Complete"');
     const project = page.locator(".fw-editor__block--project");
     const ids = () =>
       page
         .locator("[data-top-block]")
-        .evaluateAll((nodes) =>
-          nodes.map((node) => (node as HTMLElement).dataset.topBlock),
-        );
+        .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.topBlock));
     const before = await ids();
     await project.locator("[data-drag-block]").click();
     await project.getByRole("button", { name: "Move up", exact: true }).click();
@@ -180,12 +146,8 @@ describe.sequential("native document editor", () => {
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(ids).toEqual(before);
     await project.locator("[data-drag-block]").click();
-    await project
-      .getByRole("button", { name: "Duplicate", exact: true })
-      .click();
-    await expect
-      .poll(() => page.getByRole("textbox", { name: "Project label" }).count())
-      .toBe(2);
+    await project.getByRole("button", { name: "Duplicate", exact: true }).click();
+    await expect.poll(() => page.getByRole("textbox", { name: "Project label" }).count()).toBe(2);
   });
 
   it("inserts from the slash menu and preserves custom directives on export", async () => {
@@ -194,9 +156,7 @@ describe.sequential("native document editor", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.type("/call");
     await expect
-      .poll(() =>
-        page.getByRole("group", { name: "Insert a block" }).isVisible(),
-      )
+      .poll(() => page.getByRole("group", { name: "Insert a block" }).isVisible())
       .toBe(true);
     await page.getByRole("button", { name: "Callout", exact: true }).click();
     await page.keyboard.type("A note");
@@ -206,19 +166,13 @@ describe.sequential("native document editor", () => {
 
   it("retains unsupported source on failure and restores the document on cancel", async () => {
     await source("Keep this");
-    await page
-      .getByRole("button", { name: "Markdown source", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Markdown source", exact: true }).click();
     await page
       .getByRole("textbox", { name: "Markdown source", exact: true })
       .fill('::foldworks-unknown{version="1"}');
-    await page
-      .getByRole("button", { name: "Apply source", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Apply source", exact: true }).click();
     expect(await page.getByRole("alert").textContent()).toContain("Unknown");
-    await page
-      .getByRole("button", { name: "Cancel source", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Cancel source", exact: true }).click();
     expect(await root().textContent()).toContain("Keep this");
   });
 
@@ -226,9 +180,7 @@ describe.sequential("native document editor", () => {
     await source("A");
     await select(0, 1);
     await root().evaluate((element) =>
-      element.dispatchEvent(
-        new CompositionEvent("compositionstart", { bubbles: true }),
-      ),
+      element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })),
     );
     await page
       .locator("[data-text-id]")
@@ -236,9 +188,7 @@ describe.sequential("native document editor", () => {
       .evaluate((element) => {
         (window as any).composingText = element.firstChild;
         element.firstChild!.textContent = "A日本";
-        document
-          .getSelection()!
-          .setBaseAndExtent(element.firstChild!, 3, element.firstChild!, 3);
+        document.getSelection()!.setBaseAndExtent(element.firstChild!, 3, element.firstChild!, 3);
         element.dispatchEvent(
           new InputEvent("input", {
             bubbles: true,
@@ -248,16 +198,12 @@ describe.sequential("native document editor", () => {
           }),
         );
       });
-    await page
-      .getByRole("combobox", { name: "Theme", exact: true })
-      .selectOption("Shadcn");
+    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("Shadcn");
     expect(
       await page
         .locator("[data-text-id]")
         .first()
-        .evaluate(
-          (element) => element.firstChild === (window as any).composingText,
-        ),
+        .evaluate((element) => element.firstChild === (window as any).composingText),
     ).toBe(true);
     await root().evaluate((element) =>
       element.dispatchEvent(
@@ -267,9 +213,7 @@ describe.sequential("native document editor", () => {
     await page.waitForTimeout(50);
     expect(await exported()).toContain("A日本");
     await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect
-      .poll(() => page.locator("[data-text-id]").first().textContent())
-      .toBe("A");
+    await expect.poll(() => page.locator("[data-text-id]").first().textContent()).toBe("A");
   });
 
   it("supports Markdown file import, read-only mode, and route teardown/remount", async () => {
@@ -278,23 +222,15 @@ describe.sequential("native document editor", () => {
       mimeType: "text/markdown",
       buffer: Buffer.from("# Imported\n\nFile content"),
     });
-    await expect
-      .poll(() => page.locator("[data-text-id]").first().textContent())
-      .toBe("Imported");
+    await expect.poll(() => page.locator("[data-text-id]").first().textContent()).toBe("Imported");
     await page.getByRole("button", { name: "Read only", exact: true }).click();
-    await expect
-      .poll(() => root().getAttribute("contenteditable"))
-      .toBe("false");
+    await expect.poll(() => root().getAttribute("contenteditable")).toBe("false");
     await page.getByRole("link", { name: "Data grid", exact: true }).click();
     await expect.poll(() => root().count()).toBe(0);
-    await page
-      .getByRole("link", { name: "Document editor", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Document editor", exact: true }).click();
     await expect.poll(() => root().count()).toBe(1);
     expect(await root().textContent()).toContain("File content");
-    await page
-      .getByRole("button", { name: "Edit document", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Edit document", exact: true }).click();
     await select(0, 8);
     await page.keyboard.type(" again");
     expect(await exported()).toContain("# Imported again");
@@ -313,12 +249,8 @@ describe.sequential("native document editor", () => {
     await page.keyboard.press("End");
     await page.keyboard.type(" updated");
     await page.keyboard.press("Control+z");
-    await expect
-      .poll(() => second.locator("[data-text-id]").textContent())
-      .toBe("Second");
-    expect(await first.locator("[data-text-id]").textContent()).toBe(
-      "First 0 changed",
-    );
+    await expect.poll(() => second.locator("[data-text-id]").textContent()).toBe("Second");
+    expect(await first.locator("[data-text-id]").textContent()).toBe("First 0 changed");
   });
 
   it("keeps labeled block actions open across pointer movement and acts on the outlined block", async () => {
@@ -335,11 +267,7 @@ describe.sequential("native document editor", () => {
     expect(await panel.locator("p").textContent()).toBe("Beta");
     expect(await page.locator("[data-actions-open]").count()).toBe(1);
     expect(await blocks.nth(1).getAttribute("data-actions-open")).toBe("true");
-    expect(
-      await blocks
-        .nth(1)
-        .evaluate((node) => getComputedStyle(node).outlineWidth),
-    ).toBe("2px");
+    expect(await blocks.nth(1).evaluate((node) => getComputedStyle(node).outlineWidth)).toBe("2px");
     await panel.getByRole("button", { name: "Duplicate", exact: true }).click();
     await expect
       .poll(() => page.locator("[data-text-id]").allTextContents())
@@ -355,18 +283,13 @@ describe.sequential("native document editor", () => {
     ).toBe(true);
     await page.keyboard.press("Escape");
     expect(await panel.isVisible()).toBe(false);
-    expect(
-      await handle.evaluate((node) => node === document.activeElement),
-    ).toBe(true);
+    expect(await handle.evaluate((node) => node === document.activeElement)).toBe(true);
     await handle.click();
     await blocks.first().locator("[data-text-id]").click();
     expect(await panel.isVisible()).toBe(false);
     await blocks.first().locator("[data-drag-block]").click();
     expect(
-      await blocks
-        .first()
-        .getByRole("button", { name: "Move up", exact: true })
-        .isDisabled(),
+      await blocks.first().getByRole("button", { name: "Move up", exact: true }).isDisabled(),
     ).toBe(true);
   });
 
@@ -411,18 +334,10 @@ describe.sequential("native document editor", () => {
     await source("- One\n- Two\n- Three");
     await select(1, 3);
     await page.keyboard.press("Tab");
-    await expect
-      .poll(() => page.locator(".fw-editor__content ul ul").count())
-      .toBe(1);
+    await expect.poll(() => page.locator(".fw-editor__content ul ul").count()).toBe(1);
     await page.keyboard.press("Shift+Tab");
-    await expect
-      .poll(() => page.locator(".fw-editor__content ul ul").count())
-      .toBe(0);
-    expect(await page.locator("[data-text-id]").allTextContents()).toEqual([
-      "One",
-      "Two",
-      "Three",
-    ]);
+    await expect.poll(() => page.locator(".fw-editor__content ul ul").count()).toBe(0);
+    expect(await page.locator("[data-text-id]").allTextContents()).toEqual(["One", "Two", "Three"]);
   });
 
   it("replaces Select All as one undoable edit and toggles stored bold off", async () => {
@@ -430,9 +345,7 @@ describe.sequential("native document editor", () => {
     await select(0, 0);
     await page.keyboard.press("Control+a");
     await page.keyboard.type("Replacement");
-    expect(await page.locator("[data-text-id]").allTextContents()).toEqual([
-      "Replacement",
-    ]);
+    expect(await page.locator("[data-text-id]").allTextContents()).toEqual(["Replacement"]);
     await page.keyboard.press("Control+z");
     await expect
       .poll(() => page.locator("[data-text-id]").allTextContents())
@@ -445,16 +358,10 @@ describe.sequential("native document editor", () => {
     const markdown = await exported();
     // Markdown may escape boundary whitespace/entities while preserving marks.
     expect(markdown).toContain("plain");
-    expect(
-      await page
-        .locator("[data-text-id]")
-        .nth(1)
-        .locator("strong")
-        .allTextContents(),
-    ).toEqual([" B"]);
-    expect(await page.locator("[data-text-id]").nth(1).textContent()).toBe(
-      "Second B plain",
+    expect(await page.locator("[data-text-id]").nth(1).locator("strong").allTextContents()).toEqual(
+      [" B"],
     );
+    expect(await page.locator("[data-text-id]").nth(1).textContent()).toBe("Second B plain");
   });
 
   it("downloads an actual Markdown file", async () => {

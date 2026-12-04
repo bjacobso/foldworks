@@ -1,12 +1,10 @@
 import { Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
 import { ActionIntent } from "@foldworks/generative-ui/core";
 import { Agent } from "@foldworks/agent";
 import { PdfAnnotator } from "@foldworks/pdf-annotator";
 import { Message as EditorMessage } from "@foldworks/editor";
 import { Sidebar } from "@foldworks/sidebar";
-import { defineMessageUnion } from "foldkit/message";
-import { UrlRequest } from "foldkit/navigation";
-import { Url } from "foldkit/url";
 
 import { Message as CodeEditorMessage } from "../code-editor/message";
 import { Message as WorkbenchMessage } from "../workbench/message";
@@ -20,12 +18,10 @@ import { ThemeName, ThemePreference } from "../theme";
 import { Message as StatechartMessage } from "../statechart/message";
 import { Message as UiKitMessage } from "../ui-kit/message";
 import { Message as WorkflowEditorMessage } from "../workflow/message";
+import { AppRoute } from "./route";
 
-export const Message = defineMessageUnion({
-  ClickedLink: { request: UrlRequest },
-  ChangedUrl: { url: Url },
-  CompletedNavigateInternal: {},
-  CompletedLoadExternal: {},
+export const Message = UiSchema.TaggedEnum({
+  ChangedRoute: { route: AppRoute },
   CompletedApplyTheme: {},
   CompletedPersistWorkspace: { succeeded: S.Boolean },
   ChangedSystemTheme: { isDark: S.Boolean },

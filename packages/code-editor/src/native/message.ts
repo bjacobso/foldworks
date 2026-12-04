@@ -1,5 +1,5 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 import { Selection, TextEdit } from "../document";
 import { Options } from "../model";
 import { DiagnosticBatch } from "../diagnostics";
@@ -7,13 +7,39 @@ import { DiagnosticBatch } from "../diagnostics";
 import { Operation } from "../contracts";
 export { OutMessage } from "../contracts";
 
-export const Action = S.Literals(["undo", "redo", "indent", "outdent", "newline", "comment", "duplicate", "deleteLine", "format", "findNext", "findPrevious", "replace", "replaceAll", "complete", "goToLine", "focus"]);
+export const Action = S.Literals([
+  "undo",
+  "redo",
+  "indent",
+  "outdent",
+  "newline",
+  "comment",
+  "duplicate",
+  "deleteLine",
+  "format",
+  "findNext",
+  "findPrevious",
+  "replace",
+  "replaceAll",
+  "complete",
+  "goToLine",
+  "focus",
+]);
 export type Action = typeof Action.Type;
 export const Identity = { session: S.Number, lease: S.String };
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   Mounted: { ...Identity },
   FailedMount: { reason: S.String },
-  Edited: { ...Identity, baseRevision: S.Number, edits: S.Array(TextEdit), before: Selection, selection: Selection, kind: S.String, time: S.Number, groupId: S.Number },
+  Edited: {
+    ...Identity,
+    baseRevision: S.Number,
+    edits: S.Array(TextEdit),
+    before: Selection,
+    selection: Selection,
+    kind: S.String,
+    time: S.Number,
+    groupId: S.Number,
+  },
   Selected: { ...Identity, revision: S.Number, selection: Selection },
   Scrolled: { ...Identity, top: S.Number, left: S.Number, height: S.Number },
   Composition: { ...Identity, active: S.Boolean },

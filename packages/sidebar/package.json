@@ -51,13 +51,11 @@
   "devDependencies": {
     "@stylexjs/stylex": "catalog:",
     "effect": "catalog:",
-    "foldkit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
     "@stylexjs/stylex": "catalog:peers",
-    "effect": "catalog:peers",
-    "foldkit": "catalog:peers"
+    "effect": "catalog:peers"
   }
 }

@@ -1,6 +1,7 @@
-import { Option } from "effect";
-import { inertHtml, type Html, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
+import { Option, Schema } from "effect";
+import { View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
 import { describe, expect, it } from "vitest";
 
 import { createTable, defineColumns, flattenRows, isRowGroupExpanded } from "./core";
@@ -54,26 +55,76 @@ const columns = defineColumns<Entry, string>()([
   },
 ]);
 
-// The inert builder never dispatches, so it can stand in for any message type.
-const h = inertHtml as unknown as HtmlBuilder<string>;
+type RenderedNode = View.Node<any, any>;
+type RenderedElement = View.Element<any, any>;
+
+const renderView = (renderFn: (h: Html.H<string>) => View.Content<string>): RenderedNode => {
+  const Component = Html.component({
+    name: "TestGridView",
+    model: Schema.Struct({}),
+    message: Schema.String,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) => renderFn(h),
+  });
+  return HtmlScene.start(Component, {}).view;
+};
+
+const matchesPart = (el: RenderedElement, part: string): boolean => {
+  let rest = part;
+  while (rest.length > 0) {
+    if (rest[0] === ".") {
+      const m = /^\.([a-zA-Z0-9_-]+)/.exec(rest);
+      if (m === null) throw new Error(`Unsupported selector: ${part}`);
+      const classes = (el.attrs["class"] ?? "").split(/\s+/).filter(Boolean);
+      if (!classes.includes(m[1]!)) return false;
+      rest = rest.slice(m[0].length);
+    } else if (rest[0] === "[") {
+      const m = /^\[([^=\]]+)(?:="([^"]*)")?\]/.exec(rest);
+      if (m === null) throw new Error(`Unsupported selector: ${part}`);
+      const actual = el.attrs[m[1]!];
+      if (m[2] === undefined ? actual === undefined : actual !== m[2]) return false;
+      rest = rest.slice(m[0].length);
+    } else {
+      throw new Error(`Unsupported selector: ${part}`);
+    }
+  }
+  return true;
+};
+
+const findAll = (root: RenderedNode, selector: string): Array<RenderedElement> => {
+  const parts = selector.trim().split(/\s+/);
+  const search = (node: RenderedNode, partIndex: number): Array<RenderedElement> => {
+    if (node._tag !== "Element") return [];
+    const results: Array<RenderedElement> = [];
+    const matched = matchesPart(node, parts[partIndex]!);
+    if (matched && partIndex === parts.length - 1) {
+      results.push(node);
+    }
+    const nextIndex = matched && partIndex < parts.length - 1 ? partIndex + 1 : partIndex;
+    for (const child of node.children) {
+      results.push(...search(child, nextIndex));
+    }
+    return results;
+  };
+  return search(root, 0);
+};
+
+const find = (root: RenderedNode, selector: string): RenderedElement => {
+  const node = findAll(root, selector)[0];
+  if (node === undefined) throw new Error(`Expected ${selector}`);
+  return node;
+};
+
+const attr = (root: RenderedNode, selector: string, name: string): string | undefined =>
+  find(root, selector).attrs[name];
+
 const getRowId = (entry: Entry) => entry.id;
 const getSubRows = (entry: Entry) => entry.children;
 const table = (model: Model, rows = entries) =>
   createTable({ model, columns, rows, getRowId, getSubRows });
 const ids = (model: Model, rows = entries) => table(model, rows).rows.map((row) => row.id);
-
-const find = (html: Html, selector: string) => {
-  if (html === null) throw new Error("Expected rendered HTML");
-  const node = Option.getOrUndefined(Scene.find(html, selector));
-  if (node === undefined) throw new Error(`Expected ${selector}`);
-  return node;
-};
-const findAll = (html: Html, selector: string) => {
-  if (html === null) throw new Error("Expected rendered HTML");
-  return Scene.findAll(html, selector);
-};
-const attr = (html: Html, selector: string, name: string) =>
-  Option.getOrUndefined(Scene.attr(find(html, selector), name));
 
 describe("row groups", () => {
   it("flattens expanded groups depth-first with tree positions", () => {
@@ -248,22 +299,24 @@ describe("row selection", () => {
 
 describe("row view", () => {
   const render = (model: Model) =>
-    view(
-      {
-        model,
-        columns,
-        rows: entries,
-        getRowId,
-        getSubRows,
-        toParentMessage: (message) => message._tag,
-        label: "Coverage",
-        rowAttributes: (entry, { depth }) => ({
-          tone: entry.covered === 0 ? "Danger" : "Neutral",
-          label: depth === 0 ? `Field ${entry.label}` : `Condition ${entry.label}`,
-          onClick: `open:${entry.id}`,
-        }),
-      },
-      h,
+    renderView((h) =>
+      view(
+        {
+          model,
+          columns,
+          rows: entries,
+          getRowId,
+          getSubRows,
+          toParentMessage: (message) => message._tag,
+          label: "Coverage",
+          rowAttributes: (entry, { depth }) => ({
+            tone: entry.covered === 0 ? "Danger" : "Neutral",
+            label: depth === 0 ? `Field ${entry.label}` : `Condition ${entry.label}`,
+            onClick: `open:${entry.id}`,
+          }),
+        },
+        h,
+      ),
     );
 
   it("renders tree semantics, row state, and row headers", () => {
@@ -299,27 +352,27 @@ describe("row view", () => {
 
     expect(described).toHaveLength(4);
     const cell = find(html, '[data-row-id="field-b"] [data-cell-column-id="covered"]');
-    const describedBy = Option.getOrUndefined(Scene.attr(cell, "aria-describedby"));
+    const describedBy = cell.attrs["aria-describedby"];
     expect(describedBy).toBeDefined();
-    expect(Scene.textContent(find(html, `[id="${describedBy}"]`))).toBe(
-      "1 journeys\nreach this row",
-    );
+    expect(View.textOf(find(html, `[id="${describedBy}"]`))).toBe("1 journeys\nreach this row");
     expect(findAll(html, '[data-row-id="field-c"] [data-has-details="true"]')).toHaveLength(0);
     expect(findAll(html, ".fk-data-grid__hover-details")).toHaveLength(1);
     expect(attr(html, ".fk-data-grid__hover-details", "popover")).toBe("manual");
   });
 
   it("keeps a flat grid role without sub-rows", () => {
-    const html = view(
-      {
-        model: init({ id: "flat", columns }),
-        columns,
-        rows: entries,
-        getRowId,
-        toParentMessage: (message) => message._tag,
-        label: "Flat",
-      },
-      h,
+    const html = renderView((h) =>
+      view(
+        {
+          model: init({ id: "flat", columns }),
+          columns,
+          rows: entries,
+          getRowId,
+          toParentMessage: (message) => message._tag,
+          label: "Flat",
+        },
+        h,
+      ),
     );
     expect(attr(html, '[aria-label="Flat"]', "role")).toBe("grid");
     expect(attr(html, '[data-row-id="field-b"]', "aria-level")).toBeUndefined();
@@ -339,17 +392,19 @@ describe("virtualized focus", () => {
       viewport: { scrollTop: 0, height: 400 },
       selectedCell: Option.some({ rowId: "row-900", columnId: "label" }),
     };
-    const html = view(
-      {
-        model,
-        columns,
-        rows: many,
-        getRowId,
-        toParentMessage: (message) => message._tag,
-        rowHeight: 40,
-        virtualization: { overscan: 2 },
-      },
-      h,
+    const html = renderView((h) =>
+      view(
+        {
+          model,
+          columns,
+          rows: many,
+          getRowId,
+          toParentMessage: (message) => message._tag,
+          rowHeight: 40,
+          virtualization: { overscan: 2 },
+        },
+        h,
+      ),
     );
     const rows = findAll(html, '[role="row"][data-row-id]');
 

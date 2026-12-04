@@ -1,4 +1,5 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 export const DEFAULT_COLUMN_WIDTH = 180;
 export const MIN_COLUMN_WIDTH = 80;
@@ -36,8 +37,11 @@ export type ColumnDef<Row, Message = never> = Readonly<{
   enableSorting?: boolean;
   compare?: (left: Row, right: Row) => number;
   href?: (row: Row) => string;
-  renderCell?: (context: CellContext<Row>, h: HtmlBuilder<Message>) => Html;
-  renderHeader?: (context: HeaderContext<Row, Message>, h: HtmlBuilder<Message>) => Html;
+  renderCell?: (context: CellContext<Row>, h: Html.H<Message>) => View.Content<Message>;
+  renderHeader?: (
+    context: HeaderContext<Row, Message>,
+    h: Html.H<Message>,
+  ) => View.Content<Message>;
   meta?: unknown;
 }>;
 
@@ -48,7 +52,8 @@ export type ResolvedColumn<Row, Message> = Readonly<{
   isPinBoundary: boolean;
 }>;
 
-export const defineColumns = <Row, Message = never>() =>
+export const defineColumns =
+  <Row, Message = never>() =>
   <const Columns extends ReadonlyArray<ColumnDef<Row, Message>>>(columns: Columns) =>
     columns;
 
@@ -71,9 +76,7 @@ export const nextSorting = (
   columnId: string,
 ): Sorting | undefined => {
   if (sorting?.columnId !== columnId) return { columnId, direction: "Ascending" };
-  return sorting.direction === "Ascending"
-    ? { columnId, direction: "Descending" }
-    : undefined;
+  return sorting.direction === "Ascending" ? { columnId, direction: "Descending" } : undefined;
 };
 
 export const sortRows = <Row, Message>(
@@ -85,11 +88,15 @@ export const sortRows = <Row, Message>(
   const column = columns.find((candidate) => candidate.id === sorting.columnId);
   if (column === undefined) return rows;
   const direction = sorting.direction === "Ascending" ? 1 : -1;
-  return rows.map((row, index) => ({ row, index })).sort((left, right) => {
-    const compared = column.compare?.(left.row, right.row) ??
-      compareValues(column.accessor(left.row), column.accessor(right.row));
-    return direction * compared || left.index - right.index;
-  }).map(({ row }) => row);
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((left, right) => {
+      const compared =
+        column.compare?.(left.row, right.row) ??
+        compareValues(column.accessor(left.row), column.accessor(right.row));
+      return direction * compared || left.index - right.index;
+    })
+    .map(({ row }) => row);
 };
 
 const unique = (ids: ReadonlyArray<string>): ReadonlyArray<string> => [...new Set(ids)];
@@ -107,9 +114,10 @@ export const selectionState = (
 export const toggleRowSelection = (
   selectedRowIds: ReadonlyArray<string>,
   rowId: string,
-): ReadonlyArray<string> => selectedRowIds.includes(rowId)
-  ? selectedRowIds.filter((selectedRowId) => selectedRowId !== rowId)
-  : unique([...selectedRowIds, rowId]);
+): ReadonlyArray<string> =>
+  selectedRowIds.includes(rowId)
+    ? selectedRowIds.filter((selectedRowId) => selectedRowId !== rowId)
+    : unique([...selectedRowIds, rowId]);
 
 export const toggleAllRows = (
   rowIds: ReadonlyArray<string>,
@@ -149,14 +157,16 @@ export const resolveColumns = <Row, Message>(
   }
   return ordered.map((column, index) => {
     const pin = column.definition.pinned;
-    const neighbor = pin === "Start" ? ordered[index + 1] : pin === "End" ? ordered[index - 1] : undefined;
+    const neighbor =
+      pin === "Start" ? ordered[index + 1] : pin === "End" ? ordered[index - 1] : undefined;
     return {
       ...column,
-      pinOffset: pin === "Start"
-        ? startOffsets.get(column.definition.id) ?? 0
-        : pin === "End"
-          ? endOffsets.get(column.definition.id) ?? 0
-          : 0,
+      pinOffset:
+        pin === "Start"
+          ? (startOffsets.get(column.definition.id) ?? 0)
+          : pin === "End"
+            ? (endOffsets.get(column.definition.id) ?? 0)
+            : 0,
       isPinBoundary: pin !== undefined && neighbor?.definition.pinned !== pin,
     };
   });

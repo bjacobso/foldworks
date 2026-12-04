@@ -1,17 +1,17 @@
-import { Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { countView } from "./adornments";
 import { catalogStyles as styles } from "./catalog.styles";
 import {
-  rootAttrs,
-  slotAttrs,
-  styledAttrs,
+  applyRoot,
+  applySlot,
+  applyStyled,
   type Children,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
-import { sxAttrs } from "./sx";
+import { applySx, type StylableBuilder } from "./sx";
 
 type Link = Readonly<{ label: string; href: string }>;
 
@@ -93,92 +93,85 @@ export const collapseBreadcrumbItems = <Message>(
   ];
 };
 
-const breadcrumb = <Message>(config: BreadcrumbConfig<Message>, h: HtmlBuilder<Message>): Html => {
+const breadcrumb = <Message>(
+  config: BreadcrumbConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const entries = collapseBreadcrumbItems(config.items, config.current, config);
   const separator = () =>
-    h.span(
-      [...slotAttrs(config.slotProps?.separator, h), h.AriaHidden(true)],
-      [config.separator ?? "/"],
-    );
+    h.span
+      .pipe(applySlot(config.slotProps?.separator))
+      .attr("aria-hidden", "true")
+      .children(config.separator ?? "/");
+
   const actionable = (item: BreadcrumbItem<Message>) => {
-    if (item.href !== undefined)
-      return h.a(
-        [
-          ...slotAttrs(config.slotProps?.link, h, styles.breadcrumbLink, styles.focusable),
-          h.Href(item.href),
-          ...(item.onClick === undefined ? [] : [h.OnClick(item.onClick)]),
-        ],
-        [item.label],
-      );
-    if (item.onClick !== undefined)
-      return h.button(
-        [
-          ...slotAttrs(
+    if (item.href !== undefined) {
+      let link = h.a
+        .pipe(applySlot(config.slotProps?.link, styles.breadcrumbLink, styles.focusable))
+        .attr("href", item.href);
+      if (item.onClick !== undefined) link = link.on("click", item.onClick);
+      return link.children(item.label);
+    }
+    if (item.onClick !== undefined) {
+      return h.button
+        .pipe(
+          applySlot(
             config.slotProps?.link,
-            h,
             styles.breadcrumbLink,
             styles.focusable,
             styles.breadcrumbButton,
           ),
-          h.Type("button"),
-          h.OnClick(item.onClick),
-        ],
-        [item.label],
-      );
-    return h.span(slotAttrs(config.slotProps?.link, h, styles.breadcrumbLink, styles.focusable), [
-      item.label,
-    ]);
+        )
+        .attr("type", "button")
+        .on("click", item.onClick)
+        .children(item.label);
+    }
+    return h.span
+      .pipe(applySlot(config.slotProps?.link, styles.breadcrumbLink, styles.focusable))
+      .children(item.label);
   };
 
-  return h.nav(
-    [...rootAttrs(config, h), h.AriaLabel(config.ariaLabel ?? "Breadcrumb")],
-    [
-      h.ol(
-        slotAttrs(config.slotProps?.list, h, styles.breadcrumb),
-        entries.map((entry, index) => {
-          if (entry.kind === "current")
-            return h.li(
-              [
-                ...slotAttrs(config.slotProps?.current, h, styles.breadcrumbCurrent),
-                h.AriaCurrent("page"),
-              ],
-              [entry.label],
-            );
+  return h.nav
+    .pipe(applyRoot(config))
+    .attr("aria-label", config.ariaLabel ?? "Breadcrumb")
+    .children(
+      h.ol.pipe(applySlot(config.slotProps?.list, styles.breadcrumb)).children(
+        ...entries.map((entry, index) => {
+          if (entry.kind === "current") {
+            return h.li
+              .pipe(applySlot(config.slotProps?.current, styles.breadcrumbCurrent))
+              .attr("aria-current", "page")
+              .children(entry.label);
+          }
 
           const content =
             entry.kind === "item"
               ? actionable(entry.item)
               : config.onExpand === undefined
-                ? h.span(
-                    [
-                      ...slotAttrs(config.slotProps?.overflow, h, styles.breadcrumbOverflow),
-                      h.AriaLabel(`${entry.hiddenCount} hidden breadcrumb items`),
-                    ],
-                    [config.overflowLabel ?? "…"],
-                  )
-                : h.button(
-                    [
-                      ...slotAttrs(
+                ? h.span
+                    .pipe(applySlot(config.slotProps?.overflow, styles.breadcrumbOverflow))
+                    .attr("aria-label", `${entry.hiddenCount} hidden breadcrumb items`)
+                    .children(config.overflowLabel ?? "…")
+                : h.button
+                    .pipe(
+                      applySlot(
                         config.slotProps?.overflow,
-                        h,
                         styles.breadcrumbLink,
                         styles.breadcrumbButton,
                         styles.breadcrumbOverflow,
                       ),
-                      h.Type("button"),
-                      h.AriaLabel(`Show ${entry.hiddenCount} hidden breadcrumb items`),
-                      h.OnClick(config.onExpand),
-                    ],
-                    [config.overflowLabel ?? "…"],
-                  );
-          return h.li(slotAttrs(config.slotProps?.item, h, styles.breadcrumbItem), [
-            content,
-            ...(index === entries.length - 1 ? [] : [separator()]),
-          ]);
+                    )
+                    .attr("type", "button")
+                    .attr("aria-label", `Show ${entry.hiddenCount} hidden breadcrumb items`)
+                    .on("click", config.onExpand)
+                    .children(config.overflowLabel ?? "…");
+
+          return h.li
+            .pipe(applySlot(config.slotProps?.item, styles.breadcrumbItem))
+            .children(content, ...(index === entries.length - 1 ? [] : [separator()]));
         }),
       ),
-    ],
-  );
+    );
 };
 
 const pagination = <Message>(
@@ -189,59 +182,51 @@ const pagination = <Message>(
       onChange: (page: number) => Message;
       ariaLabel?: string;
     }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const pages = Array.from({ length: config.pageCount }, (_, index) => index + 1);
-  return h.nav(
-    [...styledAttrs(config, h), h.AriaLabel(config.ariaLabel ?? "Pagination")],
-    [
-      h.div(sxAttrs(h, styles.pagination), [
-        h.button(
-          [
-            ...sxAttrs(h, styles.pageButton, styles.focusable),
-            h.Type("button"),
-            h.AriaLabel("Previous page"),
-            h.Disabled(config.page <= 1),
-            h.OnClick(config.onChange(Math.max(1, config.page - 1))),
-          ],
-          ["Previous"],
-        ),
+  return h.nav
+    .pipe(applyStyled(config))
+    .attr("aria-label", config.ariaLabel ?? "Pagination")
+    .children(
+      h.div.pipe(applySx(styles.pagination)).children(
+        h.button
+          .pipe(applySx(styles.pageButton, styles.focusable))
+          .attr("type", "button")
+          .attr("aria-label", "Previous page")
+          .disabled(config.page <= 1)
+          .on("click", config.onChange(Math.max(1, config.page - 1)))
+          .children("Previous"),
         ...pages.map((page) =>
-          h.button(
-            [
-              ...sxAttrs(
-                h,
+          h.button
+            .pipe(
+              applySx(
                 styles.pageButton,
                 styles.focusable,
                 page === config.page && styles.pageButtonCurrent,
               ),
-              h.Type("button"),
-              h.AriaLabel(`Page ${page}`),
-              h.AriaCurrent(page === config.page ? "page" : "false"),
-              h.OnClick(config.onChange(page)),
-            ],
-            [String(page)],
-          ),
+            )
+            .attr("type", "button")
+            .attr("aria-label", `Page ${page}`)
+            .attr("aria-current", page === config.page ? "page" : "false")
+            .on("click", config.onChange(page))
+            .children(String(page)),
         ),
-        h.button(
-          [
-            ...sxAttrs(h, styles.pageButton, styles.focusable),
-            h.Type("button"),
-            h.AriaLabel("Next page"),
-            h.Disabled(config.page >= config.pageCount),
-            h.OnClick(config.onChange(Math.min(config.pageCount, config.page + 1))),
-          ],
-          ["Next"],
-        ),
-      ]),
-    ],
-  );
+        h.button
+          .pipe(applySx(styles.pageButton, styles.focusable))
+          .attr("type", "button")
+          .attr("aria-label", "Next page")
+          .disabled(config.page >= config.pageCount)
+          .on("click", config.onChange(Math.min(config.pageCount, config.page + 1)))
+          .children("Next"),
+      ),
+    );
 };
 
-type Tab<Value extends string> = Readonly<{
+type Tab<Value extends string, Message = never> = Readonly<{
   value: Value;
   label: string;
-  content: Children;
+  content: Children<Message>;
   isDisabled?: boolean;
 }>;
 
@@ -251,74 +236,72 @@ const tabs = <Message, Value extends string>(
     Readonly<{
       id: string;
       value: Value;
-      tabs: ReadonlyArray<Tab<Value>>;
+      tabs: ReadonlyArray<Tab<Value, Message>>;
       onChange: (value: Value) => Message;
       ariaLabel?: string;
     }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(styledAttrs(config, h, styles.tabs), [
-    h.div(
-      [...sxAttrs(h, styles.tabsList), h.Role("tablist"), h.AriaLabel(config.ariaLabel ?? "Tabs")],
-      config.tabs.map((tab) =>
-        h.button(
-          [
-            ...sxAttrs(
-              h,
-              styles.tabsTrigger,
-              styles.focusable,
-              tab.value === config.value && styles.tabsTriggerActive,
-            ),
-            h.Type("button"),
-            h.Role("tab"),
-            h.Id(`${config.id}-tab-${tab.value}`),
-            h.AriaControls(`${config.id}-panel-${tab.value}`),
-            h.AriaSelected(tab.value === config.value),
-            h.Tabindex(tab.value === config.value ? 0 : -1),
-            h.Disabled(tab.isDisabled === true),
-            h.OnClick(config.onChange(tab.value)),
-          ],
-          [tab.label],
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(applyStyled(config, styles.tabs)).children(
+    h.div
+      .pipe(applySx(styles.tabsList))
+      .attr("role", "tablist")
+      .attr("aria-label", config.ariaLabel ?? "Tabs")
+      .children(
+        ...config.tabs.map((tab) =>
+          h.button
+            .pipe(
+              applySx(
+                styles.tabsTrigger,
+                styles.focusable,
+                tab.value === config.value && styles.tabsTriggerActive,
+              ),
+            )
+            .attr("type", "button")
+            .attr("role", "tab")
+            .id(`${config.id}-tab-${tab.value}`)
+            .attr("aria-controls", `${config.id}-panel-${tab.value}`)
+            .attr("aria-selected", `${tab.value === config.value}`)
+            .attr("tabindex", tab.value === config.value ? "0" : "-1")
+            .disabled(tab.isDisabled === true)
+            .on("click", config.onChange(tab.value))
+            .children(tab.label),
         ),
       ),
-    ),
-    ...config.tabs.map((tab) =>
-      h.div(
-        [
-          h.Role("tabpanel"),
-          h.Id(`${config.id}-panel-${tab.value}`),
-          h.AriaLabelledBy(`${config.id}-tab-${tab.value}`),
-          h.Hidden(tab.value !== config.value),
-          h.Tabindex(0),
-        ],
-        tab.content,
-      ),
-    ),
-  ]);
+    ...config.tabs.map((tab) => {
+      let panel = h.div
+        .attr("role", "tabpanel")
+        .id(`${config.id}-panel-${tab.value}`)
+        .attr("aria-labelledby", `${config.id}-tab-${tab.value}`)
+        .attr("tabindex", "0");
+      if (tab.value !== config.value) {
+        panel = panel.attr("hidden", "");
+      }
+      return panel.children(...tab.content);
+    }),
+  );
 
 const navigationMenu = <Message>(
   config: StyledConfig<Message> & Readonly<{ items: ReadonlyArray<Link>; ariaLabel?: string }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.nav(
-    [...styledAttrs(config, h), h.AriaLabel(config.ariaLabel ?? "Primary navigation")],
-    [
-      h.ul(
-        sxAttrs(h, styles.nav),
-        config.items.map((item) =>
-          h.li(
-            [],
-            [
-              h.a(
-                [...sxAttrs(h, styles.navLink, styles.focusable), h.Href(item.href)],
-                [item.label],
-              ),
-            ],
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.nav
+    .pipe(applyStyled(config))
+    .attr("aria-label", config.ariaLabel ?? "Primary navigation")
+    .children(
+      h.ul
+        .pipe(applySx(styles.nav))
+        .children(
+          ...config.items.map((item) =>
+            h.li.children(
+              h.a
+                .pipe(applySx(styles.navLink, styles.focusable))
+                .attr("href", item.href)
+                .children(item.label),
+            ),
           ),
         ),
-      ),
-    ],
-  );
+    );
 
 export type SidebarItem<Message> = Readonly<{
   label: string;
@@ -327,7 +310,7 @@ export type SidebarItem<Message> = Readonly<{
   /** Message dispatched when the item is activated, with or without an `href`. */
   onClick?: Message;
   isCurrent?: boolean;
-  media?: Html;
+  media?: View.Input<Message>;
   /** Trailing count, such as the number of fields on a page. */
   count?: number | string;
   /** Accessible replacement for the visible count, for example "3 hidden fields". */
@@ -341,66 +324,73 @@ export type SidebarGroup<Message> = Readonly<{
 
 export type SidebarConfig<Message> = StyledConfig<Message> &
   Readonly<{
-    header?: Children;
+    header?: Children<Message>;
     groups: ReadonlyArray<SidebarGroup<Message>>;
-    footer?: Children;
+    footer?: Children<Message>;
     ariaLabel?: string;
   }>;
 
-const sidebarItem = <Message>(item: SidebarItem<Message>, h: HtmlBuilder<Message>): Html => {
+const sidebarItem = <Message>(
+  item: SidebarItem<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const isCurrent = item.isCurrent === true;
-  const attributes = (isButton: boolean) => [
-    ...sxAttrs<Message>(
-      h,
-      styles.sidebarItem,
-      styles.focusable,
-      isButton && styles.sidebarButton,
-      isCurrent && styles.sidebarItemCurrent,
-    ),
-    h.AriaCurrent(isCurrent ? "page" : "false"),
-  ];
-  const children = [
+  const applyItem =
+    (isButton: boolean) =>
+    <B extends StylableBuilder<Message>>(builder: B): B =>
+      applySx(
+        styles.sidebarItem,
+        styles.focusable,
+        isButton && styles.sidebarButton,
+        isCurrent && styles.sidebarItemCurrent,
+      )(builder).attr("aria-current", isCurrent ? "page" : "false") as B;
+
+  const children: Array<View.Input<Message>> = [
     ...(item.media === undefined ? [] : [item.media]),
     item.label,
     ...(item.count === undefined
       ? []
       : [countView<Message>(item.count, item.countLabel, undefined, h, styles.sidebarCount)]),
   ];
-  if (item.href !== undefined)
-    return h.a(
-      [
-        ...attributes(false),
-        h.Href(item.href),
-        ...(item.onClick === undefined ? [] : [h.OnClick(item.onClick)]),
-      ],
-      children,
-    );
-  if (item.onClick !== undefined)
-    return h.button([...attributes(true), h.Type("button"), h.OnClick(item.onClick)], children);
-  return h.span(attributes(false), children);
+
+  if (item.href !== undefined) {
+    let link = h.a.pipe(applyItem(false)).attr("href", item.href);
+    if (item.onClick !== undefined) link = link.on("click", item.onClick);
+    return link.children(...children);
+  }
+  if (item.onClick !== undefined) {
+    return h.button
+      .pipe(applyItem(true))
+      .attr("type", "button")
+      .on("click", item.onClick)
+      .children(...children);
+  }
+  return h.span.pipe(applyItem(false)).children(...children);
 };
 
-const sidebar = <Message>(config: SidebarConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.aside(
-    [
-      ...styledAttrs<Message>(config, h, styles.sidebar),
-      h.AriaLabel(config.ariaLabel ?? "Sidebar"),
-    ],
-    [
+const sidebar = <Message>(
+  config: SidebarConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.aside
+    .pipe(applyStyled(config, styles.sidebar))
+    .attr("aria-label", config.ariaLabel ?? "Sidebar")
+    .children(
       ...(config.header ?? []),
       ...config.groups.map((group) =>
-        h.div(sxAttrs<Message>(h, styles.sidebarGroup), [
-          ...(group.label === undefined
-            ? []
-            : [h.div(sxAttrs<Message>(h, styles.sidebarLabel), [group.label])]),
-          ...group.items.map((item) => sidebarItem(item, h)),
-        ]),
+        h.div
+          .pipe(applySx(styles.sidebarGroup))
+          .children(
+            ...(group.label === undefined
+              ? []
+              : [h.div.pipe(applySx(styles.sidebarLabel)).children(group.label)]),
+            ...group.items.map((item) => sidebarItem(item, h)),
+          ),
       ),
       ...(config.footer ?? []),
-    ],
-  );
+    );
 
-export type TabBarTab<Value extends string> = Readonly<{
+export type TabBarTab<Value extends string, Message = never> = Readonly<{
   value: Value;
   label: string;
   /** Native navigation target. Only used with navigation semantics. */
@@ -408,7 +398,7 @@ export type TabBarTab<Value extends string> = Readonly<{
   /** Secondary text, announced as the tab's description. Use it to say why a tab is disabled. */
   hint?: string;
   /** Content after the label, such as a `Badge`. */
-  badge?: Children;
+  badge?: Children<Message>;
   /** Disabled tabs stay discoverable: they render `aria-disabled` and dispatch nothing. */
   isDisabled?: boolean;
 }>;
@@ -420,12 +410,12 @@ type TabBarBase<Message, Value extends string> = StyledConfig<Message> &
   Readonly<{
     /** Prefix for tab element IDs. See `TabBar.tabId`. */
     id: string;
-    tabs: ReadonlyArray<TabBarTab<Value>>;
+    tabs: ReadonlyArray<TabBarTab<Value, Message>>;
     /** The current tab. Omit when no tab matches the visible screen. */
     value?: Value;
     ariaLabel: string;
     /** Content after the tabs, for example a release status `Badge`. */
-    trailing?: Children;
+    trailing?: Children<Message>;
   }>;
 
 export type TabBarConfig<Message, Value extends string> = TabBarBase<Message, Value> &
@@ -448,7 +438,7 @@ export type TabBarConfig<Message, Value extends string> = TabBarBase<Message, Va
 export const tabBarTabId = (id: string, value: string): string => `${id}-tab-${value}`;
 
 const nextEnabledIndex = (
-  tabs: ReadonlyArray<TabBarTab<string>>,
+  tabs: ReadonlyArray<Readonly<{ isDisabled?: boolean }>>,
   index: number,
   key: string,
 ): number | undefined => {
@@ -469,8 +459,8 @@ const nextEnabledIndex = (
 
 const tabBar = <Message, Value extends string>(
   config: TabBarConfig<Message, Value>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const slots = config.slotProps;
   const isTablist = config.semantics === "tablist";
   const selectedIndex = config.tabs.findIndex(
@@ -479,107 +469,110 @@ const tabBar = <Message, Value extends string>(
   const tabStop =
     selectedIndex >= 0 ? selectedIndex : config.tabs.findIndex((tab) => tab.isDisabled !== true);
 
-  const tabView = (tab: TabBarTab<Value>, index: number): Html => {
+  const tabView = (tab: TabBarTab<Value, Message>, index: number): View.Content<Message> => {
     const id = tabBarTabId(config.id, tab.value);
     const isCurrent = tab.value === config.value;
     const isDisabled = tab.isDisabled === true;
     const hintId = `${id}-hint`;
-    const children = [
-      h.span(slotAttrs<Message>(slots?.label, h, isDisabled && styles.tabBarLabelDisabled), [
-        tab.label,
-      ]),
+    const children: Array<View.Input<Message>> = [
+      h.span
+        .pipe(applySlot(slots?.label, isDisabled && styles.tabBarLabelDisabled))
+        .children(tab.label),
       ...(tab.badge === undefined
         ? []
-        : [h.span(slotAttrs<Message>(slots?.badge, h, styles.tabBarBadge), tab.badge)]),
+        : [h.span.pipe(applySlot(slots?.badge, styles.tabBarBadge)).children(...tab.badge)]),
       ...(tab.hint === undefined
         ? []
-        : [
-            h.span(
-              [...slotAttrs<Message>(slots?.hint, h, styles.tabBarHint), h.Id(hintId)],
-              [tab.hint],
-            ),
-          ]),
+        : [h.span.pipe(applySlot(slots?.hint, styles.tabBarHint)).id(hintId).children(tab.hint)]),
     ];
-    const attributes = [
-      ...slotAttrs<Message>(
+
+    const applyTab = <B extends StylableBuilder<Message>>(builder: B): B => {
+      let out = applySlot(
         slots?.tab,
-        h,
         styles.focusable,
         styles.tabBarTab,
         isCurrent && styles.tabBarTabCurrent,
         isDisabled && styles.tabBarTabDisabled,
-      ),
-      h.Id(id),
-      ...(tab.hint === undefined ? [] : [h.AriaDescribedBy(hintId)]),
-      ...(isDisabled ? [h.AriaDisabled(true)] : []),
-    ];
+      )(builder).attr("id", id) as B;
+      if (tab.hint !== undefined) out = out.attr("aria-describedby", hintId) as B;
+      if (isDisabled) out = out.attr("aria-disabled", "true") as B;
+      return out;
+    };
 
     if (config.semantics === "tablist") {
       const onChange = config.onChange;
-      return h.button(
-        [
-          ...attributes,
-          h.Type("button"),
-          h.Role("tab"),
-          h.AriaSelected(isCurrent),
-          h.Tabindex(index === tabStop ? 0 : -1),
-          ...(config.panelId === undefined ? [] : [h.AriaControls(config.panelId)]),
-          ...(isDisabled ? [] : [h.OnClick(onChange(tab.value))]),
-          h.OnKeyDownFocus((key) => {
+      let btn = h.button
+        .pipe(applyTab)
+        .attr("type", "button")
+        .attr("role", "tab")
+        .attr("aria-selected", `${isCurrent}`)
+        .attr("tabindex", index === tabStop ? "0" : "-1")
+        .on(
+          "keydown",
+          ({ key }) => {
             const next = nextEnabledIndex(config.tabs, index, key);
             const target = next === undefined ? undefined : config.tabs[next];
-            return target === undefined || next === index
-              ? Option.none()
-              : Option.some({
-                  focusSelector: `[id="${tabBarTabId(config.id, target.value)}"]`,
-                  message: onChange(target.value),
-                });
-          }),
-        ],
-        children,
-      );
+            if (target === undefined || next === index) return undefined;
+            if (typeof document !== "undefined") {
+              const targetEl = document.getElementById(tabBarTabId(config.id, target.value));
+              if (targetEl instanceof HTMLElement) targetEl.focus();
+            }
+            return onChange(target.value);
+          },
+          { preventDefault: true },
+        );
+      if (config.panelId !== undefined) btn = btn.attr("aria-controls", config.panelId);
+      if (!isDisabled) btn = btn.on("click", onChange(tab.value));
+      return btn.children(...children);
     }
 
-    const current = isCurrent ? [h.AriaCurrent("page")] : [];
-    const onClick =
-      isDisabled || config.onChange === undefined ? [] : [h.OnClick(config.onChange(tab.value))];
-    const control =
-      tab.href !== undefined && !isDisabled
-        ? h.a([...attributes, ...current, h.Href(tab.href), ...onClick], children)
-        : h.button([...attributes, ...current, h.Type("button"), ...onClick], children);
-    return h.li(slotAttrs<Message>(slots?.item, h, styles.tabBarItem), [control]);
+    const onChange = config.onChange;
+    let control: View.Content<Message>;
+    if (tab.href !== undefined && !isDisabled) {
+      let link = h.a.pipe(applyTab).attr("href", tab.href);
+      if (isCurrent) link = link.attr("aria-current", "page");
+      if (onChange !== undefined) link = link.on("click", onChange(tab.value));
+      control = link.children(...children);
+    } else {
+      let btn = h.button.pipe(applyTab).attr("type", "button");
+      if (isCurrent) btn = btn.attr("aria-current", "page");
+      if (!isDisabled && onChange !== undefined) btn = btn.on("click", onChange(tab.value));
+      control = btn.children(...children);
+    }
+    return h.li.pipe(applySlot(slots?.item, styles.tabBarItem)).children(control);
   };
 
-  const tabs = config.tabs.map(tabView);
+  const tabNodes = config.tabs.map(tabView);
   const trailing =
     config.trailing === undefined
       ? []
-      : [h.div(slotAttrs<Message>(slots?.trailing, h, styles.tabBarTrailing), config.trailing)];
+      : [
+          h.div
+            .pipe(applySlot(slots?.trailing, styles.tabBarTrailing))
+            .children(...config.trailing),
+        ];
 
   return isTablist
-    ? h.div(
-        [...rootAttrs<Message>(config, h, styles.tabBar), h.DataAttribute("tab-bar", "tablist")],
-        [
-          h.div(
-            [
-              ...slotAttrs<Message>(slots?.list, h, styles.tabBarList),
-              h.Role("tablist"),
-              h.AriaLabel(config.ariaLabel),
-              h.AriaOrientation("horizontal"),
-            ],
-            tabs,
-          ),
+    ? h.div
+        .pipe(applyRoot(config, styles.tabBar))
+        .attr("data-tab-bar", "tablist")
+        .children(
+          h.div
+            .pipe(applySlot(slots?.list, styles.tabBarList))
+            .attr("role", "tablist")
+            .attr("aria-label", config.ariaLabel)
+            .attr("aria-orientation", "horizontal")
+            .children(...tabNodes),
           ...trailing,
-        ],
-      )
-    : h.nav(
-        [
-          ...rootAttrs<Message>(config, h, styles.tabBar),
-          h.AriaLabel(config.ariaLabel),
-          h.DataAttribute("tab-bar", "navigation"),
-        ],
-        [h.ul(slotAttrs<Message>(slots?.list, h, styles.tabBarList), tabs), ...trailing],
-      );
+        )
+    : h.nav
+        .pipe(applyRoot(config, styles.tabBar))
+        .attr("aria-label", config.ariaLabel)
+        .attr("data-tab-bar", "navigation")
+        .children(
+          h.ul.pipe(applySlot(slots?.list, styles.tabBarList)).children(...tabNodes),
+          ...trailing,
+        );
 };
 
 export const Breadcrumb = { view: breadcrumb, collapseItems: collapseBreadcrumbItems } as const;

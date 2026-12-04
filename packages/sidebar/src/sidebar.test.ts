@@ -1,23 +1,15 @@
-import { Option } from "effect";
-import { inertHtml as h, type Html } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { Blocks, Table2, User } from "@lucide/icons";
+import { Effect, Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
 
 import { Message } from "./message";
-import { init } from "./model";
+import { init, Model } from "./model";
 import { update } from "./update";
 import { view } from "./view";
-
-const find = (html: Html, selector: string) => {
-  if (html === null) throw new Error("Expected rendered HTML");
-  const node = Option.getOrUndefined(Scene.find(html, selector));
-  if (node === undefined) throw new Error(`Expected ${selector}`);
-  return node;
-};
-
-const attr = (html: Html, selector: string, name: string) =>
-  Option.getOrUndefined(Scene.attr(find(html, selector), name));
 
 describe("Sidebar", () => {
   it("owns controlled desktop and mobile visibility state", () => {
@@ -33,140 +25,197 @@ describe("Sidebar", () => {
   });
 
   it("renders grouped navigation, inset content, triggers, and active state", () => {
-    const model = init({ id: "test-sidebar" });
-    const html = view(
-      {
-        model,
-        toParentMessage: () => undefined as never,
-        brand: { title: "Foldworks", description: "Primitives", href: "/", icon: Blocks },
-        groups: [
+    const Demo = Html.component({
+      name: "SidebarStaticDemo",
+      model: Model,
+      message: Message,
+    }).make({
+      init: () => init({ id: "test-sidebar" }),
+      update: ($, message) => $.set(update($.model, message).model),
+      view: (h, model) =>
+        view(
           {
-            id: "packages",
-            label: "Packages",
-            items: [
+            model,
+            toParentMessage: (m) => m,
+            brand: { title: "Foldworks", description: "Primitives", href: "/", icon: Blocks },
+            groups: [
               {
-                id: "data",
-                label: "Data grid",
-                href: "/data",
-                icon: Table2,
-                isActive: true,
-                badge: "New",
+                id: "packages",
+                label: "Packages",
+                items: [
+                  {
+                    id: "data",
+                    label: "Data grid",
+                    href: "/data",
+                    icon: Table2,
+                    isActive: true,
+                    badge: "New",
+                  },
+                ],
               },
             ],
+            header: h.header.children("Header"),
+            content: h.div.children("Content"),
+            footer: { title: "Ben", description: "Owner", icon: User },
           },
-        ],
-        header: h.header([], ["Header"]),
-        content: h.div([], ["Content"]),
-        footer: { title: "Ben", description: "Owner", icon: User },
-      },
-      h,
-    );
+          h,
+        ),
+    });
 
-    expect(attr(html, '[data-sidebar-provider="test-sidebar"]', "data-state")).toBe("expanded");
-    expect(attr(html, '[href="/data"]', "aria-current")).toBe("page");
-    expect(attr(html, '[aria-controls="test-sidebar-desktop"]', "aria-expanded")).toBe("true");
-    expect(attr(html, '[data-sidebar="mobile"]', "aria-hidden")).toBe("true");
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Demo, {});
+      s.expect(Locator.attr("data-sidebar-provider", "test-sidebar")).toHaveAttribute(
+        "data-state",
+        "expanded",
+      );
+      s.expect(
+        Locator.inside(Locator.attr("data-sidebar", "desktop"), Locator.attr("href", "/data")),
+      ).toHaveAttribute("aria-current", "page");
+      s.expect(Locator.attr("aria-controls", "test-sidebar-desktop")).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      s.expect(Locator.attr("data-sidebar", "mobile")).toHaveAttribute("aria-hidden", "true");
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 
   it("renders message-driven items that dispatch their message and close the mobile drawer", () => {
-    type Parent =
-      | Readonly<{ _tag: "Opened"; page: string }>
-      | Readonly<{ _tag: "Sidebar"; message: Message }>;
-    type State = Readonly<{ opened: ReadonlyArray<string>; sidebar: ReturnType<typeof init> }>;
-    const opened = (page: string): Parent => ({ _tag: "Opened", page });
+    const ParentMessage = UiSchema.TaggedEnum({
+      Opened: { page: S.String },
+      Sidebar: { message: Message },
+    });
+    type Parent = typeof ParentMessage.Type;
 
-    Scene.scene(
-      {
-        update: (model: State, message: Parent) => ({
-          model:
-            message._tag === "Opened"
-              ? { ...model, opened: [...model.opened, message.page] }
-              : { ...model, sidebar: update(model.sidebar, message.message).model },
-        }),
-        view: (model: State, builder) =>
-          view<Parent>(
-            {
-              model: model.sidebar,
-              toParentMessage: (message) => ({ _tag: "Sidebar", message }),
-              brand: { title: "Foldworks", href: "/", icon: Blocks },
-              groups: [
-                {
-                  id: "pages",
-                  items: [
-                    {
-                      id: "identity",
-                      label: "Identity",
-                      onClick: opened("identity"),
-                      icon: Table2,
-                      isActive: model.opened.at(-1) === "identity",
-                      count: 4,
-                      countLabel: "4 hidden fields",
-                      items: [
-                        { id: "address", label: "Address", onClick: opened("address"), count: 2 },
-                      ],
-                    },
-                    { id: "docs", label: "Docs", href: "/docs", icon: Table2 },
-                  ],
-                },
-              ],
-              header: builder.header([], ["Header"]),
-              content: builder.div([], ["Content"]),
-            },
-            builder,
-          ),
-      },
-      Scene.given<State>({
+    const State = S.Struct({
+      opened: S.Array(S.String),
+      sidebar: Model,
+    });
+
+    const Demo = Html.component({
+      name: "SidebarInteractiveDemo",
+      model: State,
+      message: ParentMessage,
+    }).make({
+      init: () => ({
         opened: [],
         sidebar: update(init({ id: "pages" }), Message.ToggledMobile()).model,
       }),
-      Scene.expect(Scene.selector('[data-sidebar="mobile"]')).toHaveAttr("aria-hidden", "false"),
-      Scene.expect(
-        Scene.selector('[data-sidebar="desktop"] [data-sidebar-item="identity"]'),
-      ).toHaveAttr("type", "button"),
-      Scene.expect(
-        Scene.selector('[data-sidebar="desktop"] [data-sidebar-item="docs"]'),
-      ).toHaveAttr("href", "/docs"),
-      Scene.click(Scene.selector('[data-sidebar="mobile"] [data-sidebar-item="identity"]')),
-      Scene.expect(Scene.selector('[data-sidebar="mobile"]')).toHaveAttr("aria-hidden", "true"),
-      Scene.expect(
-        Scene.selector('[data-sidebar="desktop"] [data-sidebar-item="identity"]'),
-      ).toHaveAttr("aria-current", "page"),
-      Scene.expect(
-        Scene.selector('[data-sidebar="desktop"] [data-sidebar-item="identity"]'),
-      ).not.toHaveAttr("aria-label"),
-      Scene.expect(
-        Scene.selector('[data-sidebar="desktop"] [data-sidebar-item="identity"] [data-count="4"]'),
-      ).toExist(),
-      Scene.expect(
-        Scene.selector('[data-sidebar="desktop"] [data-sidebar-item="address"] [data-count="2"]'),
-      ).toExist(),
-    );
+      update: ($, message) =>
+        ParentMessage.match(message, {
+          Opened: ({ page }) => $.evolve({ opened: (prev) => [...prev, page] }),
+          Sidebar: ({ message: sub }) => $.evolve({ sidebar: update($.model.sidebar, sub).model }),
+        }),
+      view: (h, model) =>
+        view<Parent>(
+          {
+            model: model.sidebar,
+            toParentMessage: (message) => ParentMessage.Sidebar({ message }),
+            brand: { title: "Foldworks", href: "/", icon: Blocks },
+            groups: [
+              {
+                id: "pages",
+                items: [
+                  {
+                    id: "identity",
+                    label: "Identity",
+                    onClick: ParentMessage.Opened({ page: "identity" }),
+                    icon: Table2,
+                    isActive: model.opened.at(-1) === "identity",
+                    count: 4,
+                    countLabel: "4 hidden fields",
+                    items: [
+                      {
+                        id: "address",
+                        label: "Address",
+                        onClick: ParentMessage.Opened({ page: "address" }),
+                        count: 2,
+                      },
+                    ],
+                  },
+                  { id: "docs", label: "Docs", href: "/docs", icon: Table2 },
+                ],
+              },
+            ],
+            header: h.header.children("Header"),
+            content: h.div.children("Content"),
+          },
+          h,
+        ),
+    });
+
+    const desktop = Locator.attr("data-sidebar", "desktop");
+    const mobile = Locator.attr("data-sidebar", "mobile");
+
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Demo, {});
+      s.expect(mobile)
+        .toHaveAttribute("aria-hidden", "false")
+        .expect(Locator.inside(desktop, Locator.attr("data-sidebar-item", "identity")))
+        .toHaveAttribute("type", "button")
+        .expect(Locator.inside(desktop, Locator.attr("data-sidebar-item", "docs")))
+        .toHaveAttribute("href", "/docs")
+        .click(Locator.inside(mobile, Locator.attr("data-sidebar-item", "identity")))
+        .expect(mobile)
+        .toHaveAttribute("aria-hidden", "true")
+        .expect(Locator.inside(desktop, Locator.attr("data-sidebar-item", "identity")))
+        .toHaveAttribute("aria-current", "page")
+        .expect(Locator.inside(desktop, Locator.attr("data-sidebar-item", "identity")))
+        .toHaveAttribute("aria-label", false)
+        .expect(
+          Locator.inside(
+            Locator.inside(desktop, Locator.attr("data-sidebar-item", "identity")),
+            Locator.attr("data-count", "4"),
+          ),
+        )
+        .toExist()
+        .expect(
+          Locator.inside(
+            Locator.inside(desktop, Locator.attr("data-sidebar-item", "address")),
+            Locator.attr("data-count", "2"),
+          ),
+        )
+        .toExist();
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 
   it("hides item counts while the desktop sidebar is collapsed", () => {
-    const model = update(init({ id: "collapsed" }), Message.ToggledCollapsed()).model;
-    const html = view(
-      {
-        model,
-        toParentMessage: () => undefined as never,
-        brand: { title: "Foldworks", href: "/", icon: Blocks },
-        groups: [
+    const Demo = Html.component({
+      name: "SidebarCollapsedDemo",
+      model: Model,
+      message: Message,
+    }).make({
+      init: () => update(init({ id: "collapsed" }), Message.ToggledCollapsed()).model,
+      update: ($, message) => $.set(update($.model, message).model),
+      view: (h, model) =>
+        view(
           {
-            id: "pages",
-            items: [{ id: "identity", label: "Identity", href: "/", icon: Table2, count: 4 }],
+            model,
+            toParentMessage: (m) => m,
+            brand: { title: "Foldworks", href: "/", icon: Blocks },
+            groups: [
+              {
+                id: "pages",
+                items: [{ id: "identity", label: "Identity", href: "/", icon: Table2, count: 4 }],
+              },
+            ],
+            header: h.header.children("Header"),
+            content: h.div.children("Content"),
           },
-        ],
-        header: h.header([], ["Header"]),
-        content: h.div([], ["Content"]),
-      },
-      h,
-    );
+          h,
+        ),
+    });
 
-    if (html === null) throw new Error("Expected rendered sidebar");
-    expect(Option.isNone(Scene.find(html, '[data-sidebar="desktop"] [data-count]'))).toBe(true);
-    expect(Option.isSome(Scene.find(html, '[data-sidebar="mobile"] [data-count]'))).toBe(true);
-    expect(
-      attr(html, '[data-sidebar="desktop"] [data-sidebar-item="identity"]', "aria-label"),
-    ).toBe("Identity");
+    const desktop = Locator.attr("data-sidebar", "desktop");
+    const mobile = Locator.attr("data-sidebar", "mobile");
+
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Demo, {});
+      s.expect(Locator.inside(desktop, Locator.attr("data-count")))
+        .toBeAbsent()
+        .expect(Locator.inside(mobile, Locator.attr("data-count")))
+        .toExist()
+        .expect(Locator.inside(desktop, Locator.attr("data-sidebar-item", "identity")))
+        .toHaveAttribute("aria-label", "Identity");
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 });

@@ -1,31 +1,32 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
-  rootAttrs,
-  slotAttrs,
+  applyRoot,
+  applySlot,
   type Children,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
 import { descriptionListStyles as styles } from "./details.styles";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx } from "./sx";
 
 export type Layout = "horizontal" | "stacked";
 /** `code` renders monospace text, `chips` lays out badges or tags, and `muted` de-emphasizes the value. */
 export type ValueFormat = "text" | "code" | "muted" | "chips";
 export type Slot = "root" | "row" | "term" | "value";
 
-export type Item = Readonly<{
-  term: string | Children;
+export type Item<Message = never> = Readonly<{
+  term: string | Children<Message>;
   /** Omitted, empty, and blank values render `emptyValue`. */
-  value?: string | Children;
+  value?: string | Children<Message>;
   format?: ValueFormat;
 }>;
 
 export type ViewConfig<Message> = StyledConfig<Message> &
   WithSlotProps<Message, Slot> &
   Readonly<{
-    items: ReadonlyArray<Item>;
+    items: ReadonlyArray<Item<Message>>;
     /** `horizontal` aligns terms in a shared column; `stacked` places each term above its value. */
     layout?: Layout;
     size?: "sm" | "md";
@@ -36,68 +37,77 @@ export type ViewConfig<Message> = StyledConfig<Message> &
     emptyValue?: string;
   }>;
 
-const toChildren = (content: string | Children): Children =>
+const toChildren = <Message>(content: string | Children<Message>): Children<Message> =>
   typeof content === "string" ? [content] : content;
 
-const isEmpty = (value: string | Children | undefined): boolean =>
+const isEmpty = <Message>(value: string | Children<Message> | undefined): boolean =>
   value === undefined || (typeof value === "string" ? value.trim() === "" : value.length === 0);
 
 const valueView = <Message>(
-  item: Item,
+  item: Item<Message>,
   config: ViewConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   if (isEmpty(item.value)) {
-    return h.dd(slotAttrs(config.slotProps?.value, h, styles.value, styles.empty), [
-      config.emptyValue ?? "—",
-    ]);
+    return h.dd
+      .pipe(applySlot(config.slotProps?.value, styles.value, styles.empty))
+      .children(config.emptyValue ?? "—");
   }
   const children = toChildren(item.value ?? []);
   switch (item.format ?? "text") {
     case "code":
-      return h.dd(slotAttrs(config.slotProps?.value, h, styles.value), [
-        h.code(sxAttrs(h, styles.code, styles.codeChip), children),
-      ]);
+      return h.dd
+        .pipe(applySlot(config.slotProps?.value, styles.value))
+        .children(h.code.pipe(applySx(styles.code, styles.codeChip)).children(...children));
     case "chips":
-      return h.dd(slotAttrs(config.slotProps?.value, h, styles.value, styles.chips), children);
+      return h.dd
+        .pipe(applySlot(config.slotProps?.value, styles.value, styles.chips))
+        .children(...children);
     case "muted":
-      return h.dd(slotAttrs(config.slotProps?.value, h, styles.value, styles.muted), children);
+      return h.dd
+        .pipe(applySlot(config.slotProps?.value, styles.value, styles.muted))
+        .children(...children);
     case "text":
-      return h.dd(slotAttrs(config.slotProps?.value, h, styles.value), children);
+      return h.dd.pipe(applySlot(config.slotProps?.value, styles.value)).children(...children);
   }
 };
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const horizontal = (config.layout ?? "horizontal") === "horizontal";
   const dividers = config.dividers === true;
-  return h.dl(
-    [
-      ...rootAttrs(
-        config,
-        h,
-        styles.root,
-        config.size === "sm" && styles.sm,
-        horizontal ? styles.horizontal : styles.stacked,
-        dividers && styles.divided,
-      ),
-      ...(horizontal && config.termWidth !== undefined
-        ? [h.Style({ gridTemplateColumns: `${config.termWidth} minmax(0, 1fr)` })]
-        : []),
-    ],
-    config.items.map((item, index) =>
-      h.div(
-        slotAttrs(
-          config.slotProps?.row,
-          h,
-          horizontal ? styles.rowHorizontal : styles.rowStacked,
-          dividers && styles.rowDivided,
-          dividers && index > 0 && styles.rowDivider,
-        ),
-        [
-          h.dt(slotAttrs(config.slotProps?.term, h, styles.term), toChildren(item.term)),
+  const base = h.dl.pipe(
+    applyRoot(
+      config,
+      styles.root,
+      config.size === "sm" && styles.sm,
+      horizontal ? styles.horizontal : styles.stacked,
+      dividers && styles.divided,
+    ),
+  );
+  const root =
+    horizontal && config.termWidth !== undefined
+      ? appendInlineStyle(base, { gridTemplateColumns: `${config.termWidth} minmax(0, 1fr)` })
+      : base;
+  return root.children(
+    ...config.items.map((item, index) =>
+      h.div
+        .pipe(
+          applySlot(
+            config.slotProps?.row,
+            horizontal ? styles.rowHorizontal : styles.rowStacked,
+            dividers && styles.rowDivided,
+            dividers && index > 0 && styles.rowDivider,
+          ),
+        )
+        .children(
+          h.dt
+            .pipe(applySlot(config.slotProps?.term, styles.term))
+            .children(...toChildren(item.term)),
           valueView(item, config, h),
-        ],
-      ),
+        ),
     ),
   );
 };

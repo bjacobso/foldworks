@@ -1,8 +1,9 @@
 import { Option, Schema as S } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
+import { UiSchema } from "effect/ui";
 
-import { DragAndDrop, FileDrop } from "@foldkit/ui";
 import { PdfRect } from "@foldworks/pdf";
+
+import * as DragAndDrop from "./drag";
 
 export { PdfRect };
 
@@ -62,7 +63,7 @@ export const AnnotationDocument = S.Struct({
 });
 export type AnnotationDocument = typeof AnnotationDocument.Type;
 
-export const DocumentState = defineTaggedUnion({
+export const DocumentState = UiSchema.TaggedEnum({
   Empty: {},
   Loading: { name: S.String },
   Failed: { name: S.String, reason: S.String },
@@ -78,7 +79,7 @@ export const DocumentState = defineTaggedUnion({
 });
 export type DocumentState = typeof DocumentState.Type;
 
-export const MoveState = defineTaggedUnion({
+export const MoveState = UiSchema.TaggedEnum({
   Idle: {},
   Moving: {
     annotationId: S.String,
@@ -100,7 +101,7 @@ export const ResizeHandle = S.Literals([
 ]);
 export type ResizeHandle = typeof ResizeHandle.Type;
 
-export const ResizeState = defineTaggedUnion({
+export const ResizeState = UiSchema.TaggedEnum({
   Idle: {},
   Resizing: {
     annotationId: S.String,
@@ -129,7 +130,6 @@ export const Model = S.Struct({
   selectedAnnotationId: S.Option(S.String),
   nextId: S.Number,
   dragAndDrop: DragAndDrop.Model,
-  fileDrop: FileDrop.Model,
   moveState: MoveState,
   resizeState: ResizeState,
   lastPointerScreenX: S.Number,
@@ -168,7 +168,6 @@ export const init = (config: InitConfig): Model => ({
     orientation: "Vertical",
     activationThreshold: 5,
   }),
-  fileDrop: FileDrop.init({ id: `${config.id}-file` }),
   moveState: MoveState.Idle(),
   resizeState: ResizeState.Idle(),
   lastPointerScreenX: 0,

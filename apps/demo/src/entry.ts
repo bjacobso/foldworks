@@ -1,32 +1,15 @@
-import { Runtime } from 'foldkit'
+import { Effect, Layer } from "effect";
+import { Router } from "effect/ui";
+import { BrowserHost, BrowserRouter } from "effect/ui/html";
 
-import {
-  Message,
-  Model,
-  init,
-  subscriptions,
-  update,
-  view,
-} from './main'
+import { App, AppRoute } from "./main";
 
-const application = Runtime.makeApplication({
-  Model,
-  init,
-  update,
-  view,
-  subscriptions,
-  container: document.getElementById('root'),
-  routing: {
-    onUrlRequest: request => Message.ClickedLink({ request }),
-    onUrlChange: url => Message.ChangedUrl({ url }),
-  },
-  devTools: {
-    Message,
-    show: 'Development',
-    position: 'BottomRight',
-  },
-  viewTransition: ({ previousModel, model }) =>
-    previousModel.revision !== model.revision,
-})
+const container = document.getElementById("root");
+if (container === null) throw new Error("Missing #root container.");
 
-Runtime.run(application)
+const routerLayer = BrowserRouter.layer({ routes: AppRoute });
+const appLayer = BrowserHost.mount(App, Router.props(AppRoute), container).pipe(
+  Layer.provide(routerLayer),
+);
+
+Effect.runFork(Layer.launch(appLayer));

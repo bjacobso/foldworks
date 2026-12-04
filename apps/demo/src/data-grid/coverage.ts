@@ -1,5 +1,6 @@
 import { Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { DataGrid, type RowTone } from "@foldworks/data-grid";
 import { Badge, Button, Input, Toggle } from "@foldworks/ui";
@@ -51,18 +52,13 @@ const journeyColumns = journeys.map((journey, index) => ({
   align: "Center" as const,
   enableResizing: false,
   enableSorting: false,
-  renderHeader: (_: unknown, h: HtmlBuilder<Message>) =>
-    h.span([h.Title(journey)], [`J${index + 1}`]),
-  renderCell: ({ row }: { row: CoverageRow }, h: HtmlBuilder<Message>) => {
+  renderHeader: (_: unknown, h: Html.H<Message>): View.Content<Message> =>
+    h.span.attr("title", journey).children(`J${index + 1}`),
+  renderCell: ({ row }: { row: CoverageRow }, h: Html.H<Message>): View.Content<Message> => {
     const outcome = row.outcomes[index] ?? "Skipped";
-    return h.span(
-      [
-        h.Class(className(styles.outcome, styles[outcome])),
-        h.AriaLabel(outcomeText(row, outcome)),
-        h.Role("img"),
-      ],
-      [],
-    );
+    return h.span
+      .class(className(styles.outcome, styles[outcome]))
+      .attrs({ "aria-label": outcomeText(row, outcome), role: "img" });
   },
   details: ({ row }: { row: CoverageRow }) =>
     `J${index + 1} · ${journey}\n${outcomeText(row, row.outcomes[index] ?? "Skipped")}`,
@@ -78,16 +74,14 @@ export const coverageColumns = DataGrid.defineColumns<CoverageRow, Message>()([
     pinned: "Start",
     rowHeader: true,
     renderCell: ({ row }, h) =>
-      h.span(
-        [h.Class(className(styles.label))],
-        [
-          h.span(
-            [h.Class(className(styles.labelText, row.kind === "Condition" && styles.condition))],
-            [row.label],
-          ),
-          h.span([h.Class(className(styles.code))], [row.code]),
-        ],
-      ),
+      h.span
+        .class(className(styles.label))
+        .children(
+          h.span
+            .class(className(styles.labelText, row.kind === "Condition" && styles.condition))
+            .children(row.label),
+          h.span.class(className(styles.code)).children(row.code),
+        ),
   },
   { id: "page", header: "Page", accessor: (row) => row.page, width: 124 },
   {
@@ -96,7 +90,7 @@ export const coverageColumns = DataGrid.defineColumns<CoverageRow, Message>()([
     accessor: (row) => row.type,
     width: 110,
     renderCell: ({ row }, h) =>
-      h.span([h.Class(className(row.kind === "Condition" && styles.muted))], [row.type]),
+      h.span.class(className(row.kind === "Condition" && styles.muted)).children(row.type),
   },
   ...journeyColumns,
   {
@@ -106,23 +100,16 @@ export const coverageColumns = DataGrid.defineColumns<CoverageRow, Message>()([
     width: 136,
     align: "End",
     renderCell: ({ row }, h) =>
-      h.span(
-        [h.Class(className(styles.count))],
-        [
-          `${row.covered} / ${journeys.length}`,
-          h.span(
-            [h.Class(className(styles.bar)), h.AriaHidden(true)],
-            [
-              h.span(
-                [
-                  h.Class(className(styles.barFill, row.isGap && styles.barFillGap)),
-                  h.Style({ width: `${(row.covered / journeys.length) * 100}%` }),
-                ],
-                [],
-              ),
-            ],
+      h.span.class(className(styles.count)).children(
+        `${row.covered} / ${journeys.length}`,
+        h.span
+          .class(className(styles.bar))
+          .attr("aria-hidden", "true")
+          .children(
+            h.span
+              .class(className(styles.barFill, row.isGap && styles.barFillGap))
+              .style({ width: `${(row.covered / journeys.length) * 100}%` }),
           ),
-        ],
       ),
     details: ({ row }) =>
       row.covered === 0
@@ -137,21 +124,18 @@ export const coverageColumns = DataGrid.defineColumns<CoverageRow, Message>()([
     compare: (left, right) =>
       Number(right.isGap) - Number(left.isGap) || right.gapCount - left.gapCount,
     renderCell: ({ row }, h) =>
-      h.span(
-        [
-          h.Class(
-            className(
-              styles.status,
-              row.isGap
-                ? styles.statusGap
-                : row.gapCount > 0
-                  ? styles.statusPartial
-                  : styles.statusCovered,
-            ),
+      h.span
+        .class(
+          className(
+            styles.status,
+            row.isGap
+              ? styles.statusGap
+              : row.gapCount > 0
+                ? styles.statusPartial
+                : styles.statusCovered,
           ),
-        ],
-        [statusLabel(row)],
-      ),
+        )
+        .children(statusLabel(row)),
   },
 ]);
 
@@ -165,157 +149,133 @@ const selectionSummary = (model: CoverageModel): string => {
   return `${row.kind} · ${row.label} · ${row.covered} / ${journeys.length} journeys · ${statusLabel(row)}`;
 };
 
-export const coverageView = (model: CoverageModel, h: HtmlBuilder<Message>): Html => {
+export const coverageView = (model: CoverageModel, h: Html.H<Message>): View.Content<Message> => {
   const rows = filterCoverage(model);
   const visibleCount = countRows(rows);
-  return h.section(
-    [h.Class(className(dataGridStyles.card))],
-    [
-      h.div(
-        [h.Class(className(dataGridStyles.cardHeader))],
-        [
-          h.div(
-            [],
-            [
-              h.h2([h.Class(className(dataGridStyles.title))], ["I-9 coverage matrix"]),
-              h.p(
-                [h.Class(className(dataGridStyles.description))],
-                [
-                  `${FIELD_COUNT} gated fields · ${numberFormat.format(CONDITION_COUNT)} conditions · ${journeys.length} journeys`,
-                ],
-              ),
-            ],
+  return h.section.class(className(dataGridStyles.card)).children(
+    h.div.class(className(dataGridStyles.cardHeader)).children(
+      h.div.children(
+        h.h2.class(className(dataGridStyles.title)).children("I-9 coverage matrix"),
+        h.p
+          .class(className(dataGridStyles.description))
+          .children(
+            `${FIELD_COUNT} gated fields · ${numberFormat.format(CONDITION_COUNT)} conditions · ${journeys.length} journeys`,
           ),
-          Badge.view({ label: `${gapFieldCount} fields with gaps`, tone: "warning", dot: true }, h),
-          h.span(
-            [h.Class(className(dataGridStyles.rowCount)), h.Role("status")],
-            [
-              `${numberFormat.format(visibleCount)} of ${numberFormat.format(countRows(coverageRows))} rows`,
-            ],
-          ),
-        ],
       ),
-      h.div(
-        [h.Class(className(styles.toolbar)), h.Role("toolbar"), h.AriaLabel("Coverage filters")],
-        [
-          Input.view(
-            {
-              value: model.search,
-              placeholder: "Filter fields and conditions",
-              ariaLabel: "Filter fields and conditions",
-              onInput: (search) => Message.ChangedCoverageSearch({ search }),
-              sx: styles.search,
-            },
-            h,
-          ),
-          Toggle.view(
-            {
-              label: `Gaps only (${gapFieldCount})`,
-              isPressed: model.gapsOnly,
-              onToggle: (gapsOnly) => Message.ToggledCoverageGaps({ gapsOnly }),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              label: "Expand all",
-              variant: "ghost",
-              size: "sm",
-              onClick: Message.GotCoverageGridMessage({
-                message: DataGrid.Message.ExpandedAllRowGroups(),
-              }),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              label: "Collapse all",
-              variant: "ghost",
-              size: "sm",
-              onClick: Message.GotCoverageGridMessage({
-                message: DataGrid.Message.CollapsedAllRowGroups(),
-              }),
-            },
-            h,
-          ),
-          h.span([h.Class(className(styles.spacer))], []),
-          h.span(
-            [h.Class(className(styles.legend))],
-            [
-              h.span(
-                [h.Class(className(styles.legendItem))],
-                [
-                  h.span(
-                    [h.Class(className(styles.swatch, styles.swatchGap)), h.AriaHidden(true)],
-                    [],
-                  ),
-                  "Uncovered",
-                ],
+      Badge.view({ label: `${gapFieldCount} fields with gaps`, tone: "warning", dot: true }, h),
+      h.span
+        .class(className(dataGridStyles.rowCount))
+        .attr("role", "status")
+        .children(
+          `${numberFormat.format(visibleCount)} of ${numberFormat.format(countRows(coverageRows))} rows`,
+        ),
+    ),
+    h.div
+      .class(className(styles.toolbar))
+      .attrs({ role: "toolbar", "aria-label": "Coverage filters" })
+      .children(
+        Input.view(
+          {
+            value: model.search,
+            placeholder: "Filter fields and conditions",
+            ariaLabel: "Filter fields and conditions",
+            onInput: (search) => Message.ChangedCoverageSearch({ search }),
+            sx: styles.search,
+          },
+          h,
+        ),
+        Toggle.view(
+          {
+            label: `Gaps only (${gapFieldCount})`,
+            isPressed: model.gapsOnly,
+            onToggle: (gapsOnly) => Message.ToggledCoverageGaps({ gapsOnly }),
+          },
+          h,
+        ),
+        Button.view(
+          {
+            label: "Expand all",
+            variant: "ghost",
+            size: "sm",
+            onClick: Message.GotCoverageGridMessage({
+              message: DataGrid.Message.ExpandedAllRowGroups(),
+            }),
+          },
+          h,
+        ),
+        Button.view(
+          {
+            label: "Collapse all",
+            variant: "ghost",
+            size: "sm",
+            onClick: Message.GotCoverageGridMessage({
+              message: DataGrid.Message.CollapsedAllRowGroups(),
+            }),
+          },
+          h,
+        ),
+        h.span.class(className(styles.spacer)),
+        h.span
+          .class(className(styles.legend))
+          .children(
+            h.span
+              .class(className(styles.legendItem))
+              .children(
+                h.span
+                  .class(className(styles.swatch, styles.swatchGap))
+                  .attr("aria-hidden", "true"),
+                "Uncovered",
               ),
-              h.span(
-                [h.Class(className(styles.legendItem))],
-                [
-                  h.span(
-                    [h.Class(className(styles.swatch, styles.swatchPartial)), h.AriaHidden(true)],
-                    [],
-                  ),
-                  "Has gaps",
-                ],
+            h.span
+              .class(className(styles.legendItem))
+              .children(
+                h.span
+                  .class(className(styles.swatch, styles.swatchPartial))
+                  .attr("aria-hidden", "true"),
+                "Has gaps",
               ),
-              h.span(
-                [h.Class(className(styles.legendItem))],
-                [
-                  h.span(
-                    [h.Class(className(styles.outcome, styles.Holds)), h.AriaHidden(true)],
-                    [],
-                  ),
-                  "Holds",
-                ],
+            h.span
+              .class(className(styles.legendItem))
+              .children(
+                h.span.class(className(styles.outcome, styles.Holds)).attr("aria-hidden", "true"),
+                "Holds",
               ),
-              h.span(
-                [h.Class(className(styles.legendItem))],
-                [
-                  h.span(
-                    [h.Class(className(styles.outcome, styles.Fails)), h.AriaHidden(true)],
-                    [],
-                  ),
-                  "Fails",
-                ],
+            h.span
+              .class(className(styles.legendItem))
+              .children(
+                h.span.class(className(styles.outcome, styles.Fails)).attr("aria-hidden", "true"),
+                "Fails",
               ),
-            ],
           ),
-        ],
       ),
-      DataGrid.view(
-        {
-          model: model.grid,
-          columns: coverageColumns,
-          rows,
-          getRowId: (row) => row.id,
-          getSubRows: (row) => row.children,
-          toParentMessage: (message) => Message.GotCoverageGridMessage({ message }),
-          label: "I-9 coverage matrix",
-          emptyText: "No fields match these filters",
-          rowHeight: 34,
-          appearance: "embedded",
-          virtualization: { overscan: 6, initialViewportHeight: 700 },
-          rowAttributes: (row) => ({
-            tone: rowTone(row),
-            label: `${row.kind} ${row.label}, ${statusLabel(row)}`,
-          }),
-        },
-        h,
+    DataGrid.view(
+      {
+        model: model.grid,
+        columns: coverageColumns,
+        rows,
+        getRowId: (row) => row.id,
+        getSubRows: (row) => row.children,
+        toParentMessage: (message) => Message.GotCoverageGridMessage({ message }),
+        label: "I-9 coverage matrix",
+        emptyText: "No fields match these filters",
+        rowHeight: 34,
+        appearance: "embedded",
+        virtualization: { overscan: 6, initialViewportHeight: 700 },
+        rowAttributes: (row) => ({
+          tone: rowTone(row),
+          label: `${row.kind} ${row.label}, ${statusLabel(row)}`,
+        }),
+      },
+      h,
+    ),
+    h.footer
+      .class(className(dataGridStyles.footer))
+      .children(
+        h.span
+          .class(className(styles.selection))
+          .attr("data-coverage-selection", "true")
+          .children(selectionSummary(model)),
+        h.span.children("← → collapse or expand · ↑ ↓ select · Home/End · PageUp/PageDown"),
       ),
-      h.footer(
-        [h.Class(className(dataGridStyles.footer))],
-        [
-          h.span(
-            [h.Class(className(styles.selection)), h.DataAttribute("coverage-selection", "true")],
-            [selectionSummary(model)],
-          ),
-          h.span([], ["← → collapse or expand · ↑ ↓ select · Home/End · PageUp/PageDown"]),
-        ],
-      ),
-    ],
   );
 };

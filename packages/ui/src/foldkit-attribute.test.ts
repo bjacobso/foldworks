@@ -1,17 +1,18 @@
-import type { Attribute } from "foldkit/html";
-import { describe, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-// patches/foldkit@0.156.0.patch turns Foldkit's 310-variant `Attribute<Message>`
-// union into one covariant interface. As a union, every generic view that infers
-// `Message` from an attribute array compares two such unions member by member,
-// which pushed TypeScript's identity cache for this package to V8's Map limit
-// (docs/foldkit-upstream.md). If this fails after a Foldkit upgrade, carry the
-// patch forward. The package's `typecheck` runs one checker (`--checkers 1`) so
-// TS 7's parallel checkers cannot hide a cache that outgrows the limit again.
-type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never;
+import { applySlot } from "./catalog.shared";
+import { attr, render } from "./view.test.helpers";
 
-describe("foldkit Attribute", () => {
-  it("is a single type rather than a union of variants", () => {
-    expectTypeOf<IsUnion<Attribute<unknown>>>().toEqualTypeOf<false>();
+describe("effect/ui element builder attributes", () => {
+  it("applies slot attributes and classes onto HTML builders", () => {
+    const html = render((h) =>
+      h.div
+        .pipe(applySlot({ attrs: { "data-test": "ok", role: "note" }, class: "custom" }))
+        .children("hello"),
+    );
+
+    expect(attr(html, "div", "data-test")).toBe("ok");
+    expect(attr(html, "div", "role")).toBe("note");
+    expect(attr(html, "div", "class")).toContain("custom");
   });
 });

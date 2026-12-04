@@ -1,12 +1,9 @@
-import { Effect, Option, Schema as S } from "effect";
+import { Effect, Schema as S } from "effect";
+import { Command, Component, type Router, UiStruct } from "effect/ui";
 import { Agent } from "@foldworks/agent";
 import { PdfAnnotator } from "@foldworks/pdf-annotator";
 import { ArticleEditor } from "../editor/demo";
 import { Sidebar } from "@foldworks/sidebar";
-import { Command, Update } from "foldkit";
-import { UrlRequest, load, pushUrl } from "foldkit/navigation";
-import { evo } from "foldkit/struct";
-import { toString as urlToString } from "foldkit/url";
 
 import { update as updateCodeEditor } from "../code-editor/update";
 import { update as updateWorkbench } from "../workbench/update";
@@ -29,56 +26,92 @@ import { update as updateUiKit } from "../ui-kit/update";
 import { OutMessage as WorkflowOutMessage } from "../workflow/message";
 import { setOrientation, update as updateWorkflow } from "../workflow/update";
 import {
-  formBuilderPath,
+  AppNavigation,
   dataTablePersonFromRoute,
   formStateFromRoute,
-  urlToAppRoute,
   dataGridExampleFromRoute,
   workflowOrientationFromRoute,
-  workflowPath,
 } from "./route";
 import { Message } from "./message";
 import type { Model } from "./model";
 
-type UpdateReturn = Update.Return<Model, Message>;
+export type AppCommand = Command.Command<Message | Component.Noop, Router.Push>;
 
-const NavigateInternal = Command.define("NavigateInternal", {
-  args: { url: S.String },
-  messages: [Message.CompletedNavigateInternal],
-  execute: ({ url }) => pushUrl(url).pipe(Effect.as(Message.CompletedNavigateInternal())),
-});
+export type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<AppCommand> | undefined;
+}>;
 
-const LoadExternal = Command.define("LoadExternal", {
-  args: { href: S.String },
-  messages: [Message.CompletedLoadExternal],
-  execute: ({ href }) => load(href).pipe(Effect.as(Message.CompletedLoadExternal())),
-});
+const mapCommands = <ChildMessage>(
+  commands: ReadonlyArray<Command.Command<ChildMessage | Component.Noop>> | undefined,
+  toParentMessage: (message: ChildMessage) => Message,
+): ReadonlyArray<AppCommand> =>
+  commands === undefined
+    ? []
+    : commands.map((command) =>
+        Command.map(command, (value): Message | Component.Noop =>
+          Component.isNoop(value) ? Component.noop : toParentMessage(value),
+        ),
+      );
 
-const ApplyTheme = Command.define("ApplyTheme", {
-  args: {
-    name: ThemeName,
-    preference: S.Literals(["System", "Light", "Dark"]),
-    systemIsDark: S.Boolean,
+const foldChild = <ChildModel, ChildMessage, ChildOutMessage = never>(config: {
+  readonly update: (
+    model: ChildModel,
+    message: ChildMessage,
+  ) => Readonly<{
+    model: ChildModel;
+    commands?: ReadonlyArray<Command.Command<ChildMessage | Component.Noop>> | undefined;
+    outMessage?: ChildOutMessage | undefined;
+  }>;
+  readonly read: (model: Model) => ChildModel;
+  readonly write: (model: Model, child: ChildModel) => Model;
+  readonly toParentMessage: (message: ChildMessage) => Message;
+  readonly foldOutMessage?: (outMessage: ChildOutMessage) => (model: Model) => UpdateReturn;
+}) => {
+  return (model: Model, message: ChildMessage): UpdateReturn => {
+    const result = config.update(config.read(model), message);
+    const nextModel = config.write(model, result.model);
+    const childCommands = mapCommands(result.commands, config.toParentMessage);
+    if (result.outMessage !== undefined && config.foldOutMessage !== undefined) {
+      const folded = config.foldOutMessage(result.outMessage)(nextModel);
+      const merged = [...childCommands, ...(folded.commands ?? [])];
+      return merged.length > 0
+        ? { model: folded.model, commands: merged }
+        : { model: folded.model };
+    }
+    return childCommands.length > 0
+      ? { model: nextModel, commands: childCommands }
+      : { model: nextModel };
+  };
+};
+
+const ApplyTheme = Command.make(
+  "ApplyTheme",
+  {
+    args: {
+      name: ThemeName,
+      preference: S.Literals(["System", "Light", "Dark"]),
+      systemIsDark: S.Boolean,
+    },
   },
-  messages: [Message.CompletedApplyTheme],
-  execute: ({ name, preference, systemIsDark }) =>
+  ({ name, preference, systemIsDark }) =>
     Effect.sync(() => {
       applyTheme(name, preference, systemIsDark);
       return Message.CompletedApplyTheme();
     }),
-});
+);
 
-const PersistWorkspace = Command.define("PersistWorkspace", {
-  args: { json: S.String },
-  messages: [Message.CompletedPersistWorkspace],
-  execute: ({ json }) =>
+const PersistWorkspace = Command.make(
+  "PersistWorkspace",
+  { args: { json: S.String } },
+  ({ json }) =>
     Effect.sync(() =>
       Message.CompletedPersistWorkspace({ succeeded: writePersistedWorkspace(json) }),
     ),
-});
+);
 
 const persist = (model: Model, announcement: string): UpdateReturn => {
-  const next = evo(model, {
+  const next = UiStruct.evolve(model, {
     persistenceStatus: () => "Saving" as const,
     revision: (value) => value + 1,
     announcement: () => announcement,
@@ -86,7 +119,7 @@ const persist = (model: Model, announcement: string): UpdateReturn => {
   return {
     model: next,
     commands: [
-      PersistWorkspace({
+      PersistWorkspace.make({
         json: serializeWorkspace({
           version: 1,
           workflow: next.workflowEditor.document,
@@ -97,10 +130,11 @@ const persist = (model: Model, announcement: string): UpdateReturn => {
   };
 };
 
-const foldWorkflow = Update.foldChild({
+const foldWorkflow = foldChild({
   update: updateWorkflow,
-  read: (model: Model) => Option.some(model.workflowEditor),
-  write: (model, workflowEditor) => evo(model, { workflowEditor: () => workflowEditor }),
+  read: (model) => model.workflowEditor,
+  write: (model, workflowEditor) =>
+    UiStruct.evolve(model, { workflowEditor: () => workflowEditor }),
   toParentMessage: (message) => Message.GotWorkflowEditorMessage({ message }),
   foldOutMessage:
     (outMessage: WorkflowOutMessage) =>
@@ -109,15 +143,15 @@ const foldWorkflow = Update.foldChild({
         Changed: () => persist(model, model.workflowEditor.announcement),
         RequestedOrientation: ({ orientation }) => ({
           model,
-          commands: [NavigateInternal({ url: workflowPath(orientation) })],
+          commands: [AppNavigation.Workflow.push({ search: { orientation } }).pipe(Command.asNoop)],
         }),
       }),
 });
 
-const foldForm = Update.foldChild({
+const foldForm = foldChild({
   update: updateForm,
-  read: (model: Model) => Option.some(model.formEditor),
-  write: (model, formEditor) => evo(model, { formEditor: () => formEditor }),
+  read: (model) => model.formEditor,
+  write: (model, formEditor) => UiStruct.evolve(model, { formEditor: () => formEditor }),
   toParentMessage: (message) => Message.GotFormEditorMessage({ message }),
   foldOutMessage:
     (outMessage: FormOutMessage) =>
@@ -126,15 +160,19 @@ const foldForm = Update.foldChild({
         Changed: () => persist(model, model.formEditor.announcement),
         RequestedRoute: ({ exampleId, mode }) => ({
           model,
-          commands: [NavigateInternal({ url: formBuilderPath(exampleId, mode) })],
+          commands: [
+            AppNavigation.FormBuilder.push({ search: { example: exampleId, mode } }).pipe(
+              Command.asNoop,
+            ),
+          ],
         }),
       }),
 });
 
-const foldStatechart = Update.foldChild({
+const foldStatechart = foldChild({
   update: updateStatechart,
-  read: (model: Model) => Option.some(model.statechart),
-  write: (model, statechart) => evo(model, { statechart: () => statechart }),
+  read: (model) => model.statechart,
+  write: (model, statechart) => UiStruct.evolve(model, { statechart: () => statechart }),
   toParentMessage: (message) => Message.GotStatechartMessage({ message }),
 });
 
@@ -147,73 +185,74 @@ export const enterRoute = (model: Model): UpdateReturn =>
       ? enterPdfViewer(model)
       : { model };
 
-const foldCodeEditor = Update.foldChild({
+const foldCodeEditor = foldChild({
   update: updateCodeEditor,
-  read: (model: Model) => Option.some(model.codeEditor),
+  read: (model) => model.codeEditor,
   write: (model, codeEditor) => ({ ...model, codeEditor }),
   toParentMessage: (message) => Message.GotCodeEditorMessage({ message }),
 });
 
-const foldAgent = Update.foldChild({
+const foldAgent = foldChild({
   update: Agent.update,
-  read: (model: Model) => Option.some(model.agent),
+  read: (model) => model.agent,
   write: (model, agent) => ({ ...model, agent }),
   toParentMessage: (message) => Message.GotAgentMessage({ message }),
 });
 
-const foldWorkbench = Update.foldChild({
+const foldWorkbench = foldChild({
   update: updateWorkbench,
-  read: (model: Model) => Option.some(model.workbench),
+  read: (model) => model.workbench,
   write: (model, workbench) => ({ ...model, workbench }),
   toParentMessage: (message) => Message.GotWorkbenchMessage({ message }),
 });
 
-const foldDataGrid = Update.foldChild({
+const foldDataGrid = foldChild({
   update: updateDataGrid,
-  read: (model: Model) => Option.some(model.dataGridDemo),
-  write: (model, dataGridDemo) => evo(model, { dataGridDemo: () => dataGridDemo }),
+  read: (model) => model.dataGridDemo,
+  write: (model, dataGridDemo) => UiStruct.evolve(model, { dataGridDemo: () => dataGridDemo }),
   toParentMessage: (message) => Message.GotDataGridDemoMessage({ message }),
 });
 
-const foldDataTable = Update.foldChild({
+const foldDataTable = foldChild({
   update: updateDataTable,
-  read: (model: Model) => Option.some(model.dataTableDemo),
+  read: (model) => model.dataTableDemo,
   write: (model, dataTableDemo: DataTableModel) => ({ ...model, dataTableDemo }),
   toParentMessage: (message) => Message.GotDataTableDemoMessage({ message }),
 });
 
-const foldDiffViewer = Update.foldChild({
+const foldDiffViewer = foldChild({
   update: updateDiffViewer,
-  read: (model: Model) => Option.some(model.diffViewerDemo),
+  read: (model) => model.diffViewerDemo,
   write: (model, diffViewerDemo: DiffViewerModel) => ({ ...model, diffViewerDemo }),
   toParentMessage: (message) => Message.GotDiffViewerDemoMessage({ message }),
 });
 
-const foldUiKit = Update.foldChild({
+const foldUiKit = foldChild({
   update: updateUiKit,
-  read: (model: Model) => Option.some(model.uiKit),
-  write: (model, uiKit) => evo(model, { uiKit: () => uiKit }),
+  read: (model) => model.uiKit,
+  write: (model, uiKit) => UiStruct.evolve(model, { uiKit: () => uiKit }),
   toParentMessage: (message) => Message.GotUiKitMessage({ message }),
 });
 
-const foldQueryBuilder = Update.foldChild({
+const foldQueryBuilder = foldChild({
   update: updateQueryBuilder,
-  read: (model: Model) => Option.some(model.queryBuilderDemo),
-  write: (model, queryBuilderDemo) => evo(model, { queryBuilderDemo: () => queryBuilderDemo }),
+  read: (model) => model.queryBuilderDemo,
+  write: (model, queryBuilderDemo) =>
+    UiStruct.evolve(model, { queryBuilderDemo: () => queryBuilderDemo }),
   toParentMessage: (message) => Message.GotQueryBuilderDemoMessage({ message }),
 });
 
-const foldPdfAnnotator = Update.foldChild({
+const foldPdfAnnotator = foldChild({
   update: PdfAnnotator.update,
-  read: (model: Model) => Option.some(model.pdfAnnotator),
-  write: (model, pdfAnnotator) => evo(model, { pdfAnnotator: () => pdfAnnotator }),
+  read: (model) => model.pdfAnnotator,
+  write: (model, pdfAnnotator) => UiStruct.evolve(model, { pdfAnnotator: () => pdfAnnotator }),
   toParentMessage: (message) => Message.GotPdfAnnotatorMessage({ message }),
 });
 
-const foldPdfViewer = Update.foldChild({
+const foldPdfViewer = foldChild({
   update: updatePdfViewer,
-  read: (model: Model) => Option.some(model.pdfViewerDemo),
-  write: (model, pdfViewerDemo) => evo(model, { pdfViewerDemo: () => pdfViewerDemo }),
+  read: (model) => model.pdfViewerDemo,
+  write: (model, pdfViewerDemo) => UiStruct.evolve(model, { pdfViewerDemo: () => pdfViewerDemo }),
   toParentMessage: (message) => Message.GotPdfViewerDemoMessage({ message }),
 });
 
@@ -223,9 +262,9 @@ const enterPdfViewer = (model: Model): UpdateReturn =>
     ? foldPdfViewer(model, PdfViewerMessage.RequestedSample())
     : { model };
 
-const foldEditor = Update.foldChild({
+const foldEditor = foldChild({
   update: ArticleEditor.update,
-  read: (model: Model) => Option.some(model.editor),
+  read: (model) => model.editor,
   write: (model, editor) => ({ ...model, editor }),
   toParentMessage: (message) => Message.GotEditorMessage({ message }),
   foldOutMessage:
@@ -233,15 +272,15 @@ const foldEditor = Update.foldChild({
     (model: Model): UpdateReturn => ({ model }),
 });
 
-const foldSidebar = Update.foldChild({
+const foldSidebar = foldChild({
   update: Sidebar.update,
-  read: (model: Model) => Option.some(model.sidebar),
-  write: (model, sidebar) => evo(model, { sidebar: () => sidebar }),
+  read: (model) => model.sidebar,
+  write: (model, sidebar) => UiStruct.evolve(model, { sidebar: () => sidebar }),
   toParentMessage: (message) => Message.GotSidebarMessage({ message }),
 });
 
 const applyRoute = (model: Model, route: Model["route"]): Model => {
-  let next: Model = evo(model, { route: () => route });
+  let next: Model = UiStruct.evolve(model, { route: () => route });
   next = {
     ...next,
     dataTableDemo: setActiveContact(next.dataTableDemo, dataTablePersonFromRoute(route)),
@@ -254,7 +293,7 @@ const applyRoute = (model: Model, route: Model["route"]): Model => {
     const workflowEditor = setOrientation(next.workflowEditor, workflowOrientationFromRoute(route));
     return workflowEditor === next.workflowEditor
       ? next
-      : evo(next, {
+      : UiStruct.evolve(next, {
           workflowEditor: () => workflowEditor,
           revision: (value) => value + 1,
         });
@@ -264,33 +303,33 @@ const applyRoute = (model: Model, route: Model["route"]): Model => {
   const { exampleId, mode } = formStateFromRoute(route);
   const previousEditor = next.formEditor;
   if (previousEditor.exampleId !== exampleId) {
-    next = evo(next, { formEditor: (editor) => loadExample(editor, exampleId) });
+    next = UiStruct.evolve(next, { formEditor: (editor) => loadExample(editor, exampleId) });
   }
   if (next.formEditor.mode !== mode) {
-    next = evo(next, { formEditor: (editor) => setMode(editor, mode) });
+    next = UiStruct.evolve(next, { formEditor: (editor) => setMode(editor, mode) });
   }
-  return next.formEditor === previousEditor ? next : evo(next, { revision: (value) => value + 1 });
+  return next.formEditor === previousEditor
+    ? next
+    : UiStruct.evolve(next, { revision: (value) => value + 1 });
 };
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
-    CompletedNavigateInternal: () => ({ model }),
-    CompletedLoadExternal: () => ({ model }),
+  Message.match(message, {
     CompletedApplyTheme: () => ({ model }),
     CompletedPersistWorkspace: ({ succeeded }) => ({
-      model: evo(model, {
+      model: UiStruct.evolve(model, {
         persistenceStatus: () => (succeeded ? "Saved" : "Error"),
         announcement: () =>
           succeeded ? "Changes saved locally." : "Changes could not be saved in this browser.",
       }),
     }),
     ChangedSystemTheme: ({ isDark }) => {
-      const next = evo(model, { systemIsDark: () => isDark });
+      const next = UiStruct.evolve(model, { systemIsDark: () => isDark });
       return model.themePreference === "System"
         ? {
             model: next,
             commands: [
-              ApplyTheme({
+              ApplyTheme.make({
                 name: model.themeName,
                 preference: "System",
                 systemIsDark: isDark,
@@ -300,9 +339,9 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         : { model: next };
     },
     SelectedThemeName: ({ name }) => ({
-      model: evo(model, { themeName: () => name }),
+      model: UiStruct.evolve(model, { themeName: () => name }),
       commands: [
-        ApplyTheme({
+        ApplyTheme.make({
           name,
           preference: model.themePreference,
           systemIsDark: model.systemIsDark,
@@ -310,25 +349,17 @@ export const update = (model: Model, message: Message): UpdateReturn =>
       ],
     }),
     SelectedThemePreference: ({ preference }) => ({
-      model: evo(model, { themePreference: () => preference }),
+      model: UiStruct.evolve(model, { themePreference: () => preference }),
       commands: [
-        ApplyTheme({
+        ApplyTheme.make({
           name: model.themeName,
           preference,
           systemIsDark: model.systemIsDark,
         }),
       ],
     }),
-    ClickedLink: ({ request }) =>
-      UrlRequest.match<UpdateReturn>(request, {
-        Internal: ({ url }) => ({
-          model,
-          commands: [NavigateInternal({ url: urlToString(url) })],
-        }),
-        External: ({ href }) => ({ model, commands: [LoadExternal({ href })] }),
-      }),
-    ChangedUrl: ({ url }) => {
-      const next = applyRoute(model, urlToAppRoute(url));
+    ChangedRoute: ({ route }) => {
+      const next = applyRoute(model, route);
       return next.route._tag === model.route._tag ? { model: next } : enterRoute(next);
     },
     GotAgentMessage: ({ message }) => foldAgent(model, message),
@@ -348,7 +379,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     GotSidebarMessage: ({ message: childMessage }) => foldSidebar(model, childMessage),
     GotUiKitMessage: ({ message: childMessage }) => foldUiKit(model, childMessage),
     GotGenerativeUiAction: ({ intent }) => ({
-      model: evo(model, {
+      model: UiStruct.evolve(model, {
         announcement: () =>
           `${intent.action.replaceAll("_", " ")} requested from ${intent.elementId}.`,
       }),

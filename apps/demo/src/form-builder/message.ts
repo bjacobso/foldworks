@@ -1,12 +1,12 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 
 import { FormBuilder } from "@foldworks/form-builder";
 import { Tree, Workspace } from "@foldworks/ui";
 
 import { FormExampleId, FormMode } from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   OutlineTree: { message: Tree.Message },
   ToggledStructureView: {},
   OutlinePane: { message: Workspace.Message },
@@ -41,7 +41,7 @@ export const Message = defineMessageUnion({
 });
 export type Message = typeof Message.Type;
 
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   Changed: {},
   RequestedRoute: { exampleId: FormExampleId, mode: FormMode },
 });

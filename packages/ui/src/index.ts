@@ -111,7 +111,16 @@ export { Carousel, Resizable, ScrollArea } from "./containers";
 export { Attachment, Bubble, Marker, Message, MessageScroller } from "./ai";
 export * as Headless from "./headless";
 export * as Stateful from "./stateful";
-export type { SlotProps, StyledConfig, Sx, WithSlotProps } from "./catalog.shared";
+export { applyRoot, applySlot, applyStyled } from "./catalog.shared";
+export type {
+  Children,
+  ElementModifier,
+  SlotProps,
+  StyledConfig,
+  Sx,
+  ViewNode,
+  WithSlotProps,
+} from "./catalog.shared";
 export {
   colors,
   breakpoints,
@@ -125,7 +134,8 @@ export {
   space,
   typography,
 } from "./tokens.stylex.js";
-export { sxAttrs } from "./sx";
+export { appendInlineStyle, applySx, sxProps } from "./sx";
+export type { StylableBuilder, StyleInput } from "./sx";
 
 export * as Shortcuts from "./shortcuts";
 export * as Measurement from "./measurement";

@@ -1,4 +1,4 @@
-/** Styled Foldkit submodels. Embed with h.submodel and forward updates with Update.foldChild. */
+/** Styled Effect UI kit wrappers (`effect/ui/kit`). Mount directly inside `view` with `Component.view(config, h)`. */
 export * as Tabs from "./stateful/tabs";
 export * as Animation from "./stateful/animation";
 export * as Dialog from "./stateful/dialog";

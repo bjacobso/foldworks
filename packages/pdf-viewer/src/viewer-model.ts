@@ -1,11 +1,11 @@
 import { Schema as S } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
+import { UiSchema } from "effect/ui";
 import { DEFAULT_RENDER_SCALE, PdfRect } from "@foldworks/pdf";
 
 export const PdfPageRotation = S.Literals([0, 90, 180, 270]);
 export type PdfPageRotation = typeof PdfPageRotation.Type;
 
-export const PageImage = defineTaggedUnion({
+export const PageImage = UiSchema.TaggedEnum({
   Pending: {},
   Rendered: { url: S.String },
   Failed: { reason: S.String },
@@ -32,7 +32,7 @@ export const PageInfo = S.Struct({
 });
 export type PageInfo = typeof PageInfo.Type;
 
-export const ViewerDocument = defineTaggedUnion({
+export const ViewerDocument = UiSchema.TaggedEnum({
   Empty: {},
   Loading: { name: S.String },
   Failed: { name: S.String, reason: S.String },
@@ -44,7 +44,7 @@ export const ViewerDocument = defineTaggedUnion({
 });
 export type ViewerDocument = typeof ViewerDocument.Type;
 
-export const Zoom = defineTaggedUnion({
+export const Zoom = UiSchema.TaggedEnum({
   FitWidth: {},
   Percent: { percent: S.Number },
 });

@@ -1,4 +1,6 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Effect, Queue, Schema as S, Stream } from "effect";
+import { Mount, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import {
   collapsed,
   find,
@@ -16,25 +18,17 @@ import {
   type Run,
   type Selection,
 } from "./document";
-import { Message, reduce, type Model } from "./model";
+import { Message, Model, reduce } from "./model";
 import { mountBlockView } from "./node-view";
 
-const EVENT = "foldworks-editor-message";
 const surfaces = new WeakMap<Element, Surface>();
-const equal = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b);
+const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const domLength = (node: Node): number => {
   if (node.nodeType === 3) return node.textContent?.length ?? 0;
-  if (
-    node instanceof HTMLElement &&
-    (node.contentEditable === "false" || node.dataset.placeholder)
-  )
+  if (node instanceof HTMLElement && (node.contentEditable === "false" || node.dataset.placeholder))
     return 0;
   if (node.nodeName === "BR") return 1;
-  return Array.from(node.childNodes).reduce(
-    (sum, child) => sum + domLength(child),
-    0,
-  );
+  return Array.from(node.childNodes).reduce((sum, child) => sum + domLength(child), 0);
 };
 const offsetIn = (root: Node, target: Node, offset: number): number => {
   if (root === target)
@@ -45,35 +39,27 @@ const offsetIn = (root: Node, target: Node, offset: number): number => {
           .reduce((sum, child) => sum + domLength(child), 0);
   let result = 0;
   for (const child of Array.from(root.childNodes)) {
-    if (child === target || child.contains(target))
-      return result + offsetIn(child, target, offset);
+    if (child === target || child.contains(target)) return result + offsetIn(child, target, offset);
     result += domLength(child);
   }
   return result;
 };
 const domPoint = (root: Node, offset: number): readonly [Node, number] => {
-  if (root.nodeType === 3)
-    return [root, Math.min(offset, root.textContent?.length ?? 0)];
+  if (root.nodeType === 3) return [root, Math.min(offset, root.textContent?.length ?? 0)];
   for (const [index, child] of Array.from(root.childNodes).entries()) {
     const length = domLength(child);
-    if (child.nodeName === "BR" && offset <= length)
-      return [root, index + (offset > 0 ? 1 : 0)];
+    if (child.nodeName === "BR" && offset <= length) return [root, index + (offset > 0 ? 1 : 0)];
     if (offset <= length && length > 0) return domPoint(child, offset);
     offset -= length;
   }
   return [root, root.childNodes.length];
 };
-const readRuns = (
-  root: Node,
-  marks: ReadonlyArray<Mark> = [],
-): ReadonlyArray<Run> =>
+const readRuns = (root: Node, marks: ReadonlyArray<Mark> = []): ReadonlyArray<Run> =>
   normalizeRuns(
     Array.from(root.childNodes).flatMap((node) => {
       if (node.nodeType === 3) return [text(node.textContent ?? "", marks)];
-      if (!(node instanceof HTMLElement) || node.contentEditable === "false")
-        return [];
-      if (node.tagName === "BR")
-        return node.dataset.placeholder ? [] : [text("\n", marks)];
+      if (!(node instanceof HTMLElement) || node.contentEditable === "false") return [];
+      if (node.tagName === "BR") return node.dataset.placeholder ? [] : [text("\n", marks)];
       const type = (
         {
           STRONG: "bold",
@@ -122,14 +108,12 @@ class Surface {
     private host: HTMLElement,
     model: Model,
     private registry: Registry,
+    private onMessage: (message: Message) => void,
   ) {
     this.model = model;
     this.render(false);
-    const listen = (
-      target: EventTarget,
-      event: string,
-      handler: (event: any) => void,
-    ) => target.addEventListener(event, handler, { signal: this.abort.signal });
+    const listen = (target: EventTarget, event: string, handler: (event: any) => void) =>
+      target.addEventListener(event, handler, { signal: this.abort.signal });
     listen(host, "beforeinput", (event: InputEvent) => this.beforeInput(event));
     listen(host, "input", () => {
       if (!this.composing) this.reconcile();
@@ -156,18 +140,13 @@ class Surface {
     listen(host, "click", (event: MouseEvent) => this.click(event));
     const closeOutsideActions = (event: Event) => {
       const controls = this.blockActions
-        ? this.nodes
-            .get(this.blockActions)
-            ?.dom.querySelector(".fw-editor__block-tools")
+        ? this.nodes.get(this.blockActions)?.dom.querySelector(".fw-editor__block-tools")
         : undefined;
-      if (controls && !controls.contains(event.target as Node))
-        this.setBlockActions();
+      if (controls && !controls.contains(event.target as Node)) this.setBlockActions();
     };
     listen(document, "pointerdown", closeOutsideActions);
     listen(document, "focusin", closeOutsideActions);
-    listen(host.closest(".fw-editor") ?? host, "scroll", () =>
-      this.positionBlockActions(),
-    );
+    listen(host.closest(".fw-editor") ?? host, "scroll", () => this.positionBlockActions());
     listen(window, "resize", () => this.positionBlockActions());
     listen(host, "paste", (event: ClipboardEvent) => {
       if (!this.model.editable) return;
@@ -178,9 +157,7 @@ class Surface {
     listen(host, "copy", (event: ClipboardEvent) => this.copy(event, false));
     listen(host, "cut", (event: ClipboardEvent) => this.copy(event, true));
     listen(host, "dragstart", (event: DragEvent) => {
-      const handle = (event.target as HTMLElement).closest<HTMLElement>(
-        "[data-drag-block]",
-      );
+      const handle = (event.target as HTMLElement).closest<HTMLElement>("[data-drag-block]");
       if (!this.model.editable || !handle) {
         event.preventDefault();
         return;
@@ -195,13 +172,10 @@ class Surface {
       if (!this.dragged) return;
       event.preventDefault();
       this.clearDrop();
-      const target = (event.target as HTMLElement).closest<HTMLElement>(
-        "[data-top-block]",
-      );
+      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-top-block]");
       if (target && target.dataset.topBlock !== this.dragged)
         target.dataset.drop =
-          event.clientY <
-          target.getBoundingClientRect().top + target.offsetHeight / 2
+          event.clientY < target.getBoundingClientRect().top + target.offsetHeight / 2
             ? "before"
             : "after";
       const rect = host.getBoundingClientRect();
@@ -247,12 +221,11 @@ class Surface {
   }
   private send(message: Message, focus = true) {
     if (this.destroyed) return;
-    // Foldkit updates synchronously and renders on the next frame. Project the same
-    // pure reducer immediately so a second native event reads current DOM/ranges.
+    // Project the same pure reducer immediately so a second native event reads current DOM/ranges.
     const next = reduce(this.model, message, this.registry);
     this.model = next;
     this.render(focus);
-    this.host.dispatchEvent(new CustomEvent(EVENT, { detail: message }));
+    this.onMessage(message);
   }
   dispatchControl(message: Message) {
     if (this.composing || this.composition) return;
@@ -273,9 +246,7 @@ class Surface {
       (this.model.linkOpen && !model.linkOpen) ||
       (this.model.sourceOpen && !model.sourceOpen);
     this.model = model;
-    this.render(
-      changed && model.editable && !model.sourceOpen && !model.linkOpen,
-    );
+    this.render(changed && model.editable && !model.sourceOpen && !model.linkOpen);
   }
   private selection(): Selection | undefined {
     const selection = document.getSelection();
@@ -319,17 +290,8 @@ class Surface {
     );
   }
   private beforeInput(event: InputEvent) {
-    if (
-      !this.model.editable ||
-      this.composing ||
-      event.isComposing ||
-      !event.cancelable
-    )
-      return;
-    const kinds: Record<
-      string,
-      "text" | "split" | "break" | "backward" | "forward"
-    > = {
+    if (!this.model.editable || this.composing || event.isComposing || !event.cancelable) return;
+    const kinds: Record<string, "text" | "split" | "break" | "backward" | "forward"> = {
       insertText: "text",
       insertReplacementText: "text",
       insertParagraph: "split",
@@ -337,14 +299,9 @@ class Surface {
       deleteContentBackward: "backward",
       deleteContentForward: "forward",
     };
-    if (
-      event.inputType === "historyUndo" ||
-      event.inputType === "historyRedo"
-    ) {
+    if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
       event.preventDefault();
-      this.send(
-        event.inputType === "historyUndo" ? Message.Undo() : Message.Redo(),
-      );
+      this.send(event.inputType === "historyUndo" ? Message.Undo() : Message.Redo());
       return;
     }
     const kind = kinds[event.inputType];
@@ -413,9 +370,7 @@ class Surface {
       const mark = ({ b: "bold", i: "italic", k: "link" } as const)[key as "b"];
       if (key === "z" || key === "y") {
         event.preventDefault();
-        this.send(
-          key === "y" || event.shiftKey ? Message.Redo() : Message.Undo(),
-        );
+        this.send(key === "y" || event.shiftKey ? Message.Redo() : Message.Undo());
         return;
       }
       if (mark) {
@@ -433,9 +388,7 @@ class Surface {
         this.send(Message.ToggleSlash());
       }
     }
-    const activeLeaf = this.nodes.get(
-      (this.selection() ?? this.model.selection).anchor.id,
-    )?.body;
+    const activeLeaf = this.nodes.get((this.selection() ?? this.model.selection).anchor.id)?.body;
     if (event.key === "Tab" && activeLeaf?.closest("li")) {
       event.preventDefault();
       this.send(Message.Indent({ outdent: event.shiftKey }));
@@ -455,10 +408,7 @@ class Surface {
     if (handle && this.model.editable) {
       event.preventDefault();
       const id = handle.dataset.dragBlock;
-      this.setBlockActions(
-        this.blockActions === id ? undefined : id,
-        event.detail === 0,
-      );
+      this.setBlockActions(this.blockActions === id ? undefined : id, event.detail === 0);
       return;
     }
     const control = element.closest<HTMLButtonElement>("[data-block-action]");
@@ -469,10 +419,8 @@ class Surface {
       this.setBlockActions();
       if (action === "up" || action === "down")
         this.send(Message.Move({ id, direction: action }), false);
-      else if (action === "duplicate")
-        this.send(Message.Duplicate({ id }), false);
-      else if (action === "delete")
-        this.send(Message.DeleteBlock({ id }), false);
+      else if (action === "duplicate") this.send(Message.Duplicate({ id }), false);
+      else if (action === "delete") this.send(Message.DeleteBlock({ id }), false);
       const nextHandle = this.nodes
         .get(id)
         ?.dom.querySelector<HTMLButtonElement>("[data-drag-block]");
@@ -555,27 +503,19 @@ class Surface {
     if (this.blockActions && this.blockActions !== id) {
       const previous = this.nodes.get(this.blockActions)?.dom;
       previous?.removeAttribute("data-actions-open");
-      previous
-        ?.querySelector("[data-drag-block]")
-        ?.setAttribute("aria-expanded", "false");
-      const panel = previous?.querySelector<HTMLElement>(
-        ".fw-editor__block-actions",
-      );
+      previous?.querySelector("[data-drag-block]")?.setAttribute("aria-expanded", "false");
+      const panel = previous?.querySelector<HTMLElement>(".fw-editor__block-actions");
       if (panel) panel.hidden = true;
     }
     this.blockActions = id;
     if (!id) return;
     const record = this.nodes.get(id);
-    const panel = record?.dom.querySelector<HTMLElement>(
-      ".fw-editor__block-actions",
-    );
+    const panel = record?.dom.querySelector<HTMLElement>(".fw-editor__block-actions");
     if (!record || !panel || !this.model.editable) {
       this.setBlockActions();
       return;
     }
-    const index = this.model.document.blocks.findIndex(
-      (node) => node.id === id,
-    );
+    const index = this.model.document.blocks.findIndex((node) => node.id === id);
     const label = `${this.registry.get(record.node.type)!.label} · Block ${index + 1}`;
     const title = panel.querySelector("strong")!;
     if (title.textContent !== label) title.textContent = label;
@@ -587,16 +527,11 @@ class Surface {
     ).slice(0, 80);
     if (preview.textContent !== description) preview.textContent = description;
     panel.setAttribute("aria-label", `${label} actions`);
-    panel.querySelector<HTMLButtonElement>(
-      '[data-block-action="up"]',
-    )!.disabled = index === 0;
-    panel.querySelector<HTMLButtonElement>(
-      '[data-block-action="down"]',
-    )!.disabled = index === this.model.document.blocks.length - 1;
+    panel.querySelector<HTMLButtonElement>('[data-block-action="up"]')!.disabled = index === 0;
+    panel.querySelector<HTMLButtonElement>('[data-block-action="down"]')!.disabled =
+      index === this.model.document.blocks.length - 1;
     record.dom.setAttribute("data-actions-open", "true");
-    record.dom
-      .querySelector("[data-drag-block]")
-      ?.setAttribute("aria-expanded", "true");
+    record.dom.querySelector("[data-drag-block]")?.setAttribute("aria-expanded", "true");
     panel.hidden = false;
     if (this.selectionMenu) this.selectionMenu.hidden = true;
     this.positionBlockActions();
@@ -608,21 +543,14 @@ class Surface {
   private positionBlockActions() {
     if (!this.blockActions) return;
     const block = this.nodes.get(this.blockActions)?.dom;
-    const controls = block?.querySelector<HTMLElement>(
-      ".fw-editor__block-tools",
-    );
-    const panel = controls?.querySelector<HTMLElement>(
-      ".fw-editor__block-actions",
-    );
+    const controls = block?.querySelector<HTMLElement>(".fw-editor__block-tools");
+    const panel = controls?.querySelector<HTMLElement>(".fw-editor__block-actions");
     if (!controls || !panel) return;
     const editor = this.host.closest(".fw-editor");
     const frame = editor?.getBoundingClientRect();
-    const toolbar = editor
-      ?.querySelector(".fw-editor__toolbar")
-      ?.getBoundingClientRect();
+    const toolbar = editor?.querySelector(".fw-editor__toolbar")?.getBoundingClientRect();
     const top = Math.max(0, frame?.top ?? 0, toolbar?.bottom ?? 0) + 8;
-    const bottom =
-      Math.min(window.innerHeight, frame?.bottom ?? window.innerHeight) - 8;
+    const bottom = Math.min(window.innerHeight, frame?.bottom ?? window.innerHeight) - 8;
     const anchor = controls.getBoundingClientRect();
     if (anchor.bottom < top || anchor.top > bottom) {
       this.setBlockActions();
@@ -641,14 +569,8 @@ class Surface {
       this.host.setAttribute("aria-readonly", String(!this.model.editable));
       this.renderedEditable = this.model.editable;
     }
-    const seen = new Set(
-      walk(this.model.document.blocks).map((node) => node.id),
-    );
-    const renderNodes = (
-      parent: HTMLElement,
-      blocks: ReadonlyArray<Block>,
-      top = false,
-    ) => {
+    const seen = new Set(walk(this.model.document.blocks).map((node) => node.id));
+    const renderNodes = (parent: HTMLElement, blocks: ReadonlyArray<Block>, top = false) => {
       const desired = new Set(blocks.map((node) => node.id));
       for (const [index, node] of blocks.entries()) {
         let record = this.nodes.get(node.id);
@@ -671,9 +593,7 @@ class Surface {
         }
         if (!record) {
           const definition = this.registry.get(node.type)!;
-          const dom = document.createElement(
-            node.type === "listItem" ? "li" : "div",
-          );
+          const dom = document.createElement(node.type === "listItem" ? "li" : "div");
           dom.className = `fw-editor__block fw-editor__block--${node.type}`;
           dom.dataset.blockId = node.id;
           if (top) {
@@ -685,20 +605,14 @@ class Surface {
             grip.type = "button";
             grip.draggable = true;
             grip.dataset.dragBlock = node.id;
-            const icon = document.createElementNS(
-              "http://www.w3.org/2000/svg",
-              "svg",
-            );
+            const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
             icon.setAttribute("viewBox", "0 0 16 16");
             icon.setAttribute("width", "16");
             icon.setAttribute("height", "16");
             icon.setAttribute("aria-hidden", "true");
             for (const x of [5, 11])
               for (const y of [4, 8, 12]) {
-                const dot = document.createElementNS(
-                  "http://www.w3.org/2000/svg",
-                  "circle",
-                );
+                const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
                 dot.setAttribute("cx", String(x));
                 dot.setAttribute("cy", String(y));
                 dot.setAttribute("r", "1");
@@ -706,10 +620,7 @@ class Surface {
                 icon.append(dot);
               }
             grip.append(icon);
-            grip.setAttribute(
-              "aria-label",
-              `${definition.label} block actions`,
-            );
+            grip.setAttribute("aria-label", `${definition.label} block actions`);
             grip.setAttribute("aria-expanded", "false");
             grip.title = `Click for ${definition.label.toLowerCase()} actions; drag to move`;
             controls.append(grip);
@@ -717,10 +628,7 @@ class Surface {
             panel.className = "fw-editor__block-actions";
             panel.hidden = true;
             panel.setAttribute("role", "group");
-            panel.append(
-              document.createElement("strong"),
-              document.createElement("p"),
-            );
+            panel.append(document.createElement("strong"), document.createElement("p"));
             for (const [action, label] of [
               ["up", "Move up"],
               ["down", "Move down"],
@@ -772,10 +680,7 @@ class Surface {
           if (definition.kind === "atom") {
             body.contentEditable = "false";
             if (!definition.view)
-              body.textContent =
-                node.type === "rule"
-                  ? ""
-                  : (node.attrs.label ?? definition.label);
+              body.textContent = node.type === "rule" ? "" : (node.attrs.label ?? definition.label);
             if (node.type === "rule") body.append(document.createElement("hr"));
           }
           dom.append(body);
@@ -793,9 +698,7 @@ class Surface {
           record.node = node;
         }
         record.dom.dataset.tone = node.attrs.tone ?? "";
-        const custom = record.dom.querySelector<HTMLElement>(
-          ":scope > .fw-editor__custom",
-        );
+        const custom = record.dom.querySelector<HTMLElement>(":scope > .fw-editor__custom");
         if (custom) custom.inert = !this.model.editable;
         if (
           node.type === "heading" &&
@@ -808,15 +711,12 @@ class Surface {
           record.body.replaceWith(replacement);
           record.body = replacement;
         }
-        if (node.type === "orderedList")
-          record.body.setAttribute("start", node.attrs.start ?? "1");
+        if (node.type === "orderedList") record.body.setAttribute("start", node.attrs.start ?? "1");
         if (node.type === "listItem") {
           const isTask = parent
             .closest("[data-block-id]")
             ?.classList.contains("fw-editor__block--taskList");
-          let check = record.dom.querySelector<HTMLButtonElement>(
-            ":scope > [data-task-id]",
-          );
+          let check = record.dom.querySelector<HTMLButtonElement>(":scope > [data-task-id]");
           if (!isTask && check) {
             check.remove();
             check = null;
@@ -832,17 +732,12 @@ class Surface {
           }
           if (check) {
             check.textContent = node.attrs.checked === "true" ? "☑" : "☐";
-            check.setAttribute(
-              "aria-checked",
-              String(node.attrs.checked === "true"),
-            );
+            check.setAttribute("aria-checked", String(node.attrs.checked === "true"));
             check.disabled = !this.model.editable;
           }
         }
         record.dom
-          .querySelectorAll<HTMLButtonElement>(
-            ":scope > .fw-editor__block-tools button",
-          )
+          .querySelectorAll<HTMLButtonElement>(":scope > .fw-editor__block-tools button")
           .forEach((button) => (button.disabled = !this.model.editable));
         if (parent.children[index] !== record.dom)
           parent.insertBefore(record.dom, parent.children[index] ?? null);
@@ -865,12 +760,7 @@ class Surface {
         this.nodes.delete(id);
       }
     if (this.blockActions) this.setBlockActions(this.blockActions);
-    if (
-      focus &&
-      this.model.editable &&
-      !this.model.sourceOpen &&
-      !this.model.linkOpen
-    )
+    if (focus && this.model.editable && !this.model.sourceOpen && !this.model.linkOpen)
       this.restoreSelection();
     this.renderSelectionMenu();
     this.nativeDirty = false;
@@ -883,27 +773,17 @@ class Surface {
       menu.className = "fw-editor__selection-tools";
       menu.setAttribute("role", "toolbar");
       menu.setAttribute("aria-label", "Selection formatting");
-      for (const type of [
-        "bold",
-        "italic",
-        "strike",
-        "code",
-        "link",
-      ] as const) {
+      for (const type of ["bold", "italic", "strike", "code", "link"] as const) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = type[0]!.toUpperCase() + type.slice(1);
         button.setAttribute("aria-label", `${type} selection`);
-        button.addEventListener(
-          "mousedown",
-          (event) => event.preventDefault(),
-          { signal: this.abort.signal },
-        );
-        button.addEventListener(
-          "click",
-          () => this.send(Message.Format({ type })),
-          { signal: this.abort.signal },
-        );
+        button.addEventListener("mousedown", (event) => event.preventDefault(), {
+          signal: this.abort.signal,
+        });
+        button.addEventListener("click", () => this.send(Message.Format({ type })), {
+          signal: this.abort.signal,
+        });
         menu.append(button);
       }
       this.host.parentElement.append(menu);
@@ -980,51 +860,46 @@ export const dispatchControl = (root: Element, message: Message): boolean => {
   return true;
 };
 
-/** Foldkit owns the keyed host; its editor surface owns the host's child DOM. */
+const AttachEditorSurface = Mount.makeStream(
+  "FoldworksEditorSurface",
+  { args: { model: Model, registry: S.Any } },
+  (host: HTMLElement, args, changes) =>
+    Stream.callback<Message>((queue) =>
+      Effect.gen(function* () {
+        const surface = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const instance = new Surface(host, args.model, args.registry as Registry, (message) => {
+              Queue.offerUnsafe(queue, message);
+            });
+            surfaces.set(host, instance);
+            return instance;
+          }),
+          (instance) =>
+            Effect.sync(() => {
+              instance.destroy();
+              surfaces.delete(host);
+            }),
+        );
+        yield* Effect.forkScoped(
+          Stream.runForEach(changes, ({ model }) => Effect.sync(() => surface.sync(model))),
+        );
+      }),
+    ),
+);
+
+/** Effect UI owns the keyed host; its editor surface owns the host's child DOM. */
 export const contentView = (
   model: Model,
   registry: Registry,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   label = "Document content",
-): Html => {
-  const vnode = h.div(
-    [
-      h.Key(model.id),
-      h.Class("fw-editor__content"),
-      h.Role("textbox"),
-      h.AriaLabel(label),
-      h.Attribute("aria-multiline", "true"),
-      h.Spellcheck(true),
-      h.Tabindex(0),
-      {
-        _tag: "OnCustomEvent",
-        name: EVENT,
-        f: (event: CustomEvent<Message>) => event.detail,
-      },
-    ],
-    [],
-  );
-  if (!vnode) return vnode;
-  return {
-    ...vnode,
-    data: {
-      ...vnode.data,
-      hook: {
-        insert: (node) => {
-          if (node.elm instanceof HTMLElement)
-            surfaces.set(node.elm, new Surface(node.elm, model, registry));
-        },
-        postpatch: (_old, node) => {
-          if (node.elm instanceof HTMLElement)
-            surfaces.get(node.elm)?.sync(model);
-        },
-        destroy: (node) => {
-          if (node.elm instanceof HTMLElement) {
-            surfaces.get(node.elm)?.destroy();
-            surfaces.delete(node.elm);
-          }
-        },
-      },
-    },
-  };
-};
+): View.Content<Message> =>
+  h.div
+    .key(model.id)
+    .class("fw-editor__content")
+    .attr("role", "textbox")
+    .attr("aria-label", label)
+    .attr("aria-multiline", "true")
+    .attr("spellcheck", "true")
+    .attr("tabindex", "0")
+    .onMount(AttachEditorSurface({ model, registry }));

@@ -1,24 +1,45 @@
-import type * as Dialog from "@foldkit/ui/dialog";
-import type { HtmlBuilder } from "foldkit/html";
+import type { Component, View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import {
+  Dialog as KitDialog,
+  type DialogDismissReason,
+  type DialogInteraction,
+  type DialogModal,
+} from "effect/ui/kit";
 
 import { animationStyles } from "../animation.styles";
-import { catalogStyles as styles } from "../catalog.styles";
 import {
-  rootAttrs,
-  slotAttrs,
+  applyRoot,
+  applySlot,
   type Children,
   type StyledConfig,
   type WithSlotProps,
 } from "../catalog.shared";
+import { catalogStyles as styles } from "../catalog.styles";
 import { statefulStyles } from "../stateful.styles";
+import { applySx } from "../sx";
 
-export * from "@foldkit/ui/dialog";
+export { Dialog as Headless, DialogTrigger } from "effect/ui/kit";
+export type {
+  DialogDismissReason as DismissReason,
+  DialogEvents as Events,
+  DialogInteraction as Interaction,
+  DialogModal as Modal,
+  DialogProps as Props,
+  DialogTransitionStatus as TransitionStatus,
+  DialogTriggerElement as TriggerElement,
+  DialogTriggerPress as TriggerPress,
+  DialogTriggerProps as TriggerProps,
+} from "effect/ui/kit";
 
-export type ContentAttributes = Pick<Dialog.RenderInfo, "closeButton" | "initialFocus">;
-export type Title = string | Children;
+export type Parts = Component.Headless.Parts<typeof KitDialog>;
+export type ContentParts = Pick<Parts, "close" | "initialFocus" | "finalFocus">;
+export type Title<Message = never, R = never> = string | Children<Message, R>;
 export type Size = "sm" | "md";
+export type Placement = "center" | "left" | "right" | "bottom";
 export type Slot =
   | "root"
+  | "trigger"
   | "backdrop"
   | "layout"
   | "panel"
@@ -29,139 +50,210 @@ export type Slot =
   | "content"
   | "footer";
 
-export type StyledViewInputs<Message> = StyledConfig<Message> &
+export type ViewConfig<Message, R = never> = StyledConfig<Message> &
   WithSlotProps<Message, Slot> &
   Readonly<{
-    title: Title;
+    key?: string;
+    open: boolean;
+    trigger?: Children<Message, R>;
+    title: Title<Message, R>;
     description?: string;
-    headerActions?: (attributes: ContentAttributes, h: HtmlBuilder<Message>) => Children;
-    content: (attributes: ContentAttributes, h: HtmlBuilder<Message>) => Children;
-    footer?: (attributes: ContentAttributes, h: HtmlBuilder<Message>) => Children;
+    headerActions?: (parts: ContentParts, h: Html.H<Message>) => Children<Message, R>;
+    content: (parts: ContentParts, h: Html.H<Message>) => Children<Message, R>;
+    footer?: (parts: ContentParts, h: Html.H<Message>) => Children<Message, R>;
     size?: Size;
     dividers?: boolean;
-    placement?: "center" | "left" | "right" | "bottom";
-    role?: "dialog" | "alertdialog";
+    placement?: Placement;
+    modal?: DialogModal;
+    disablePointerDismissal?: boolean;
+    triggerId?: string | null;
+    keepMounted?: boolean;
+    forceRenderBackdrop?: boolean;
+    nested?: boolean;
+    initialFocus?: boolean;
+    finalFocus?: boolean;
+    id?: string;
+    openMethod?: DialogInteraction | null;
+    holdExit?: boolean;
+    topLayer?: boolean;
+    onOpen?: (triggerId: string | null) => Message | undefined;
+    onClose?: (reason: DialogDismissReason) => Message | undefined;
+    onSettled?: (open: boolean) => Message | undefined;
   }>;
 
-const titleContent = (title: Title): Children => (typeof title === "string" ? [title] : title);
+const titleContent = <Message, R>(title: Title<Message, R>): Children<Message, R> =>
+  typeof title === "string" ? [title] : title;
 
-const panelMotion = (placement: StyledViewInputs<unknown>["placement"]) =>
+const panelMotion = (placement: Placement | undefined) =>
   placement === "left"
     ? animationStyles.slideRight
     : placement === "right"
       ? animationStyles.slideLeft
       : animationStyles.slideUp;
 
-/** Keep every lifecycle attribute on its intended element, including unmount cleanup. */
-export const styledViewInputs = <Message>(
-  config: StyledViewInputs<Message>,
-  h: HtmlBuilder<Message>,
-): Dialog.ViewInputs => ({
-  toView: ({ dialog, backdrop, panel, title, description, closeButton, initialFocus, isVisible }) =>
-    h.dialog(
-      [...rootAttrs(config, h), ...dialog, h.AriaModal(true), h.Role(config.role ?? "dialog")],
-      isVisible
-        ? [
-            h.div([
-              ...backdrop,
-              ...slotAttrs(
-                config.slotProps?.backdrop,
-                h,
-                statefulStyles.backdrop,
-                animationStyles.fade,
-              ),
-            ]),
-            h.div(
-              [
-                ...slotAttrs(config.slotProps?.layout, h, statefulStyles.dialogLayout),
-                h.Style({
-                  justifyContent:
-                    config.placement === "left"
-                      ? "flex-start"
-                      : config.placement === "right"
-                        ? "flex-end"
-                        : "center",
-                  alignItems: config.placement === "bottom" ? "flex-end" : "center",
-                }),
-              ],
-              [
-                h.section(
-                  [
-                    ...panel,
-                    h.DataAttribute("size", config.size ?? "default"),
-                    ...(config.placement && config.placement !== "center"
-                      ? [
-                          h.Style({
-                            width: config.placement === "bottom" ? "100%" : "min(420px, 100%)",
-                            height: config.placement === "bottom" ? "auto" : "calc(100dvh - 32px)",
-                            maxWidth: config.placement === "bottom" ? "100%" : "420px",
-                          }),
-                        ]
-                      : []),
-                    ...slotAttrs(
-                      config.slotProps?.panel,
-                      h,
-                      styles.dialogPanel,
-                      statefulStyles.panel,
-                      animationStyles.fade,
-                      panelMotion(config.placement),
-                      config.size === "sm" && statefulStyles.dialogSm,
-                      config.size === "md" && statefulStyles.dialogMd,
-                    ),
-                  ],
-                  [
-                    h.header(slotAttrs(config.slotProps?.header, h, styles.dialogHeader), [
-                      h.div(slotAttrs(undefined, h, statefulStyles.dialogHeading), [
-                        h.h2(
-                          [...title, ...slotAttrs(config.slotProps?.title, h, styles.title)],
-                          titleContent(config.title),
+export type RenderConfig<Message, R = never> = Omit<
+  ViewConfig<Message, R>,
+  "onOpen" | "onClose" | "onSettled"
+>;
+
+/** Shared styled renderer for `Dialog`, `AlertDialog`, `Sheet`, and `Drawer` parts. */
+export const renderParts = <Message, R = never>(
+  parts: Pick<
+    Parts,
+    | "trigger"
+    | "portal"
+    | "backdrop"
+    | "viewport"
+    | "popup"
+    | "title"
+    | "description"
+    | "close"
+    | "initialFocus"
+    | "finalFocus"
+  >,
+  config: RenderConfig<Message, R>,
+  h: Html.H<Message>,
+): View.Content<Message, R> => {
+  const contentParts: ContentParts = {
+    close: parts.close,
+    initialFocus: parts.initialFocus,
+    finalFocus: parts.finalFocus,
+  };
+
+  let popup = parts
+    .popup(h.div)
+    .attr("data-size", config.size ?? "default")
+    .pipe(
+      applySlot(
+        config.slotProps?.panel,
+        styles.dialogPanel,
+        statefulStyles.panel,
+        animationStyles.fade,
+        panelMotion(config.placement),
+        config.size === "sm" && statefulStyles.dialogSm,
+        config.size === "md" && statefulStyles.dialogMd,
+      ),
+    );
+
+  if (config.placement !== undefined && config.placement !== "center") {
+    popup = popup.style({
+      width: config.placement === "bottom" ? "100%" : "min(420px, 100%)",
+      height: config.placement === "bottom" ? "auto" : "calc(100dvh - 32px)",
+      maxWidth: config.placement === "bottom" ? "100%" : "420px",
+    });
+  }
+
+  let descriptionEl = parts
+    .description(h.p)
+    .pipe(applySlot(config.slotProps?.description, styles.description));
+  if (config.description === undefined) {
+    descriptionEl = descriptionEl.attr("hidden", "");
+  }
+
+  const portal = parts.portal(h.div)?.children(
+    parts
+      .backdrop(h.div)
+      ?.pipe(applySlot(config.slotProps?.backdrop, statefulStyles.backdrop, animationStyles.fade)),
+    parts
+      .viewport(h.div)
+      .pipe(applySlot(config.slotProps?.layout, statefulStyles.dialogLayout))
+      .style({
+        justifyContent:
+          config.placement === "left"
+            ? "flex-start"
+            : config.placement === "right"
+              ? "flex-end"
+              : "center",
+        alignItems: config.placement === "bottom" ? "flex-end" : "center",
+      })
+      .children(
+        popup.children(
+          h.header.pipe(applySlot(config.slotProps?.header, styles.dialogHeader)).children(
+            h.div.pipe(applySx(statefulStyles.dialogHeading)).children(
+              parts
+                .title(h.h2)
+                .pipe(applySlot(config.slotProps?.title, styles.title))
+                .children(...titleContent(config.title)),
+              ...(config.headerActions === undefined
+                ? []
+                : [
+                    h.div
+                      .pipe(
+                        applySlot(
+                          config.slotProps?.headerActions,
+                          statefulStyles.dialogHeaderActions,
                         ),
-                        ...(config.headerActions === undefined
-                          ? []
-                          : [
-                              h.div(
-                                slotAttrs(
-                                  config.slotProps?.headerActions,
-                                  h,
-                                  statefulStyles.dialogHeaderActions,
-                                ),
-                                config.headerActions({ closeButton, initialFocus }, h),
-                              ),
-                            ]),
-                      ]),
-                      h.p(
-                        [
-                          ...description,
-                          ...slotAttrs(config.slotProps?.description, h, styles.description),
-                          h.Hidden(config.description === undefined),
-                        ],
-                        config.description === undefined ? [] : [config.description],
-                      ),
-                    ]),
-                    h.div(
-                      [
-                        ...slotAttrs(
-                          config.slotProps?.content,
-                          h,
-                          config.dividers === true && statefulStyles.dialogDividedContent,
-                        ),
-                        h.DataAttribute("dividers", config.dividers === true ? "true" : "false"),
-                      ],
-                      config.content({ closeButton, initialFocus }, h),
-                    ),
-                    ...(config.footer === undefined
-                      ? []
-                      : [
-                          h.footer(
-                            slotAttrs(config.slotProps?.footer, h, styles.dialogFooter),
-                            config.footer({ closeButton, initialFocus }, h),
-                          ),
-                        ]),
-                  ],
-                ),
-              ],
+                      )
+                      .children(...config.headerActions(contentParts, h)),
+                  ]),
             ),
-          ]
-        : [],
-    ),
-});
+            descriptionEl.children(
+              ...(config.description === undefined ? [] : [config.description]),
+            ),
+          ),
+          h.div
+            .attr("data-dividers", config.dividers === true ? "true" : "false")
+            .pipe(
+              applySlot(
+                config.slotProps?.content,
+                config.dividers === true && statefulStyles.dialogDividedContent,
+              ),
+            )
+            .children(...config.content(contentParts, h)),
+          ...(config.footer === undefined
+            ? []
+            : [
+                h.footer
+                  .pipe(applySlot(config.slotProps?.footer, styles.dialogFooter))
+                  .children(...config.footer(contentParts, h)),
+              ]),
+        ),
+      ),
+  );
+
+  return h.div.pipe(applyRoot(config)).children(
+    ...(config.trigger === undefined
+      ? []
+      : [
+          parts
+            .trigger(h.button)
+            .pipe(applySlot(config.slotProps?.trigger, styles.toggle, styles.focusable))
+            .children(...config.trigger),
+        ]),
+    portal,
+  );
+};
+
+/** Styled dialog backed by `effect/ui/kit`'s headless `Dialog`. */
+export const view = <Message, R = never>(
+  config: ViewConfig<Message, R>,
+  h: Html.H<Message>,
+): View.Content<Message, R> =>
+  KitDialog(h, {
+    ...(config.key === undefined ? {} : { key: config.key }),
+    props: {
+      open: config.open,
+      ...(config.modal === undefined ? {} : { modal: config.modal }),
+      ...(config.disablePointerDismissal === undefined
+        ? {}
+        : { disablePointerDismissal: config.disablePointerDismissal }),
+      ...(config.triggerId === undefined ? {} : { triggerId: config.triggerId }),
+      ...(config.keepMounted === undefined ? {} : { keepMounted: config.keepMounted }),
+      ...(config.forceRenderBackdrop === undefined
+        ? {}
+        : { forceRenderBackdrop: config.forceRenderBackdrop }),
+      ...(config.nested === undefined ? {} : { nested: config.nested }),
+      ...(config.initialFocus === undefined ? {} : { initialFocus: config.initialFocus }),
+      ...(config.finalFocus === undefined ? {} : { finalFocus: config.finalFocus }),
+      ...(config.id === undefined ? {} : { id: config.id }),
+      ...(config.openMethod === undefined ? {} : { openMethod: config.openMethod }),
+      ...(config.holdExit === undefined ? {} : { holdExit: config.holdExit }),
+      ...(config.topLayer === undefined ? {} : { topLayer: config.topLayer }),
+    },
+    onEmit: {
+      RequestedOpen: ({ triggerId }) => config.onOpen?.(triggerId),
+      RequestedClose: ({ reason }) => config.onClose?.(reason),
+      Settled: ({ open }) => config.onSettled?.(open),
+    },
+    view: (parts) => renderParts(parts, config, h),
+  });

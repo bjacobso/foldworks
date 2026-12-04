@@ -1,8 +1,9 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { hasAdornments, optionAdornments, type AdornedOption } from "./adornments";
 import { catalogStyles } from "./catalog.styles";
-import { rootAttrs, slotAttrs, type StyledConfig, type WithSlotProps } from "./catalog.shared";
+import { applyRoot, applySlot, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 import { segmentedStyles } from "./styles";
 
 export type Slot = "root" | "item" | "count" | "badge" | "attention";
@@ -25,34 +26,38 @@ export type ViewConfig<Message, Value extends string> = StyledConfig<Message> &
 
 export const view = <Message, Value extends string>(
   config: ViewConfig<Message, Value>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    [
-      ...rootAttrs<Message>(config, h, segmentedStyles.root),
-      h.Role("group"),
-      h.AriaLabel(config.ariaLabel),
-    ],
-    config.options.map((option) =>
-      h.button(
-        [
-          h.Type("button"),
-          ...slotAttrs<Message>(
-            config.slotProps?.item,
-            h,
-            segmentedStyles.item,
-            hasAdornments(option) && catalogStyles.withAdornments,
-            option.value === config.value && segmentedStyles.active,
-            option.needsAttention === true && segmentedStyles.attention,
-            option.isDisabled === true && segmentedStyles.disabled,
-          ),
-          h.AriaPressed(option.value === config.value ? "true" : "false"),
-          ...(option.needsAttention === true ? [h.DataAttribute("attention", "true")] : []),
-          ...(option.isDisabled === true
-            ? [h.Disabled(true)]
-            : [h.OnClick(config.onChange(option.value))]),
-        ],
-        [option.label, ...optionAdornments<Message>(option, config.slotProps, h)],
-      ),
-    ),
-  );
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyRoot(config, segmentedStyles.root))
+    .attr("role", "group")
+    .attr("aria-label", config.ariaLabel)
+    .children(
+      ...config.options.map((option) => {
+        let button = h.button
+          .attr("type", "button")
+          .pipe(
+            applySlot(
+              config.slotProps?.item,
+              segmentedStyles.item,
+              hasAdornments(option) && catalogStyles.withAdornments,
+              option.value === config.value && segmentedStyles.active,
+              option.needsAttention === true && segmentedStyles.attention,
+              option.isDisabled === true && segmentedStyles.disabled,
+            ),
+          )
+          .attr("aria-pressed", option.value === config.value ? "true" : "false");
+        if (option.needsAttention === true) {
+          button = button.attr("data-attention", "true");
+        }
+        if (option.isDisabled === true) {
+          button = button.disabled(true);
+        } else {
+          button = button.on("click", config.onChange(option.value));
+        }
+        return button.children(
+          option.label,
+          ...optionAdornments<Message>(option, config.slotProps, h),
+        );
+      }),
+    );

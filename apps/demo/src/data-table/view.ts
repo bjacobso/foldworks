@@ -1,6 +1,6 @@
 import { Option } from "effect";
-import { type Html, type HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
   Building2,
@@ -24,7 +24,7 @@ import { Message } from "./message";
 import type { Model } from "./model";
 import { styles } from "./styles";
 
-const icon = (value: Parameters<typeof Icon.view>[0]["icon"], h: HtmlBuilder<Message>) =>
+const icon = (value: Parameters<typeof Icon.view>[0]["icon"], h: Html.H<Message>) =>
   Icon.view({ icon: value, size: 14, strokeWidth: 2 }, h);
 
 const columns = DataTable.defineColumns<Contact, Message>()([
@@ -36,32 +36,37 @@ const columns = DataTable.defineColumns<Contact, Message>()([
     pinned: "Start",
     isPrimary: true,
     href: (contact) => dataTablePath(contact.id),
-    renderCell: ({ row }, h) => h.div([h.Class(className(styles.person))], [
-      h.span([h.Class(className(styles.avatar)), h.AriaHidden(true)], [row.initials]),
-      h.span([], [row.name]),
-    ]),
+    renderCell: ({ row }, h) =>
+      h.div
+        .class(className(styles.person))
+        .children(
+          h.span.class(className(styles.avatar)).attr("aria-hidden", "true").children(row.initials),
+          h.span.children(row.name),
+        ),
   },
   {
     id: "company",
     header: "Company",
     accessor: (contact) => contact.company,
     width: 210,
-    renderCell: ({ row }, h) => h.div([h.Class(className(styles.company))], [
-      h.span([h.Class(className(styles.companyIcon)), h.AriaHidden(true)], [
-        icon(Building2, h),
-      ]),
-      h.span([], [row.company]),
-    ]),
+    renderCell: ({ row }, h) =>
+      h.div
+        .class(className(styles.company))
+        .children(
+          h.span
+            .class(className(styles.companyIcon))
+            .attr("aria-hidden", "true")
+            .children(icon(Building2, h)),
+          h.span.children(row.company),
+        ),
   },
   {
     id: "email",
     header: "Email address",
     accessor: (contact) => contact.email,
     width: 250,
-    renderCell: ({ row }, h) => h.a([
-      h.Class(className(styles.email)),
-      h.Href(`mailto:${row.email}`),
-    ], [row.email]),
+    renderCell: ({ row }, h) =>
+      h.a.class(className(styles.email)).attr("href", `mailto:${row.email}`).children(row.email),
   },
   {
     id: "title",
@@ -74,20 +79,24 @@ const columns = DataTable.defineColumns<Contact, Message>()([
     header: "Connection strength",
     accessor: (contact) => contact.relationship,
     width: 165,
-    renderCell: ({ row }, h) => h.span([h.Class(className(styles.status))], [
-      h.span([
-        h.Class(className(
-          styles.dot,
-          row.relationship === "Strong"
-            ? styles.strong
-            : row.relationship === "Warm"
-              ? styles.warm
-              : styles.weak,
-        )),
-        h.AriaHidden(true),
-      ]),
-      row.relationship,
-    ]),
+    renderCell: ({ row }, h) =>
+      h.span
+        .class(className(styles.status))
+        .children(
+          h.span
+            .class(
+              className(
+                styles.dot,
+                row.relationship === "Strong"
+                  ? styles.strong
+                  : row.relationship === "Warm"
+                    ? styles.warm
+                    : styles.weak,
+              ),
+            )
+            .attr("aria-hidden", "true"),
+          row.relationship,
+        ),
   },
   {
     id: "status",
@@ -106,9 +115,8 @@ const columns = DataTable.defineColumns<Contact, Message>()([
     header: "Last contacted",
     accessor: (contact) => contact.lastContactMinutes,
     width: 150,
-    renderCell: ({ row }, h) => h.span([h.Class(className(styles.muted))], [
-      formatLastContact(row.lastContactMinutes),
-    ]),
+    renderCell: ({ row }, h) =>
+      h.span.class(className(styles.muted)).children(formatLastContact(row.lastContactMinutes)),
   },
   {
     id: "actions",
@@ -118,136 +126,183 @@ const columns = DataTable.defineColumns<Contact, Message>()([
     align: "Center",
     pinned: "End",
     enableSorting: false,
-    renderCell: ({ rowId, row }, h) => h.button([
-      h.Type("button"),
-      h.Class(className(styles.actionButton)),
-      h.AriaLabel(`Actions for ${row.name}`),
-      h.OnClick(Message.ClickedRowActions({ rowId })),
-    ], [icon(MoreHorizontal, h)]),
+    renderCell: ({ rowId, row }, h) =>
+      h.button
+        .class(className(styles.actionButton))
+        .attrs({ type: "button", "aria-label": `Actions for ${row.name}` })
+        .on("click", Message.ClickedRowActions({ rowId }))
+        .children(icon(MoreHorizontal, h)),
   },
 ]);
 
-const activeSortLabel = (model: Model): string => Option.match(model.sorting, {
-  onNone: () => "Not sorted",
-  onSome: (sorting) => {
-    const header = columns.find((column) => column.id === sorting.columnId)?.header ?? sorting.columnId;
-    return `${header} ${sorting.direction === "Ascending" ? "ascending" : "descending"}`;
-  },
-});
+const activeSortLabel = (model: Model): string =>
+  Option.match(model.sorting, {
+    onNone: () => "Not sorted",
+    onSome: (sorting) => {
+      const header =
+        columns.find((column) => column.id === sorting.columnId)?.header ?? sorting.columnId;
+      return `${header} ${sorting.direction === "Ascending" ? "ascending" : "descending"}`;
+    },
+  });
 
-const detail = (contact: Contact, h: HtmlBuilder<Message>): Html => h.aside([
-  h.Class(className(styles.detail)),
-  h.AriaLabel(`${contact.name} details`),
-  h.DataAttribute("contact-detail", contact.id),
-], [
-  h.div([h.Class(className(styles.detailHeader))], [
-    h.div([], [
-      h.h2([h.Class(className(styles.detailTitle))], [contact.name]),
-      h.div([h.Class(className(styles.detailCompany))], [
-        `${contact.title} at ${contact.company}`,
-      ]),
-    ]),
-    h.a([
-      h.Class(className(styles.detailClose)),
-      h.Href(dataTablePath()),
-      h.AriaLabel("Close person details"),
-    ], [icon(X, h)]),
-  ]),
-  h.div([h.Class(className(styles.detailList))], [
-    ...[
-      ["Email", contact.email],
-      ["Location", contact.city],
-      ["Lifecycle", contact.status],
-      ["Connection", contact.relationship],
-      ["Last contacted", formatLastContact(contact.lastContactMinutes)],
-    ].map(([label, value]) => h.div([], [
-      h.div([h.Class(className(styles.detailLabel))], [label ?? ""]),
-      h.div([h.Class(className(styles.detailValue))], [value ?? ""]),
-    ])),
-  ]),
-]);
+const detail = (contact: Contact, h: Html.H<Message>): View.Content<Message> =>
+  h.aside
+    .class(className(styles.detail))
+    .attrs({
+      "aria-label": `${contact.name} details`,
+      "data-contact-detail": contact.id,
+    })
+    .children(
+      h.div
+        .class(className(styles.detailHeader))
+        .children(
+          h.div.children(
+            h.h2.class(className(styles.detailTitle)).children(contact.name),
+            h.div
+              .class(className(styles.detailCompany))
+              .children(`${contact.title} at ${contact.company}`),
+          ),
+          h.a
+            .class(className(styles.detailClose))
+            .attrs({ href: dataTablePath(), "aria-label": "Close person details" })
+            .children(icon(X, h)),
+        ),
+      h.div.class(className(styles.detailList)).children(
+        ...[
+          ["Email", contact.email],
+          ["Location", contact.city],
+          ["Lifecycle", contact.status],
+          ["Connection", contact.relationship],
+          ["Last contacted", formatLastContact(contact.lastContactMinutes)],
+        ].map(([label, value]) =>
+          h.div.children(
+            h.div.class(className(styles.detailLabel)).children(label ?? ""),
+            h.div.class(className(styles.detailValue)).children(value ?? ""),
+          ),
+        ),
+      ),
+    );
 
-export const dataTableView = (model: Model, h: HtmlBuilder<Message>): Html => {
+export const dataTableView = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const query = model.query.trim().toLowerCase();
-  const filtered = query === "" ? contacts : contacts.filter((contact) =>
-    [contact.name, contact.company, contact.email, contact.title, contact.city]
-      .some((value) => value.toLowerCase().includes(query)));
+  const filtered =
+    query === ""
+      ? contacts
+      : contacts.filter((contact) =>
+          [contact.name, contact.company, contact.email, contact.title, contact.city].some(
+            (value) => value.toLowerCase().includes(query),
+          ),
+        );
   const sorting = Option.getOrUndefined(model.sorting);
   const rows = DataTable.sortRows(filtered, columns, sorting);
   const active = contacts.find((contact) => contact.id === model.activeContactId);
-  return h.div([h.Class(className(styles.viewport))], [
-    h.section([h.Class(className(styles.card)), h.DataAttribute("data-table-demo", "true")], [
-      h.div([h.Class(className(styles.viewBar))], [
-        h.button([h.Type("button"), h.Class(className(styles.button))], [
-          icon(SlidersHorizontal, h), "Recently contacted people", icon(ChevronDown, h),
-        ]),
-        h.div([h.Class(className(styles.spacer))], []),
-        h.span([], [icon(Search, h)]),
-        h.input([
-          h.Class(className(styles.search)),
-          h.Type("search"),
-          h.AriaLabel("Search people"),
-          h.Placeholder("Search people"),
-          h.Value(model.query),
-          h.OnInput((query) => Message.ChangedQuery({ query })),
-        ]),
-        h.select([
-          h.Class(className(styles.button)),
-          h.AriaLabel("Table density"),
-          h.Value(model.density),
-          h.OnChange((density) => Message.ChangedDensity({
-            density: density === "Comfortable" ? "Comfortable" : "Compact",
-          })),
-        ], [
-          h.option([h.Value("Compact")], ["Compact rows"]),
-          h.option([h.Value("Comfortable")], ["Comfortable rows"]),
-        ]),
-        h.button([
-          h.Type("button"), h.Class(className(styles.button)),
-          h.OnClick(Message.ClickedExport()),
-        ], [icon(Download, h), "Export"]),
-        h.button([
-          h.Type("button"), h.Class(className(styles.button, styles.primaryButton)),
-          h.OnClick(Message.ClickedCreate()),
-        ], [icon(Plus, h), "New person"]),
-      ]),
-      h.div([h.Class(className(styles.chipBar))], model.selectedRowIds.length > 0
-        ? [
-            h.div([h.Class(className(styles.bulk))], [
-              `${model.selectedRowIds.length} selected`,
-              h.button([
-                h.Type("button"), h.Class(className(styles.button)),
-                h.OnClick(Message.ClearedSelection()),
-              ], ["Clear selection"]),
-              h.button([h.Type("button"), h.Class(className(styles.button))], ["Add to list"]),
-            ]),
-          ]
-        : [
-            h.span([h.Class(className(styles.chip))], [icon(Settings2, h), "View settings"]),
-            h.span([h.Class(className(styles.chip))], [`Sorted by ${activeSortLabel(model)}`]),
-            h.span([h.Class(className(styles.chip))], [icon(Filter, h), `${rows.length} people`]),
-          ]),
-      h.div([h.Class(className(styles.tableFrame))], [
-        DataTable.view({
-          id: "people-resources",
-          label: "People resources",
-          columns,
-          rows,
-          getRowId: (contact) => contact.id,
-          getRowLabel: (contact) => contact.name,
-          ...(sorting === undefined ? {} : { sorting }),
-          onSortingChange: (next) => Message.ChangedSorting({
-            sorting: next === undefined ? Option.none() : Option.some(next),
-          }),
-          selectedRowIds: model.selectedRowIds,
-          onSelectedRowsChange: (rowIds) => Message.ChangedSelection({ rowIds }),
-          density: model.density,
-          emptyText: "No people match this view.",
-        }, h),
-      ]),
-      ...(active === undefined ? [] : [detail(active, h)]),
-    ]),
-  ]);
+  return h.div.class(className(styles.viewport)).children(
+    h.section
+      .class(className(styles.card))
+      .attr("data-data-table-demo", "true")
+      .children(
+        h.div.class(className(styles.viewBar)).children(
+          h.button
+            .attr("type", "button")
+            .class(className(styles.button))
+            .children(
+              icon(SlidersHorizontal, h),
+              "Recently contacted people",
+              icon(ChevronDown, h),
+            ),
+          h.div.class(className(styles.spacer)),
+          h.span.children(icon(Search, h)),
+          h.input
+            .class(className(styles.search))
+            .attrs({
+              type: "search",
+              "aria-label": "Search people",
+              placeholder: "Search people",
+            })
+            .value(model.query)
+            .on("input", ({ value: query }) => Message.ChangedQuery({ query })),
+          h.select
+            .class(className(styles.button))
+            .attr("aria-label", "Table density")
+            .value(model.density)
+            .on("change", ({ value: density }) =>
+              Message.ChangedDensity({
+                density: density === "Comfortable" ? "Comfortable" : "Compact",
+              }),
+            )
+            .children(
+              h.option.attr("value", "Compact").children("Compact rows"),
+              h.option.attr("value", "Comfortable").children("Comfortable rows"),
+            ),
+          h.button
+            .attr("type", "button")
+            .class(className(styles.button))
+            .on("click", Message.ClickedExport())
+            .children(icon(Download, h), "Export"),
+          h.button
+            .attr("type", "button")
+            .class(className(styles.button, styles.primaryButton))
+            .on("click", Message.ClickedCreate())
+            .children(icon(Plus, h), "New person"),
+        ),
+        h.div
+          .class(className(styles.chipBar))
+          .children(
+            ...(model.selectedRowIds.length > 0
+              ? [
+                  h.div
+                    .class(className(styles.bulk))
+                    .children(
+                      `${model.selectedRowIds.length} selected`,
+                      h.button
+                        .attr("type", "button")
+                        .class(className(styles.button))
+                        .on("click", Message.ClearedSelection())
+                        .children("Clear selection"),
+                      h.button
+                        .attr("type", "button")
+                        .class(className(styles.button))
+                        .children("Add to list"),
+                    ),
+                ]
+              : [
+                  h.span
+                    .class(className(styles.chip))
+                    .children(icon(Settings2, h), "View settings"),
+                  h.span
+                    .class(className(styles.chip))
+                    .children(`Sorted by ${activeSortLabel(model)}`),
+                  h.span
+                    .class(className(styles.chip))
+                    .children(icon(Filter, h), `${rows.length} people`),
+                ]),
+          ),
+        h.div.class(className(styles.tableFrame)).children(
+          DataTable.view(
+            {
+              id: "people-resources",
+              label: "People resources",
+              columns,
+              rows,
+              getRowId: (contact) => contact.id,
+              getRowLabel: (contact) => contact.name,
+              ...(sorting === undefined ? {} : { sorting }),
+              onSortingChange: (next) =>
+                Message.ChangedSorting({
+                  sorting: next === undefined ? Option.none() : Option.some(next),
+                }),
+              selectedRowIds: model.selectedRowIds,
+              onSelectedRowsChange: (rowIds) => Message.ChangedSelection({ rowIds }),
+              density: model.density,
+              emptyText: "No people match this view.",
+            },
+            h,
+          ),
+        ),
+        ...(active === undefined ? [] : [detail(active, h)]),
+      ),
+  );
 };
 
-export const view = defineView<Model, Message>((model, h) => dataTableView(model, h));
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  dataTableView(model, h);

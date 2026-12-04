@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { Command, type Update } from "foldkit";
+import { Command } from "effect/ui";
 
 import {
   addPoints,
@@ -34,33 +34,33 @@ import { Message } from "./message";
 import { CANVAS_ID, init, type Model } from "./model";
 import { sampleLibrary } from "./sample";
 
-type UpdateReturn = Update.Return<Model, Message>;
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
 
 const isStateKind = (value: string): value is StateKindType =>
   (StateKind.literals as ReadonlyArray<string>).includes(value);
 
-const MeasureCanvas = Command.define("MeasureStatechartCanvas", {
-  args: {},
-  messages: [Message.CompletedMeasureCanvas],
+const MeasureCanvas = Command.make("MeasureStatechartCanvas", {}, () =>
   // Wait a frame so a canvas rendered by the same update has been laid out.
-  execute: () =>
-    Effect.callback<ReturnType<typeof Message.CompletedMeasureCanvas>>((resume) => {
-      requestAnimationFrame(() => {
-        const canvas = document.querySelector(`[data-diagram-canvas="${CANVAS_ID}"]`);
-        const rect = canvas?.getBoundingClientRect();
-        resume(
-          Effect.succeed(
-            Message.CompletedMeasureCanvas({
-              width: rect?.width ?? 0,
-              height: rect?.height ?? 0,
-            }),
-          ),
-        );
-      });
-    }),
-});
+  Effect.callback<ReturnType<typeof Message.CompletedMeasureCanvas>>((resume) => {
+    requestAnimationFrame(() => {
+      const canvas = document.querySelector(`[data-diagram-canvas="${CANVAS_ID}"]`);
+      const rect = canvas?.getBoundingClientRect();
+      resume(
+        Effect.succeed(
+          Message.CompletedMeasureCanvas({
+            width: rect?.width ?? 0,
+            height: rect?.height ?? 0,
+          }),
+        ),
+      );
+    });
+  }),
+);
 
-const fit = MeasureCanvas({});
+const fit = MeasureCanvas.make();
 
 export const currentMachineId = (model: Model): string =>
   model.path[model.path.length - 1] ?? model.library.rootMachineId;
@@ -308,7 +308,7 @@ const foldCanvas = (model: Model, message: Diagram.Message): UpdateReturn => {
   const next = { ...model, canvas: result.model };
   const out = result.outMessage;
   if (out === undefined) return { model: next };
-  return Diagram.OutMessage.match<UpdateReturn>(out, {
+  return Diagram.OutMessage.match(out, {
     ChangedSelection: () => ({ model: next }),
     Clicked: ({ id }) =>
       next.mode === "Simulate" && findEdge(currentDocument(next), id) !== undefined
@@ -485,7 +485,7 @@ const restore = (model: Model, direction: "Undo" | "Redo"): UpdateReturn => {
 };
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     GotCanvasMessage: ({ message: canvasMessage }) => foldCanvas(model, canvasMessage),
     ClickedAddState: ({ kind }) => addState(model, kind),
     ClickedAddNote: () => {

@@ -1,9 +1,9 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 import { CodeEditor } from "@foldworks/code-editor";
 import { Tree, Workspace } from "@foldworks/ui";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   Navigator: { message: Workspace.Message },
   FileTree: { message: Tree.Message },
   Workspace: { message: Workspace.Message },

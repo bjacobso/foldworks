@@ -54,15 +54,11 @@
     "pdf-lib": "catalog:"
   },
   "devDependencies": {
-    "@foldkit/ui": "catalog:",
     "effect": "catalog:",
-    "foldkit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@foldkit/ui": "catalog:peers",
-    "effect": "catalog:peers",
-    "foldkit": "catalog:peers"
+    "effect": "catalog:peers"
   }
 }

@@ -1,16 +1,18 @@
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { catalogStyles as styles } from "./catalog.styles";
 import {
-  rootAttrs,
-  slotAttrs,
-  styledAttrs,
+  applyRoot,
+  applySlot,
+  applyStyled,
   type Children,
+  type ElementModifier,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
 import { denseStyles } from "./dense.styles";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx } from "./sx";
 import { tooltipMarker } from "./tokens.stylex.js";
 
 type DialogConfig<Message> = StyledConfig<Message> &
@@ -18,8 +20,8 @@ type DialogConfig<Message> = StyledConfig<Message> &
     id: string;
     title: string;
     description?: string;
-    children: Children;
-    footer?: Children;
+    children: Children<Message>;
+    footer?: Children<Message>;
     isOpen: boolean;
     onOpenChange: (isOpen: boolean) => Message;
     initialFocusId?: string;
@@ -27,147 +29,154 @@ type DialogConfig<Message> = StyledConfig<Message> &
 
 const dialogView = <Message>(
   config: DialogConfig<Message>,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   kind: "dialog" | "alertdialog" = "dialog",
   placement: "center" | "sheet" | "drawer" = "center",
-): Html =>
-  h.dialog(
-    [
-      ...styledAttrs(config, h, styles.dialog),
-      h.Id(config.id),
-      h.Open(config.isOpen),
-      h.Role(kind),
-      h.AriaModal(true),
-      h.AriaLabelledBy(`${config.id}-title`),
-      ...(config.description === undefined ? [] : [h.AriaDescribedBy(`${config.id}-description`)]),
-      h.OnCancel(config.onOpenChange(false)),
-    ],
-    [
-      h.div(
-        [
-          ...sxAttrs(h, styles.overlay),
-          ...(placement === "sheet" ? [h.Style({ justifyContent: "flex-end", padding: "0" })] : []),
-          ...(placement === "drawer" ? [h.Style({ alignItems: "flex-end", padding: "0" })] : []),
-        ],
-        [
-          h.button([
-            ...sxAttrs(h, styles.dialogBackdrop),
-            h.Type("button"),
-            h.AriaLabel(`Close ${config.title}`),
-            h.OnClick(config.onOpenChange(false)),
-          ]),
-          h.section(
-            [
-              ...sxAttrs(
-                h,
-                styles.dialogPanel,
-                placement === "sheet" && styles.sheetPanel,
-                placement === "drawer" && styles.drawerPanel,
-              ),
-            ],
-            [
-              h.header(sxAttrs(h, styles.dialogHeader), [
-                h.h2([h.Id(`${config.id}-title`), ...sxAttrs(h, styles.title)], [config.title]),
-                ...(config.description === undefined
-                  ? []
-                  : [
-                      h.p(
-                        [h.Id(`${config.id}-description`), ...sxAttrs(h, styles.description)],
-                        [config.description],
-                      ),
-                    ]),
-              ]),
-              ...config.children,
-              ...(config.footer === undefined
-                ? []
-                : [h.footer(sxAttrs(h, styles.dialogFooter), config.footer)]),
-            ],
+): View.Content<Message> => {
+  let root = h.dialog
+    .pipe(applyStyled(config, styles.dialog))
+    .id(config.id)
+    .open(config.isOpen)
+    .attr("role", kind)
+    .attr("aria-modal", "true")
+    .attr("aria-labelledby", `${config.id}-title`)
+    .on("cancel", config.onOpenChange(false));
+
+  if (config.description !== undefined) {
+    root = root.attr("aria-describedby", `${config.id}-description`);
+  }
+
+  let overlay = h.div.pipe(applySx(styles.overlay));
+  if (placement === "sheet") {
+    overlay = appendInlineStyle(overlay, { justifyContent: "flex-end", padding: "0" });
+  } else if (placement === "drawer") {
+    overlay = appendInlineStyle(overlay, { alignItems: "flex-end", padding: "0" });
+  }
+
+  return root.children(
+    overlay.children(
+      h.button
+        .pipe(applySx(styles.dialogBackdrop))
+        .attr("type", "button")
+        .attr("aria-label", `Close ${config.title}`)
+        .on("click", config.onOpenChange(false)),
+      h.section
+        .pipe(
+          applySx(
+            styles.dialogPanel,
+            placement === "sheet" && styles.sheetPanel,
+            placement === "drawer" && styles.drawerPanel,
           ),
-        ],
-      ),
-    ],
+        )
+        .children(
+          h.header
+            .pipe(applySx(styles.dialogHeader))
+            .children(
+              h.h2.id(`${config.id}-title`).pipe(applySx(styles.title)).children(config.title),
+              ...(config.description === undefined
+                ? []
+                : [
+                    h.p
+                      .id(`${config.id}-description`)
+                      .pipe(applySx(styles.description))
+                      .children(config.description),
+                  ]),
+            ),
+          ...config.children,
+          ...(config.footer === undefined
+            ? []
+            : [h.footer.pipe(applySx(styles.dialogFooter)).children(...config.footer)]),
+        ),
+    ),
   );
+};
 
 /** @deprecated Use Stateful.Dialog for modal focus management and cleanup. */
-const dialog = <Message>(config: DialogConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  dialogView(config, h);
+const dialog = <Message>(
+  config: DialogConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => dialogView(config, h);
 
-const alertDialog = <Message>(config: DialogConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  dialogView(config, h, "alertdialog");
+const alertDialog = <Message>(
+  config: DialogConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => dialogView(config, h, "alertdialog");
 
-const sheet = <Message>(config: DialogConfig<Message>, h: HtmlBuilder<Message>): Html =>
+const sheet = <Message>(config: DialogConfig<Message>, h: Html.H<Message>): View.Content<Message> =>
   dialogView(config, h, "dialog", "sheet");
 
-const drawer = <Message>(config: DialogConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  dialogView(config, h, "dialog", "drawer");
+const drawer = <Message>(
+  config: DialogConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => dialogView(config, h, "dialog", "drawer");
 
 type FloatingConfig<Message> = StyledConfig<Message> &
   Readonly<{
     id: string;
-    trigger: Children;
-    content: Children;
+    trigger: Children<Message>;
+    content: Children<Message>;
     isOpen: boolean;
     onOpenChange: (isOpen: boolean) => Message;
     ariaLabel?: string;
   }>;
 
-const popover = <Message>(config: FloatingConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.div(styledAttrs(config, h), [
-    h.button(
-      [
-        ...sxAttrs(h, styles.toggle, styles.focusable),
-        h.Type("button"),
-        h.AriaExpanded(config.isOpen),
-        h.AriaControls(`${config.id}-content`),
-        h.AriaHasPopup("dialog"),
-        h.OnClick(config.onOpenChange(!config.isOpen)),
-      ],
-      config.trigger,
-    ),
-    ...(config.isOpen
-      ? [
-          h.div(
-            [
-              ...sxAttrs(h, styles.floating),
-              h.Id(`${config.id}-content`),
-              h.Role("dialog"),
-              ...(config.ariaLabel === undefined ? [] : [h.AriaLabel(config.ariaLabel)]),
-            ],
-            config.content,
-          ),
-        ]
-      : []),
-  ]);
+const popover = <Message>(
+  config: FloatingConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  let panel = h.div
+    .pipe(applySx(styles.floating))
+    .id(`${config.id}-content`)
+    .attr("role", "dialog");
+  if (config.ariaLabel !== undefined) {
+    panel = panel.attr("aria-label", config.ariaLabel);
+  }
+  return h.div.pipe(applyStyled(config)).children(
+    h.button
+      .pipe(applySx(styles.toggle, styles.focusable))
+      .attr("type", "button")
+      .attr("aria-expanded", `${config.isOpen}`)
+      .attr("aria-controls", `${config.id}-content`)
+      .attr("aria-haspopup", "dialog")
+      .on("click", config.onOpenChange(!config.isOpen))
+      .children(...config.trigger),
+    ...(config.isOpen ? [panel.children(...config.content)] : []),
+  );
+};
 
-const hoverCard = <Message>(config: FloatingConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [
-      ...styledAttrs(config, h),
-      h.OnMouseEnter(config.onOpenChange(true)),
-      h.OnMouseLeave(config.onOpenChange(false)),
-    ],
-    [
-      h.span([h.Tabindex(0), h.AriaDescribedBy(`${config.id}-content`)], config.trigger),
+const hoverCard = <Message>(
+  config: FloatingConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyStyled(config))
+    .on("pointerenter", config.onOpenChange(true))
+    .on("pointerleave", config.onOpenChange(false))
+    .children(
+      h.span
+        .attr("tabindex", "0")
+        .attr("aria-describedby", `${config.id}-content`)
+        .children(...config.trigger),
       ...(config.isOpen
         ? [
-            h.div(
-              [...sxAttrs(h, styles.floating), h.Id(`${config.id}-content`), h.Role("tooltip")],
-              config.content,
-            ),
+            h.div
+              .pipe(applySx(styles.floating))
+              .id(`${config.id}-content`)
+              .attr("role", "tooltip")
+              .children(...config.content),
           ]
         : []),
-    ],
-  );
+    );
 
-type TooltipContent = Readonly<{
-  trigger: Children;
+type TooltipContent<Message> = Readonly<{
+  trigger: Children<Message>;
   /** Plain-text description. Line breaks are preserved. */
   label: string;
 }>;
 
 /** Parent-owned visibility: the application stores `isOpen` and handles `onOpenChange`. */
 export type ControlledTooltipConfig<Message> = StyledConfig<Message> &
-  TooltipContent &
+  TooltipContent<Message> &
   Readonly<{
     mode?: "controlled";
     id: string;
@@ -185,7 +194,7 @@ export type StatelessTooltipSlot = "root" | "trigger" | "panel";
  */
 export type StatelessTooltipConfig<Message> = StyledConfig<Message> &
   WithSlotProps<Message, StatelessTooltipSlot> &
-  TooltipContent &
+  TooltipContent<Message> &
   Readonly<{
     mode: "stateless";
     /**
@@ -197,14 +206,14 @@ export type StatelessTooltipConfig<Message> = StyledConfig<Message> &
     /** Make the default trigger wrapper a tab stop. Defaults to `true`. */
     isFocusable?: boolean;
     /**
-     * Render a custom trigger, such as a button, that owns focus. Spread the
-     * description attributes onto the focusable element.
+     * Render a custom trigger, such as a button, that owns focus. Apply the
+     * modifier onto the focusable element.
      */
     renderTrigger?: (
-      attributes: ReadonlyArray<Attribute<Message> | ChildAttribute>,
-      children: Children,
-      h: HtmlBuilder<Message>,
-    ) => Html;
+      applyTrigger: ElementModifier<Message>,
+      children: Children<Message>,
+      h: Html.H<Message>,
+    ) => View.Content<Message>;
   }>;
 
 export type TooltipConfig<Message> =
@@ -220,74 +229,74 @@ const placementStyles = {
 
 const statelessTooltip = <Message>(
   config: StatelessTooltipConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html => {
-  const description: ReadonlyArray<Attribute<Message>> =
-    config.id === undefined ? [h.AriaDescription(config.label)] : [h.AriaDescribedBy(config.id)];
-  return h.span(rootAttrs(config, h, denseStyles.tooltipRoot, tooltipMarker), [
-    config.renderTrigger === undefined
-      ? h.span(
-          [
-            ...slotAttrs(
-              config.slotProps?.trigger,
-              h,
-              denseStyles.tooltipTrigger,
-              styles.focusable,
-            ),
-            ...(config.isFocusable === false ? [] : [h.Tabindex(0)]),
-            ...description,
-          ],
-          config.trigger,
-        )
-      : config.renderTrigger(
-          [
-            ...slotAttrs(
-              config.slotProps?.trigger,
-              h,
-              denseStyles.tooltipTrigger,
-              styles.focusable,
-            ),
-            ...description,
-          ],
-          config.trigger,
-          h,
-        ),
-    h.span(
-      [
-        ...slotAttrs(
-          config.slotProps?.panel,
-          h,
-          styles.tooltip,
-          denseStyles.tooltipPanel,
-          placementStyles[config.placement ?? "top"],
-        ),
-        ...(config.id === undefined ? [h.AriaHidden(true)] : [h.Id(config.id), h.Role("tooltip")]),
-      ],
-      [config.label],
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const applyTrigger: ElementModifier<Message> = (builder) => {
+    const styled = applySlot(
+      config.slotProps?.trigger,
+      denseStyles.tooltipTrigger,
+      styles.focusable,
+    )(builder);
+    return (
+      config.id === undefined
+        ? styled.attr("aria-description", config.label)
+        : styled.attr("aria-describedby", config.id)
+    ) as typeof builder;
+  };
+
+  let defaultTrigger = h.span.pipe(applyTrigger);
+  if (config.isFocusable !== false) {
+    defaultTrigger = defaultTrigger.attr("tabindex", "0");
+  }
+
+  const panelBase = h.span.pipe(
+    applySlot(
+      config.slotProps?.panel,
+      styles.tooltip,
+      denseStyles.tooltipPanel,
+      placementStyles[config.placement ?? "top"],
     ),
-  ]);
+  );
+  const panel =
+    config.id === undefined
+      ? panelBase.attr("aria-hidden", "true")
+      : panelBase.id(config.id).attr("role", "tooltip");
+
+  return h.span
+    .pipe(applyRoot(config, denseStyles.tooltipRoot, tooltipMarker))
+    .children(
+      config.renderTrigger === undefined
+        ? defaultTrigger.children(...config.trigger)
+        : config.renderTrigger(applyTrigger, config.trigger, h),
+      panel.children(config.label),
+    );
 };
 
-const tooltip = <Message>(config: TooltipConfig<Message>, h: HtmlBuilder<Message>): Html => {
+const tooltip = <Message>(
+  config: TooltipConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   if (config.mode === "stateless") return statelessTooltip(config, h);
-  return h.span(
-    [
-      ...styledAttrs(config, h),
-      ...(config.onOpenChange === undefined
-        ? []
-        : [h.OnMouseEnter(config.onOpenChange(true)), h.OnMouseLeave(config.onOpenChange(false))]),
-    ],
-    [
-      h.span([h.Tabindex(0), h.AriaDescribedBy(config.id)], config.trigger),
-      ...(config.isOpen === true
-        ? [
-            h.span(
-              [...sxAttrs(h, styles.tooltip), h.Id(config.id), h.Role("tooltip")],
-              [config.label],
-            ),
-          ]
-        : []),
-    ],
+  let root = h.span.pipe(applyStyled(config));
+  if (config.onOpenChange !== undefined) {
+    root = root
+      .on("pointerenter", config.onOpenChange(true))
+      .on("pointerleave", config.onOpenChange(false));
+  }
+  return root.children(
+    h.span
+      .attr("tabindex", "0")
+      .attr("aria-describedby", config.id)
+      .children(...config.trigger),
+    ...(config.isOpen === true
+      ? [
+          h.span
+            .pipe(applySx(styles.tooltip))
+            .id(config.id)
+            .attr("role", "tooltip")
+            .children(config.label),
+        ]
+      : []),
   );
 };
 

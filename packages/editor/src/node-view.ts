@@ -1,73 +1,48 @@
-import { Effect } from "effect";
-import { Command, Port, Runtime, Subscription, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import { defineView } from "foldkit/submodel";
+import { Effect, Exit, Scope } from "effect";
+import { BrowserHost, Html } from "effect/ui/html";
 import { Block, type BlockDefinition } from "./document";
 import { Message } from "./model";
 
 let mountId = 0;
 
-/** A custom block's chrome is a real, lifecycle-scoped Foldkit element. */
+/** A custom block's chrome is a real, lifecycle-scoped Effect UI element. */
 export const mountBlockView = (
   container: HTMLElement,
   node: Block,
   definition: BlockDefinition,
   send: (message: Message) => void,
 ) => {
-  // Runtime.makeElement replaces its container and requires a unique DOM id.
-  // Keep a stable non-editable wrapper around that replaceable mount point.
   const mount = document.createElement("div");
   mount.id = `foldworks-block-view-${++mountId}`;
   container.append(mount);
-  const Event = defineMessageUnion({
-    Changed: { node: Block },
-    Action: { message: Message },
-    Completed: {},
+
+  const BlockChrome = Html.component({
+    name: "EditorBlockView",
+    props: Block,
+    model: Block,
+    message: Message,
+    events: Message,
+  }).make({
+    init: ({ props }) => props,
+    update: ($, message) => $.emit(message),
+    view: (h) => definition.view?.(h.props, h) ?? h.text(""),
   });
-  type Event = typeof Event.Type;
-  const ports = { inbound: { node: Port.inbound(Block) } };
-  const Forward = Command.define("EditorBlockAction", {
-    args: { message: Message },
-    messages: [Event.Completed],
-    execute: ({ message }) =>
-      Effect.sync(() => {
-        send(message);
-        return Event.Completed();
-      }),
-  });
-  const childView = defineView<Block, Message>(
-    (model, h) => definition.view?.(model, h) ?? h.empty,
+
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    BrowserHost.mountEffect(BlockChrome, node, mount, {
+      head: false,
+      key: mount.id,
+      onEmit: send,
+    }).pipe(Scope.provide(scope)),
   );
-  const handle = Runtime.embed(
-    Runtime.makeElement({
-      Model: Block,
-      init: () => ({ model: node }),
-      container: mount,
-      ports,
-      update: (model: Block, event: Event): Update.Return<Block, Event> =>
-        event._tag === "Changed"
-          ? { model: event.node }
-          : event._tag === "Action"
-            ? { model, commands: [Forward({ message: event.message })] }
-            : { model },
-      view: (model, h) =>
-        h.submodel({
-          slotId: "block",
-          model,
-          view: childView,
-          toParentMessage: (message) => Event.Action({ message }),
-        }),
-      subscriptions: Subscription.make<Block, Event>()(() => ({
-        node: Port.subscription(ports.inbound.node, (node) =>
-          Event.Changed({ node }),
-        ),
-      })),
-    }),
-  );
+
   return {
-    sync: (node: Block) => {
-      handle.ports.node.send(node);
+    sync: (nextNode: Block) => {
+      root.setProps(nextNode);
     },
-    destroy: () => handle.dispose(),
+    destroy: () => {
+      Effect.runFork(Scope.close(scope, Exit.void));
+    },
   };
 };

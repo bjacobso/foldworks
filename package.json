@@ -43,13 +43,13 @@
   "devDependencies": {
     "@alchemy.run/frontend-frameworks": "2.0.0-beta.76",
     "@changesets/cli": "^3.0.2",
-    "@effect/platform-node": "4.0.0-rc.112",
+    "@effect/platform-node": "4.2.0",
     "@types/node": "catalog:",
     "alchemy": "2.0.0-beta.76",
     "effect": "catalog:",
     "hono": "4.12.14",
-    "oxfmt": "^0.44.0",
-    "oxlint": "^1.59.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
     "tsup": "^8.5.1",
     "turbo": "^2.11.3",
     "typescript": "catalog:"

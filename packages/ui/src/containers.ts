@@ -1,62 +1,70 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { catalogStyles as styles } from "./catalog.styles";
-import { styledAttrs, type Children, type StyledConfig } from "./catalog.shared";
-import { sxAttrs } from "./sx";
+import { applyStyled, type Children, type StyledConfig } from "./catalog.shared";
+import { appendInlineStyle, applySx } from "./sx";
 
 const scrollArea = <Message>(
-  config: StyledConfig<Message> & Readonly<{
-    children: Children;
-    maxHeight?: string;
-    ariaLabel?: string;
-  }>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(
-  [
-    ...styledAttrs(config, h, styles.scrollArea),
-    ...(config.maxHeight === undefined ? [] : [h.Style({ maxHeight: config.maxHeight })]),
-    ...(config.ariaLabel === undefined ? [] : [h.Role("region"), h.AriaLabel(config.ariaLabel), h.Tabindex(0)]),
-  ],
-  config.children,
-);
+  config: StyledConfig<Message> &
+    Readonly<{
+      children: Children<Message>;
+      maxHeight?: string;
+      ariaLabel?: string;
+    }>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  let root = h.div.pipe(applyStyled(config, styles.scrollArea));
+  if (config.maxHeight !== undefined) {
+    root = appendInlineStyle(root, { maxHeight: config.maxHeight });
+  }
+  if (config.ariaLabel !== undefined) {
+    root = root.attr("role", "region").attr("aria-label", config.ariaLabel).attr("tabindex", "0");
+  }
+  return root.children(...config.children);
+};
 
 const resizable = <Message>(
-  config: StyledConfig<Message> & Readonly<{
-    children: Children;
-    ariaLabel?: string;
-  }>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(
-  [
-    ...styledAttrs(config, h, styles.surface, styles.resizable),
-    ...(config.ariaLabel === undefined ? [] : [h.Role("region"), h.AriaLabel(config.ariaLabel)]),
-  ],
-  config.children,
-);
+  config: StyledConfig<Message> &
+    Readonly<{
+      children: Children<Message>;
+      ariaLabel?: string;
+    }>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  let root = h.div.pipe(applyStyled(config, styles.surface, styles.resizable));
+  if (config.ariaLabel !== undefined) {
+    root = root.attr("role", "region").attr("aria-label", config.ariaLabel);
+  }
+  return root.children(...config.children);
+};
 
 const carousel = <Message>(
-  config: StyledConfig<Message> & Readonly<{
-    id: string;
-    slides: ReadonlyArray<Readonly<{ label: string; content: Children }>>;
-    ariaLabel?: string;
-  }>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(
-  [
-    ...styledAttrs(config, h, styles.carousel),
-    h.Role("region"),
-    h.AriaRoleDescription("carousel"),
-    h.AriaLabel(config.ariaLabel ?? "Carousel"),
-    h.Tabindex(0),
-  ],
-  config.slides.map((slide, index) => h.section([
-    ...sxAttrs(h, styles.surface, styles.carouselItem),
-    h.Id(`${config.id}-slide-${index + 1}`),
-    h.Role("group"),
-    h.AriaRoleDescription("slide"),
-    h.AriaLabel(`${index + 1} of ${config.slides.length}: ${slide.label}`),
-  ], slide.content)),
-);
+  config: StyledConfig<Message> &
+    Readonly<{
+      id: string;
+      slides: ReadonlyArray<Readonly<{ label: string; content: Children<Message> }>>;
+      ariaLabel?: string;
+    }>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyStyled(config, styles.carousel))
+    .attr("role", "region")
+    .attr("aria-roledescription", "carousel")
+    .attr("aria-label", config.ariaLabel ?? "Carousel")
+    .attr("tabindex", "0")
+    .children(
+      ...config.slides.map((slide, index) =>
+        h.section
+          .pipe(applySx(styles.surface, styles.carouselItem))
+          .id(`${config.id}-slide-${index + 1}`)
+          .attr("role", "group")
+          .attr("aria-roledescription", "slide")
+          .attr("aria-label", `${index + 1} of ${config.slides.length}: ${slide.label}`)
+          .children(...slide.content),
+      ),
+    );
 
 export const Carousel = { view: carousel } as const;
 export const Resizable = { view: resizable } as const;

@@ -1,6 +1,5 @@
-import { Option, Schema as S, pipe } from "effect";
-import { Route } from "foldkit";
-import { defineRouteUnion } from "foldkit/route";
+import { Option, Schema as S } from "effect";
+import { Route, Router } from "effect/ui";
 
 import { DataGridExample } from "../data-grid/example";
 import { FormExampleId, FormMode } from "../form-builder/model";
@@ -26,119 +25,69 @@ export type Demo =
 export const WorkflowOrientation = S.Literals(["Vertical", "Horizontal"]);
 export type WorkflowOrientation = typeof WorkflowOrientation.Type;
 
-export const AppRoute = defineRouteUnion({
-  Home: {},
-  Editor: {},
-  Agent: {},
-  CodeEditor: {},
-  Codebase: {},
-  DiffViewer: {},
-  Workbench: {},
-  Workflow: { orientation: S.Option(WorkflowOrientation) },
-  Statechart: {},
-  DataTable: { person: S.Option(S.String) },
-  DataGrid: { example: S.Option(DataGridExample) },
-  FormBuilder: {
-    example: S.Option(FormExampleId),
-    mode: S.Option(FormMode),
-  },
-  QueryBuilder: {},
-  PdfAnnotator: {},
-  PdfViewer: {},
-  UiKit: {},
-  NotFound: { path: S.String },
+export const AppRoute = Route.union({
+  Home: Route.make("/"),
+  Editor: Route.make("/editor"),
+  Agent: Route.make("/agent"),
+  CodeEditor: Route.make("/code-editor"),
+  Codebase: Route.make("/codebase"),
+  DiffViewer: Route.make("/diff-viewer"),
+  Workbench: Route.make("/workbench"),
+  Workflow: Route.make("/workflow", {
+    search: { orientation: S.optional(WorkflowOrientation) },
+  }),
+  Statechart: Route.make("/statechart"),
+  DataTable: Route.make("/data-table", {
+    search: { person: S.optional(S.String) },
+  }),
+  DataGrid: Route.make("/data-grid", {
+    search: { example: S.optional(DataGridExample) },
+  }),
+  FormBuilder: Route.make("/form-builder", {
+    search: {
+      example: S.optional(FormExampleId),
+      mode: S.optional(FormMode),
+    },
+  }),
+  QueryBuilder: Route.make("/query-builder"),
+  PdfAnnotator: Route.make("/pdf-annotator"),
+  PdfViewer: Route.make("/pdf-viewer"),
+  UiKit: Route.make("/ui-kit"),
+  NotFound: Route.make("/*"),
 });
 export type AppRoute = typeof AppRoute.Type;
 
-export const workflowRouter = pipe(
-  Route.literal("workflow"),
-  Route.query(
-    S.Struct({
-      orientation: S.OptionFromOptional(WorkflowOrientation),
-    }),
-  ),
-  Route.mapTo(AppRoute.Workflow),
-);
+export const AppNavigation = Router.navigable(AppRoute);
 
-export const homeRouter = pipe(Route.root, Route.mapTo(AppRoute.Home));
+export const homeRouter = (): string => AppRoute.Home.href();
+export const editorRouter = (): string => AppRoute.Editor.href();
+export const agentRouter = (): string => AppRoute.Agent.href();
+export const codeEditorRouter = (): string => AppRoute.CodeEditor.href();
+export const codebaseRouter = (): string => AppRoute.Codebase.href();
+export const diffViewerRouter = (): string => AppRoute.DiffViewer.href();
+export const workbenchRouter = (): string => AppRoute.Workbench.href();
+export const statechartRouter = (): string => AppRoute.Statechart.href();
+export const queryBuilderRouter = (): string => AppRoute.QueryBuilder.href();
+export const pdfAnnotatorRouter = (): string => AppRoute.PdfAnnotator.href();
+export const pdfViewerRouter = (): string => AppRoute.PdfViewer.href();
+export const uiKitRouter = (): string => AppRoute.UiKit.href();
 
-export const statechartRouter = pipe(Route.literal("statechart"), Route.mapTo(AppRoute.Statechart));
+const toPathAndSearch = (url: string): string => {
+  if (url.startsWith("/")) return url;
+  try {
+    const parsed = new URL(url);
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return url;
+  }
+};
 
-export const codeEditorRouter = pipe(
-  Route.literal("code-editor"),
-  Route.mapTo(AppRoute.CodeEditor),
-);
-
-export const codebaseRouter = pipe(Route.literal("codebase"), Route.mapTo(AppRoute.Codebase));
-
-export const diffViewerRouter = pipe(
-  Route.literal("diff-viewer"),
-  Route.mapTo(AppRoute.DiffViewer),
-);
-
-export const agentRouter = pipe(Route.literal("agent"), Route.mapTo(AppRoute.Agent));
-
-export const workbenchRouter = pipe(Route.literal("workbench"), Route.mapTo(AppRoute.Workbench));
-
-export const dataTableRouter = pipe(
-  Route.literal("data-table"),
-  Route.query(S.Struct({ person: S.OptionFromOptional(S.String) })),
-  Route.mapTo(AppRoute.DataTable),
-);
-
-export const dataGridRouter = pipe(
-  Route.literal("data-grid"),
-  Route.query(S.Struct({ example: S.OptionFromOptional(DataGridExample) })),
-  Route.mapTo(AppRoute.DataGrid),
-);
-
-export const formBuilderRouter = pipe(
-  Route.literal("form-builder"),
-  Route.query(
-    S.Struct({
-      example: S.OptionFromOptional(FormExampleId),
-      mode: S.OptionFromOptional(FormMode),
-    }),
-  ),
-  Route.mapTo(AppRoute.FormBuilder),
-);
-
-export const uiKitRouter = pipe(Route.literal("ui-kit"), Route.mapTo(AppRoute.UiKit));
-
-export const queryBuilderRouter = pipe(
-  Route.literal("query-builder"),
-  Route.mapTo(AppRoute.QueryBuilder),
-);
-
-export const pdfAnnotatorRouter = pipe(
-  Route.literal("pdf-annotator"),
-  Route.mapTo(AppRoute.PdfAnnotator),
-);
-
-export const pdfViewerRouter = pipe(Route.literal("pdf-viewer"), Route.mapTo(AppRoute.PdfViewer));
-
-export const editorRouter = pipe(Route.literal("editor"), Route.mapTo(AppRoute.Editor));
-
-const routeParser = Route.oneOf(
-  editorRouter,
-  workflowRouter,
-  statechartRouter,
-  agentRouter,
-  workbenchRouter,
-  codebaseRouter,
-  diffViewerRouter,
-  codeEditorRouter,
-  dataTableRouter,
-  dataGridRouter,
-  formBuilderRouter,
-  queryBuilderRouter,
-  pdfAnnotatorRouter,
-  pdfViewerRouter,
-  uiKitRouter,
-  homeRouter,
-);
-
-export const urlToAppRoute = Route.parseUrlWithFallback(routeParser, AppRoute.NotFound);
+export const urlToAppRoute = (url: string): AppRoute => {
+  const pathAndSearch = toPathAndSearch(url);
+  return Option.getOrElse(AppRoute.parse(pathAndSearch), () =>
+    AppRoute.NotFound({ params: { "*": pathAndSearch } }),
+  );
+};
 
 export const demoFromRoute = (route: AppRoute): Demo => {
   switch (route._tag) {
@@ -187,39 +136,28 @@ export const formStateFromRoute = (
 }> =>
   route._tag === "FormBuilder"
     ? {
-        exampleId: Option.getOrElse(route.example, () => "Handoff" as const),
-        mode: Option.getOrElse(route.mode, () => "Editor" as const),
+        exampleId: route.search.example ?? "Handoff",
+        mode: route.search.mode ?? "Editor",
       }
     : { exampleId: "Handoff", mode: "Editor" };
 
 export const workflowOrientationFromRoute = (route: AppRoute): WorkflowOrientation =>
-  route._tag === "Workflow"
-    ? Option.getOrElse(route.orientation, () => "Vertical" as const)
-    : "Vertical";
+  route._tag === "Workflow" ? (route.search.orientation ?? "Vertical") : "Vertical";
 
 export const workflowPath = (orientation: WorkflowOrientation): string =>
-  workflowRouter({ orientation: Option.some(orientation) });
+  AppRoute.Workflow.href({ search: { orientation } });
 
 export const dataTablePath = (personId?: string): string =>
-  dataTableRouter({
-    person: personId === undefined ? Option.none() : Option.some(personId),
-  });
+  AppRoute.DataTable.href(personId === undefined ? {} : { search: { person: personId } });
 
 export const dataGridPath = (example: DataGridExample = "Worksheet"): string =>
-  dataGridRouter({
-    example: example === "Worksheet" ? Option.none() : Option.some(example),
-  });
+  AppRoute.DataGrid.href(example === "Worksheet" ? {} : { search: { example } });
 
 export const dataGridExampleFromRoute = (route: AppRoute): DataGridExample =>
-  route._tag === "DataGrid"
-    ? Option.getOrElse(route.example, () => "Worksheet" as const)
-    : "Worksheet";
+  route._tag === "DataGrid" ? (route.search.example ?? "Worksheet") : "Worksheet";
 
 export const dataTablePersonFromRoute = (route: AppRoute): string =>
-  route._tag === "DataTable" ? Option.getOrElse(route.person, () => "") : "";
+  route._tag === "DataTable" ? (route.search.person ?? "") : "";
 
 export const formBuilderPath = (exampleId: FormExampleId, mode: FormMode): string =>
-  formBuilderRouter({
-    example: Option.some(exampleId),
-    mode: Option.some(mode),
-  });
+  AppRoute.FormBuilder.href({ search: { example: exampleId, mode } });

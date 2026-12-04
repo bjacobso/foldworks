@@ -1,4 +1,3 @@
-import { Stateful } from "@foldworks/ui";
 import { describe, expect, it } from "vitest";
 
 import { Message } from "./message";
@@ -15,26 +14,22 @@ describe("UI foundation demos", () => {
     expect(removed.announcement).toContain("Toast removed");
   });
 
-  it("creates a managed toast and lifts its timer command", () => {
-    const result = update(initialModel, Message.RequestedToast({ variant: "Success" }));
+  it("tracks requested and dismissed toasts in application state", () => {
+    const shown = update(initialModel, Message.RequestedToast({ variant: "success" })).model;
 
-    expect(result.model.toasts.entries).toHaveLength(1);
-    expect(result.model.toasts.entries[0]).toMatchObject({
-      variant: "Success",
-      payload: { title: "Success notification" },
-    });
-    expect(result.commands?.map(({ name }) => name)).toContain(Stateful.Toast.WaitBeforeDismissal.name);
+    expect(shown.toastCount).toBe(1);
+    expect(shown.announcement).toBe("success toast shown.");
+
+    const dismissed = update(shown, Message.DismissedToast({ id: "toast-1" })).model;
+    expect(dismissed.announcement).toBe("Toast toast-1 dismissed.");
   });
 
   it("folds typed menu and combobox selections into application state", () => {
-    const menu = update(initialModel, Message.GotActionMenuMessage({
-      message: Stateful.Menu.Message.SelectedItem({ index: 0, item: "Edit" }),
-    })).model;
-    const combobox = update(initialModel, Message.GotComboboxMessage({
-      message: Stateful.Combobox.Message.SelectedItem({
-        item: "Engineering", displayText: "Engineering", wasSelected: false,
-      }),
-    })).model;
+    const menu = update(initialModel, Message.SelectedActionMenu({ value: "Edit" })).model;
+    const combobox = update(
+      initialModel,
+      Message.SelectedDepartmentCombobox({ value: "Engineering" }),
+    ).model;
 
     expect(menu.announcement).toContain("Edit selected");
     expect(combobox.department).toBe("Engineering");

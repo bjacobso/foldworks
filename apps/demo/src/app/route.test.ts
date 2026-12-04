@@ -1,5 +1,3 @@
-import { Option } from "effect";
-import { fromString } from "foldkit/url";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -25,7 +23,7 @@ import {
   workflowPath,
 } from "./route";
 
-const parseUrl = (url: string) => urlToAppRoute(Option.getOrThrow(fromString(url)));
+const parseUrl = (url: string) => urlToAppRoute(url);
 
 describe("demo routes", () => {
   it("builds stable paths for each demo", () => {

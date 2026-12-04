@@ -1,5 +1,4 @@
-import * as Markdown from "@foldkit/markdown";
-import { parseMarkdown } from "@foldkit/markdown/vite";
+import { Markdown, MarkdownParser } from "effect/ui/html";
 
 import {
   CalendarDays,
@@ -10,17 +9,14 @@ import {
   TextCursorInput,
   type LucideIconData,
 } from "@lucide/icons";
-import {
-  defineFieldTypes,
-  type FieldTypeDefinition,
-} from "@foldworks/form-builder";
+import { defineFieldTypes, type FieldTypeDefinition } from "@foldworks/form-builder";
 
 import { Message } from "./message";
 import type { FieldKind, FormField } from "./model";
 import { className, formStyles } from "./styles";
 
 type MarkdownPreview =
-  | Readonly<{ _tag: "Ready"; document: Markdown.MarkdownDocument }>
+  | Readonly<{ _tag: "Ready"; document: Markdown.Document }>
   | Readonly<{ _tag: "Invalid"; message: string }>;
 
 const markdownPreviewCache = new Map<string, MarkdownPreview>();
@@ -32,7 +28,7 @@ const markdownPreview = (source: string): MarkdownPreview => {
 
   let preview: MarkdownPreview;
   try {
-    preview = { _tag: "Ready", document: parseMarkdown(source) };
+    preview = { _tag: "Ready", document: MarkdownParser.parseMarkdown(source) };
   } catch (error) {
     preview = {
       _tag: "Invalid",
@@ -48,20 +44,17 @@ const markdownPreview = (source: string): MarkdownPreview => {
   return preview;
 };
 
-const makeField = (
-  id: string,
-  type: FieldKind,
-  label: string,
-): FormField => ({
+const makeField = (id: string, type: FieldKind, label: string): FormField => ({
   id,
   type,
   label,
   description: "",
   required: false,
   options: type === "singleSelect" ? ["Option one", "Option two"] : [],
-  content: type === "content"
-    ? "# Important information\n\nAdd helpful content for this participant to review."
-    : "",
+  content:
+    type === "content"
+      ? "# Important information\n\nAdd helpful content for this participant to review."
+      : "",
 });
 
 const inputAttributes = (mode: "Editor" | "Runner") =>
@@ -72,77 +65,66 @@ const definitions = {
     icon: TextCursorInput,
     palette: { label: "Short text", description: "A single-line answer" },
     create: (id) => makeField(id, "shortText", "Short answer"),
-    render: ({ field, mode, value, onInput }, h) =>
-      h.input([
-        h.Class(className(formStyles.previewInput)),
-        h.Type("text"),
-        h.Value(value),
-        h.Placeholder("Enter an answer"),
-        h.Disabled(inputAttributes(mode).disabled),
-        h.OnInput(onInput),
-      ]),
+    render: ({ mode, value, onInput }, h) =>
+      h.input
+        .class(className(formStyles.previewInput))
+        .attrs({ type: "text", placeholder: "Enter an answer" })
+        .value(value)
+        .disabled(inputAttributes(mode).disabled)
+        .on("input", ({ value }) => onInput(value)),
   },
   longText: {
     icon: TextAlignStart,
     palette: { label: "Long text", description: "A multi-line answer" },
     create: (id) => makeField(id, "longText", "Long answer"),
     render: ({ mode, value, onInput }, h) =>
-      h.textarea(
-        [
-          h.Class(className(formStyles.previewInput, formStyles.previewTextarea)),
-          h.Disabled(inputAttributes(mode).disabled),
-          h.OnInput(onInput),
-          h.Placeholder("Enter a detailed answer"),
-        ],
-        [value],
-      ),
+      h.textarea
+        .class(className(formStyles.previewInput, formStyles.previewTextarea))
+        .attr("placeholder", "Enter a detailed answer")
+        .disabled(inputAttributes(mode).disabled)
+        .value(value)
+        .on("input", ({ value }) => onInput(value)),
   },
   singleSelect: {
     icon: CircleDot,
     palette: { label: "Single select", description: "Choose one option" },
     create: (id) => makeField(id, "singleSelect", "Choose an option"),
     render: ({ field, mode, value, onInput }, h) =>
-      h.select(
-        [
-          h.Class(className(formStyles.previewInput)),
-          h.Disabled(inputAttributes(mode).disabled),
-          h.OnChange(onInput),
-        ],
-        [
-          h.option([h.Value(""), h.Selected(value === "")], ["Select an option"]),
-          ...field.options.map((option) =>
-            h.option([h.Value(option), h.Selected(value === option)], [option]),
-          ),
-        ],
-      ),
+      h.select
+        .class(className(formStyles.previewInput))
+        .disabled(inputAttributes(mode).disabled)
+        .value(value)
+        .on("change", ({ value }) => onInput(value))
+        .children(
+          h.option.attr("value", "").children("Select an option"),
+          ...field.options.map((option) => h.option.attr("value", option).children(option)),
+        ),
   },
   checkbox: {
     icon: SquareCheck,
     palette: { label: "Checkbox", description: "An acknowledgment" },
     create: (id) => makeField(id, "checkbox", "I agree"),
     render: ({ field, mode, value, onInput }, h) =>
-      h.label([h.Class(className(formStyles.checkboxRow))], [
-        h.input([
-          h.Type("checkbox"),
-          h.Checked(value === "true"),
-          h.Disabled(inputAttributes(mode).disabled),
-          h.OnClick(onInput(value === "true" ? "false" : "true")),
-        ]),
-        h.span([], [field.label]),
-      ]),
+      h.label.class(className(formStyles.checkboxRow)).children(
+        h.input
+          .attr("type", "checkbox")
+          .checked(value === "true")
+          .disabled(inputAttributes(mode).disabled)
+          .on("click", onInput(value === "true" ? "false" : "true")),
+        h.span.children(field.label),
+      ),
   },
   date: {
     icon: CalendarDays,
     palette: { label: "Date", description: "A calendar date" },
     create: (id) => makeField(id, "date", "Date"),
     render: ({ mode, value, onInput }, h) =>
-      h.input([
-        h.Class(className(formStyles.previewInput)),
-        h.Type("date"),
-        h.Value(value),
-        h.Disabled(inputAttributes(mode).disabled),
-        h.OnInput(onInput),
-      ]),
+      h.input
+        .class(className(formStyles.previewInput))
+        .attr("type", "date")
+        .value(value)
+        .disabled(inputAttributes(mode).disabled)
+        .on("input", ({ value }) => onInput(value)),
   },
   content: {
     icon: FileText,
@@ -151,39 +133,45 @@ const definitions = {
     render: ({ field }, h) => {
       const preview = markdownPreview(field.content);
       if (preview._tag === "Invalid") {
-        return h.div([h.Class(className(formStyles.contentBlock))], [
-          h.p([h.Class(className(formStyles.markdownError))], [
-            `Markdown preview unavailable: ${preview.message}`,
-          ]),
-          h.pre([h.Class(className(formStyles.markdownSource))], [field.content]),
-        ]);
+        return h.div
+          .class(className(formStyles.contentBlock))
+          .children(
+            h.p
+              .class(className(formStyles.markdownError))
+              .children(`Markdown preview unavailable: ${preview.message}`),
+            h.pre.class(className(formStyles.markdownSource)).children(field.content),
+          );
       }
 
-      return h.div([h.Class(className(formStyles.contentBlock))], [
-        Markdown.view(preview.document, {
+      return h.div.class(className(formStyles.contentBlock)).children(
+        Markdown.view(h, preview.document, {
           views: {
-            Heading: ({ level }, content) => {
-              const attributes = [h.Class(className(formStyles.contentHeading))];
+            Heading: (h, { level }, content) => {
+              const cls = className(formStyles.contentHeading);
               switch (level) {
-                case 1: return h.h1(attributes, content);
-                case 2: return h.h2(attributes, content);
-                case 3: return h.h3(attributes, content);
-                case 4: return h.h4(attributes, content);
-                case 5: return h.h5(attributes, content);
-                case 6: return h.h6(attributes, content);
+                case 1:
+                  return h.h1.class(cls).children(...content);
+                case 2:
+                  return h.h2.class(cls).children(...content);
+                case 3:
+                  return h.h3.class(cls).children(...content);
+                case 4:
+                  return h.h4.class(cls).children(...content);
+                case 5:
+                  return h.h5.class(cls).children(...content);
+                case 6:
+                  return h.h6.class(cls).children(...content);
               }
             },
-            Paragraph: (_paragraph, content) =>
-              h.p([h.Class(className(formStyles.contentParagraph))], content),
-            InlineCode: ({ value }) =>
-              h.code([h.Class(className(formStyles.markdownInlineCode))], [value]),
-            CodeBlock: ({ value }) =>
-              h.pre([h.Class(className(formStyles.markdownCodeBlock))], [
-                h.code([], [value]),
-              ]),
+            Paragraph: (h, _paragraph, content) =>
+              h.p.class(className(formStyles.contentParagraph)).children(...content),
+            InlineCode: (h, { value }) =>
+              h.code.class(className(formStyles.markdownInlineCode)).children(value),
+            CodeBlock: (h, { value }) =>
+              h.pre.class(className(formStyles.markdownCodeBlock)).children(h.code.children(value)),
           },
         }),
-      ]);
+      );
     },
   },
 } satisfies Record<

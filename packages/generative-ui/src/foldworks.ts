@@ -133,7 +133,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Layout.Stack.view<Message>(
       {
         children: context.children,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("gap", value.gap),
         ...optional("align", value.align),
         ...optional("justify", value.justify),
@@ -146,7 +146,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Layout.Row.view<Message>(
       {
         children: context.children,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("gap", value.gap),
         ...optional("align", value.align),
         ...optional("justify", value.justify),
@@ -160,7 +160,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Layout.Grid.view<Message>(
       {
         children: context.children,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("columns", value.columns),
         ...optional("gap", value.gap),
         ...optional("minColumnWidth", value.minColumnWidth),
@@ -173,7 +173,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Card.view<Message>(
       {
         children: context.children,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("title", value.title),
         ...optional("description", value.description),
       },
@@ -185,7 +185,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Heading.view<Message>(
       {
         children: [value.text],
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("level", value.level),
         ...optional("size", value.size),
         ...optional("tone", value.tone),
@@ -198,7 +198,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Text.view<Message>(
       {
         children: [value.text],
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("size", value.size),
         ...optional("tone", value.tone),
         ...optional("weight", value.weight),
@@ -211,7 +211,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Badge.view<Message>(
       {
         label: value.label,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("tone", value.tone),
         ...optional("dot", value.dot),
       },
@@ -224,7 +224,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
       {
         title: value.title,
         children: context.children,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("description", value.description),
         ...optional("tone", value.tone),
       },
@@ -237,7 +237,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
     return Button.view<Message>(
       {
         label: value.label,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("variant", value.variant),
         ...optional("size", value.size),
         ...optional("isDisabled", value.disabled),
@@ -252,7 +252,7 @@ export const foldworksRegistry = <Message>(): Registry<Message> => ({
       {
         columns: value.columns,
         rows: value.rows,
-        attributes: [h.Key(context.id)],
+        modify: (builder) => builder.key(context.id),
         ...optional("caption", value.caption),
       },
       h,

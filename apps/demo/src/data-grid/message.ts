@@ -1,9 +1,9 @@
-import { defineMessageUnion } from "foldkit/message";
 import { Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
 
 import { DataGrid } from "@foldworks/data-grid";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   GotGridMessage: { message: DataGrid.Message },
   ChangedEditingMode: { mode: S.Literals(["Immediate", "Batch"]) },
   CompletedSave: DataGrid.Submission.fields,

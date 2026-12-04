@@ -1,10 +1,11 @@
 import { Check, Minus } from "@lucide/icons";
-import { Checkbox } from "@foldkit/ui";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { Checkbox } from "effect/ui/kit";
 
+import { applyRoot, applySlot, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 import * as Description from "./description";
 import * as Icon from "./icon";
-import { rootAttrs, slotAttrs, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 import type { Presentation } from "./read-only-value";
 import { choiceStyles } from "./styles";
 
@@ -27,42 +28,58 @@ export type ViewConfig<Message> = StyledConfig<Message> &
     value?: string;
   }>;
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const isReadOnly = config.presentation === "value" || config.isReadOnly === true;
-  return Checkbox.view(
-    {
+  const labelId = `${config.id}-label`;
+  const descriptionId = `${config.id}-description`;
+  return Checkbox(h, {
+    key: config.id,
+    props: {
       id: config.id,
-      isChecked: config.isChecked,
-      onToggle: config.onToggle,
-      ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
-      isReadOnly,
-      ...(config.isIndeterminate === undefined ? {} : { isIndeterminate: config.isIndeterminate }),
+      checked: config.isChecked,
+      ...(config.isDisabled === undefined ? {} : { disabled: config.isDisabled }),
+      readOnly: isReadOnly,
+      ...(config.isIndeterminate === undefined ? {} : { indeterminate: config.isIndeterminate }),
       ...(config.name === undefined ? {} : { name: config.name }),
       ...(config.value === undefined ? {} : { value: config.value }),
-      toView: (attributes) =>
-        h.div(
-          rootAttrs(
+    },
+    onEmit: {
+      Toggled: ({ checked }) => config.onToggle(checked),
+    },
+    view: (checkbox) => {
+      let control = checkbox
+        .root(
+          h.button.pipe(
+            applySlot(
+              config.slotProps?.control,
+              choiceStyles.control,
+              isReadOnly && choiceStyles.readOnly,
+              config.isChecked && choiceStyles.checked,
+              config.isIndeterminate === true && choiceStyles.indeterminate,
+            ),
+          ),
+        )
+        .attr("aria-labelledby", labelId);
+      if (config.description !== undefined) {
+        control = control.attr("aria-describedby", descriptionId);
+      }
+      return h.div
+        .pipe(
+          applyRoot(
             config,
-            h,
             choiceStyles.root,
             config.isDisabled === true && choiceStyles.disabled,
             isReadOnly && choiceStyles.readOnly,
           ),
-          [
-            h.button(
-              [
-                ...attributes.checkbox,
-                ...slotAttrs(
-                  config.slotProps?.control,
-                  h,
-                  choiceStyles.control,
-                  isReadOnly && choiceStyles.readOnly,
-                  config.isChecked && choiceStyles.checked,
-                  config.isIndeterminate === true && choiceStyles.indeterminate,
-                ),
-              ],
-              config.isChecked || config.isIndeterminate === true
-                ? [
+        )
+        .children(
+          control.children(
+            ...(config.isChecked || config.isIndeterminate === true
+              ? [
+                  checkbox.indicator(h.span).children(
                     Icon.view(
                       {
                         icon: config.isIndeterminate === true ? Minus : Check,
@@ -71,40 +88,30 @@ export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Messag
                       },
                       h,
                     ),
-                  ]
-                : [],
-            ),
-            h.div(slotAttrs(config.slotProps?.content, h, choiceStyles.content), [
-              h.span(
-                [
-                  ...attributes.label,
-                  ...slotAttrs(
-                    config.slotProps?.label,
-                    h,
-                    choiceStyles.label,
-                    isReadOnly && choiceStyles.readOnly,
                   ),
-                ],
-                [config.label],
-              ),
-              Description.view(
-                config.description,
-                attributes.description,
-                slotAttrs(config.slotProps?.description, h, choiceStyles.description),
-                h,
-              ),
-            ]),
-            ...(attributes.hiddenInput.length === 0
-              ? []
-              : [
-                  h.input([
-                    ...attributes.hiddenInput,
-                    ...slotAttrs(config.slotProps?.hiddenInput, h, choiceStyles.hiddenInput),
-                  ]),
-                ]),
-          ],
-        ),
+                ]
+              : []),
+          ),
+          h.div.pipe(applySlot(config.slotProps?.content, choiceStyles.content)).children(
+            h.label
+              .attr("id", labelId)
+              .attr("for", config.id)
+              .pipe(
+                applySlot(
+                  config.slotProps?.label,
+                  choiceStyles.label,
+                  isReadOnly && choiceStyles.readOnly,
+                ),
+              )
+              .children(config.label),
+            Description.view(
+              config.description,
+              (el) => el.attr("id", descriptionId),
+              applySlot(config.slotProps?.description, choiceStyles.description),
+              h,
+            ),
+          ),
+        );
     },
-    h,
-  );
+  });
 };

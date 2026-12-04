@@ -32,7 +32,8 @@ index 0000000..d3a0183
 --- /dev/null
 +++ b/apps/demo/src/review/panel.ts
 @@ -0,0 +1,24 @@
-+import type { Html, HtmlBuilder } from "foldkit/html";
++import type { View } from "effect/ui";
++import type { Html } from "effect/ui/html";
 +
 +import type { Review, ReviewMessage } from "./model";
 +

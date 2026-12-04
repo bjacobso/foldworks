@@ -1,190 +1,313 @@
-import { Option } from "effect";
-import { inertHtml as h } from "foldkit/html";
-import { Scene } from "foldkit/test";
-import { describe, expect, it } from "vitest";
+import { Effect, Schema } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { describe, it } from "vitest";
 
 import * as Dialog from "./stateful/dialog";
-import * as Tabs from "./stateful/tabs";
 import * as Select from "./stateful/select";
+import * as Tabs from "./stateful/tabs";
 import * as Tooltip from "./stateful/tooltip";
+import { testHostLayer } from "./view.test.helpers";
 
-const TestTabs = Tabs.create<"overview" | "restricted" | "activity">();
-const tabInputs = Tabs.styledViewInputs({
-  ariaLabel: "Account views",
-  selectedValue: "overview",
-  tabs: [
-    { value: "overview", label: "Overview", content: ["Overview content"] },
-    { value: "restricted", label: "Restricted", content: ["Restricted content"], isDisabled: true },
-    { value: "activity", label: "Activity", content: ["Activity content"] },
-  ],
-}, h);
+const TabValue = Schema.Literals(["overview", "restricted", "activity"]);
+type TabValue = typeof TabValue.Type;
 
-describe("styled Foldkit tabs", () => {
-  it("applies attributes to repeated and structural slots", () => {
-    const inputs = Tabs.styledViewInputs({
-      ariaLabel: "Composable views",
-      selectedValue: "overview",
-      tabs: [
-        { value: "overview", label: "Overview", content: ["Overview content"] },
-        { value: "restricted", label: "Restricted", content: ["Restricted content"], isDisabled: true },
-        { value: "activity", label: "Activity", content: ["Activity content"] },
-      ],
-      slotProps: {
-        list: { attributes: [h.DataAttribute("composition-slot", "list")] },
-        trigger: { attributes: [h.DataAttribute("composition-slot", "trigger")] },
-        panel: { attributes: [h.DataAttribute("composition-slot", "panel")] },
-      },
-    }, h);
-    Scene.scene(
-      { update: TestTabs.update, view: Scene.withViewInputs(TestTabs.view, inputs)() },
-      Scene.given(Tabs.init({ id: "composable-tabs" })),
-      Scene.expect(Scene.selector('[data-composition-slot="list"]')).toExist(),
-      Scene.expect(Scene.selector('[data-composition-slot="trigger"]')).toExist(),
-      Scene.expect(Scene.selector('[data-composition-slot="panel"]')).toExist(),
-    );
-  });
-
-  it("navigates past disabled tabs and emits the selected value through the real key handler", () => {
-    Scene.scene(
-      { update: TestTabs.update, view: Scene.withViewInputs(TestTabs.view, tabInputs)() },
-      Scene.given(Tabs.init({ id: "account" })),
-      Scene.expect(Scene.role("tab", { name: "Restricted" })).toBeDisabled(),
-      Scene.expect(Scene.role("tab", { name: "Overview" })).toHaveAttr("aria-controls", "account-panel-0"),
-      Scene.keydown(Scene.role("tab", { name: "Overview" }), "ArrowRight"),
-      Scene.expectOutMessage(Tabs.OutMessage.Selected({ value: "activity", index: 2 })),
-      Scene.Command.resolve(Tabs.FocusTab, Tabs.Message.CompletedFocusTab()),
-    );
-  });
-
-  it("keeps manual keyboard focus separate from selection until Enter", () => {
-    Scene.scene(
-      { update: TestTabs.update, view: Scene.withViewInputs(TestTabs.view, tabInputs)() },
-      Scene.given(Tabs.init({ id: "account", activationMode: "Manual" })),
-      Scene.keydown(Scene.role("tab", { name: "Overview" }), "End"),
-      Scene.Command.resolve(Tabs.FocusTab, Tabs.Message.CompletedFocusTab()),
-      Scene.expectNoOutMessage(),
-      Scene.expect(Scene.role("tab", { name: "Activity" })).toHaveAttr("tabIndex", "0"),
-      Scene.expect(Scene.role("tab", { name: "Overview" })).toHaveAttr("aria-selected", "true"),
-      Scene.keydown(Scene.role("tab", { name: "Activity" }), "Enter"),
-      Scene.expectOutMessage(Tabs.OutMessage.Selected({ value: "activity", index: 2 })),
-      Scene.Command.resolve(Tabs.FocusTab, Tabs.Message.CompletedFocusTab()),
-    );
-  });
-
-  it("uses vertical arrow navigation when configured", () => {
-    const inputs = { ...tabInputs, orientation: "Vertical" as const };
-    Scene.scene(
-      { update: TestTabs.update, view: Scene.withViewInputs(TestTabs.view, inputs)() },
-      Scene.given(Tabs.init({ id: "account" })),
-      Scene.expect(Scene.role("tablist")).toHaveAttr("aria-orientation", "vertical"),
-      Scene.keydown(Scene.role("tab", { name: "Overview" }), "ArrowDown"),
-      Scene.expectOutMessage(Tabs.OutMessage.Selected({ value: "activity", index: 2 })),
-      Scene.Command.resolve(Tabs.FocusTab, Tabs.Message.CompletedFocusTab()),
-    );
-  });
+const TabsMsg = UiSchema.TaggedEnum({
+  Selected: { value: TabValue },
 });
 
-describe("styled Foldkit dialog", () => {
-  it("applies slot attributes without replacing engine attributes", () => {
-    const inputs = Dialog.styledViewInputs({
-      title: "Composable dialog",
-      content: () => ["Content"],
-      slotProps: {
-        panel: { attributes: [h.DataAttribute("composition-slot", "panel")] },
-        title: { attributes: [h.DataAttribute("composition-slot", "title")] },
-      },
-    }, h);
-    const model = { ...Dialog.init({ id: "composable-dialog" }), isOpen: true };
-    Scene.scene(
-      { update: Dialog.update, view: Scene.withViewInputs(Dialog.view, inputs)() },
-      Scene.given(model),
-      Scene.expect(Scene.selector('[data-composition-slot="panel"]')).toExist(),
-      Scene.expect(Scene.selector('[data-composition-slot="title"]'))
-        .toHaveAttr("id", Dialog.titleId(model)),
-    );
+const makeTabsHost = (options?: {
+  readonly orientation?: Tabs.Orientation;
+  readonly activateOnFocus?: boolean;
+  readonly slotProps?: Tabs.ViewConfig<typeof TabsMsg.Type, TabValue>["slotProps"];
+}) =>
+  Html.component({
+    name: "TabsHost",
+    model: Schema.Struct({ value: TabValue }),
+    message: TabsMsg,
+  }).make({
+    init: () => ({ value: "overview" as TabValue }),
+    update: ($, message) =>
+      TabsMsg.match(message, {
+        Selected: ({ value }) => $.evolve({ value }),
+      }),
+    view: (h, model) =>
+      Tabs.view<typeof TabsMsg.Type, TabValue>(
+        {
+          ariaLabel: "Account views",
+          value: model.value,
+          ...(options?.orientation === undefined ? {} : { orientation: options.orientation }),
+          ...(options?.activateOnFocus === undefined
+            ? {}
+            : { activateOnFocus: options.activateOnFocus }),
+          ...(options?.slotProps === undefined ? {} : { slotProps: options.slotProps }),
+          tabs: [
+            { value: "overview", label: "Overview", content: ["Overview content"] },
+            {
+              value: "restricted",
+              label: "Restricted",
+              content: ["Restricted content"],
+              isDisabled: true,
+            },
+            { value: "activity", label: "Activity", content: ["Activity content"] },
+          ],
+          onSelect: (value) => TabsMsg.Selected({ value }),
+        },
+        h,
+      ),
   });
 
-  it("retains initial focus, description linkage, and the engine's close command", () => {
-    const inputs = Dialog.styledViewInputs({
-      title: "Edit profile",
-      content: ({ initialFocus }, h) => [h.input([...initialFocus, h.AriaLabel("Name")])],
-      footer: ({ closeButton }, h) => [h.button(closeButton, ["Cancel"])],
-    }, h);
-    const model = { ...Dialog.init({ id: "profile" }), isOpen: true };
-    Scene.scene(
-      { update: Dialog.update, view: Scene.withViewInputs(Dialog.view, inputs)() },
-      Scene.given(model),
-      Scene.expect(Scene.role("dialog")).toHaveAttr("aria-labelledby", Dialog.titleId(model)),
-      Scene.expect(Scene.selector(`[id="${Dialog.descriptionId(model)}"]`)).toExist(),
-      Scene.expect(Scene.role("button", { name: "Cancel" })).toHaveAttr("type", "button"),
-      Scene.click(Scene.role("button", { name: "Cancel" })),
-      Scene.expectOutMessage(Dialog.OutMessage.Closed()),
-      Scene.Command.resolve(Dialog.CloseDialog, Dialog.Message.CompletedCloseDialog()),
-    );
-  });
+describe("styled stateful tabs", () => {
+  it("applies attributes to repeated and structural slots", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(
+        makeTabsHost({
+          slotProps: {
+            list: { attrs: { "data-composition-slot": "list" } },
+            trigger: { attrs: { "data-composition-slot": "trigger" } },
+            panel: { attrs: { "data-composition-slot": "panel" } },
+          },
+        }),
+        {},
+      );
+      yield* play.expect(Locator.attr("data-composition-slot", "list")).toExist();
+      yield* play.expect(Locator.attr("data-composition-slot", "trigger")).toExist();
+      yield* play.expect(Locator.attr("data-composition-slot", "panel")).toExist();
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
 
-  it("supports rich titles, embedded close actions, dividers, and width presets", () => {
-    const inputs = Dialog.styledViewInputs({
-      title: [h.span([], ["Edit schema"])],
-      size: "md",
-      dividers: true,
-      headerActions: ({ closeButton }, h) => [h.button([...closeButton, h.AriaLabel("Close editor")], ["×"])],
-      content: () => ["Editor"],
-    }, h);
-    const model = { ...Dialog.init({ id: "schema-editor" }), isOpen: true };
-    Scene.scene(
-      { update: Dialog.update, view: Scene.withViewInputs(Dialog.view, inputs)() },
-      Scene.given(model),
-      Scene.expect(Scene.role("heading", { name: "Edit schema" })).toExist(),
-      Scene.expect(Scene.role("button", { name: "Close editor" })).toExist(),
-      Scene.expect(Scene.selector("section")).toHaveAttr("data-size", "md"),
-      Scene.expect(Scene.selector('[data-dividers="true"]')).toExist(),
-    );
-  });
+  it("exposes disabled tab semantics and emits the selected value via keyboard navigation", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(makeTabsHost({ activateOnFocus: true }), {});
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Restricted" }))
+        .toHaveAttribute("aria-disabled", "true");
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Overview" }))
+        .toHaveAttribute("aria-selected", "true");
+      yield* play.keydown(HtmlLocator.role("tab", { name: "Overview" }), "End");
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Activity" }))
+        .toHaveAttribute("aria-selected", "true");
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
+
+  it("keeps manual keyboard focus separate from selection until activated", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(makeTabsHost({ activateOnFocus: false }), {});
+      yield* play.keydown(HtmlLocator.role("tab", { name: "Overview" }), "End");
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Activity" }))
+        .toHaveAttribute("tabindex", "0");
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Overview" }))
+        .toHaveAttribute("aria-selected", "true");
+      yield* play.click(HtmlLocator.role("tab", { name: "Activity" }));
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Activity" }))
+        .toHaveAttribute("aria-selected", "true");
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
+
+  it("uses vertical arrow navigation when configured", () =>
+    Effect.gen(function* () {
+      const play = yield* HtmlPlay.make(
+        makeTabsHost({ orientation: "vertical", activateOnFocus: true }),
+        {},
+      );
+      yield* play
+        .expect(HtmlLocator.role("tablist"))
+        .toHaveAttribute("aria-orientation", "vertical");
+      yield* play.keydown(HtmlLocator.role("tab", { name: "Overview" }), "ArrowDown");
+      yield* play.keydown(HtmlLocator.role("tab", { name: "Restricted" }), "ArrowDown");
+      yield* play
+        .expect(HtmlLocator.role("tab", { name: "Activity" }))
+        .toHaveAttribute("aria-selected", "true");
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
 });
 
-describe("styled Foldkit tooltip", () => {
-  it("opens on focus, dismisses with Escape, and supports a custom trigger element", () => {
-    const inputs = Tooltip.styledViewInputs({
-      trigger: ["Schema help"],
-      label: [h.strong([], ["Choose a valid schema"])],
-      renderTrigger: (attributes, children, h) => h.span([...attributes, h.Tabindex(0)], children),
-    }, h);
-    const trigger = Scene.selector(`#${Tooltip.triggerId("schema-help")}`);
-    Scene.scene(
-      { update: Tooltip.update, view: Scene.withViewInputs(Tooltip.view, inputs)() },
-      Scene.given(Tooltip.init({ id: "schema-help", showDelay: 0 })),
-      Scene.focus(trigger),
-      Scene.Mount.resolve(Tooltip.AnchorTooltip, Tooltip.Message.CompletedAnchorTooltip()),
-      Scene.expect(Scene.role("tooltip", { name: "Choose a valid schema" })).toExist(),
-      Scene.keydown(trigger, "Escape"),
-      Scene.Mount.expectEnded(Tooltip.AnchorTooltip),
-      Scene.expect(Scene.role("tooltip")).not.toExist(),
-    );
+describe("styled stateful dialog", () => {
+  const DialogMsg = UiSchema.TaggedEnum({
+    Closed: {},
   });
+
+  it("applies slot attributes without replacing engine attributes", () =>
+    Effect.gen(function* () {
+      const Host = Html.component({
+        name: "ComposableDialogHost",
+        model: Schema.Struct({ open: Schema.Boolean }),
+        message: DialogMsg,
+      }).make({
+        init: () => ({ open: true }),
+        update: ($) => $.evolve({ open: false }),
+        view: (h, model) =>
+          Dialog.view(
+            {
+              open: model.open,
+              title: "Composable dialog",
+              content: () => ["Content"],
+              slotProps: {
+                panel: { attrs: { "data-composition-slot": "panel" } },
+                title: { attrs: { "data-composition-slot": "title" } },
+              },
+              onClose: () => DialogMsg.Closed(),
+            },
+            h,
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Host, {});
+      yield* play.expect(Locator.attr("data-composition-slot", "panel")).toExist();
+      yield* play.expect(Locator.attr("data-composition-slot", "title")).toHaveAttribute("id");
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
+
+  it("retains initial focus, description linkage, and closes via the close part", () =>
+    Effect.gen(function* () {
+      const Host = Html.component({
+        name: "ProfileDialogHost",
+        model: Schema.Struct({ open: Schema.Boolean }),
+        message: DialogMsg,
+      }).make({
+        init: () => ({ open: true }),
+        update: ($) => $.evolve({ open: false }),
+        view: (h, model) =>
+          Dialog.view(
+            {
+              open: model.open,
+              title: "Edit profile",
+              description: "Update your display name.",
+              content: ({ initialFocus }, h) => [initialFocus(h.input).attr("aria-label", "Name")],
+              footer: ({ close }, h) => [close(h.button).children("Cancel")],
+              onClose: () => DialogMsg.Closed(),
+            },
+            h,
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Host, {});
+      yield* play.expect(HtmlLocator.role("dialog")).toHaveAttribute("aria-labelledby");
+      yield* play.expect(HtmlLocator.role("dialog")).toHaveAttribute("aria-describedby");
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Cancel" }))
+        .toHaveAttribute("type", "button");
+      yield* play.click(HtmlLocator.role("button", { name: "Cancel" }));
+      yield* play.expect(HtmlLocator.role("dialog")).toBeAbsent();
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
+
+  it("supports rich titles, embedded close actions, dividers, and width presets", () =>
+    Effect.gen(function* () {
+      const Host = Html.component({
+        name: "RichDialogHost",
+        model: Schema.Struct({ open: Schema.Boolean }),
+        message: DialogMsg,
+      }).make({
+        init: () => ({ open: true }),
+        update: ($) => $.evolve({ open: false }),
+        view: (h, model) =>
+          Dialog.view(
+            {
+              open: model.open,
+              title: [h.span("Edit schema")],
+              size: "md",
+              dividers: true,
+              headerActions: ({ close }, h) => [
+                close(h.button).attr("aria-label", "Close editor").children("×"),
+              ],
+              content: () => ["Editor"],
+              onClose: () => DialogMsg.Closed(),
+            },
+            h,
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Host, {});
+      yield* play.expect(HtmlLocator.role("heading", { name: "Edit schema" })).toExist();
+      yield* play.expect(HtmlLocator.role("button", { name: "Close editor" })).toExist();
+      yield* play.expect(HtmlLocator.role("dialog")).toHaveAttribute("data-size", "md");
+      yield* play.expect(Locator.attr("data-dividers", "true")).toExist();
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
 });
 
-describe("styled Foldkit select", () => {
+describe("styled stateful tooltip", () => {
+  const TooltipMsg = UiSchema.TaggedEnum({
+    Opened: {},
+    Closed: {},
+  });
+
+  it("opens on focus, dismisses on blur, and supports a custom trigger element", () =>
+    Effect.gen(function* () {
+      const Host = Html.component({
+        name: "TooltipHost",
+        model: Schema.Struct({ open: Schema.Boolean }),
+        message: TooltipMsg,
+      }).make({
+        init: () => ({ open: false }),
+        update: ($, message) =>
+          TooltipMsg.match(message, {
+            Opened: () => $.evolve({ open: true }),
+            Closed: () => $.evolve({ open: false }),
+          }),
+        view: (h, model) =>
+          Tooltip.view(
+            {
+              open: model.open,
+              delay: 0,
+              describesTrigger: true,
+              trigger: ["Schema help"],
+              label: [h.strong("Choose a valid schema")],
+              renderTrigger: (triggerPart, children, h) =>
+                triggerPart(h.a)
+                  .attr("href", "#help")
+                  .attr("data-testid", "help-trigger")
+                  .children(...children),
+              onOpen: () => TooltipMsg.Opened(),
+              onClose: () => TooltipMsg.Closed(),
+            },
+            h,
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Host, {});
+      const trigger = Locator.testId("help-trigger");
+      const tooltip = HtmlLocator.role("tooltip", { name: "Choose a valid schema" });
+      yield* play.focus(trigger);
+      yield* play.expect(tooltip).toHaveAttribute("data-open", "");
+      yield* play.blur(trigger);
+      yield* play.expect(tooltip).toBeAbsent();
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
+});
+
+describe("styled stateful select", () => {
   const options = [
     { value: "people", label: "People" },
     { value: "operations", label: "Operations", isDisabled: true },
   ] as const;
-  const inputs = Select.styledViewInputs({
-    options, value: "people", ariaLabel: "Department", name: "department",
-  }, h);
-  const TestSelect = Select.create<"people" | "operations">();
 
-  it("passes disabled behavior and form values to the listbox engine", () => {
-    Scene.scene(
-      { update: TestSelect.update, view: Scene.withViewInputs(TestSelect.view, { ...inputs, isDisabled: true })() },
-      Scene.given(Select.init({ id: "department" })),
-      Scene.expect(Scene.role("button", { name: "Department" })).toHaveAttr("aria-disabled", "true"),
-      Scene.expect(Scene.selector('input[name="department"]')).toHaveAttr("value", "people"),
-      Scene.expectNoOutMessage(),
-      Scene.expect(Scene.role("listbox")).not.toExist(),
-    );
-    expect(inputs.isItemDisabled?.(options[1], 1)).toBe(true);
-    expect(inputs.itemToSearchText?.(options[0], 0)).toBe("People");
-    expect(inputs.maybeSelectedValue).toEqual(Option.some("people"));
-  });
+  it("passes disabled behavior and selected label to the select engine", () =>
+    Effect.gen(function* () {
+      const Host = Html.component({
+        name: "SelectHost",
+        model: Schema.Struct({ open: Schema.Boolean }),
+        message: Schema.Never,
+      }).make({
+        init: () => ({ open: false }),
+        update: ($) => $.model,
+        view: (h, model) =>
+          Select.view(
+            {
+              open: model.open,
+              options,
+              value: "people",
+              ariaLabel: "Department",
+              name: "department",
+              isDisabled: true,
+            },
+            h,
+          ),
+      });
+
+      const play = yield* HtmlPlay.make(Host, {});
+      yield* play.expect(HtmlLocator.role("combobox", { name: "Department" })).toBeDisabled();
+      yield* play.expect(HtmlLocator.role("combobox", { name: "Department" })).toHaveText("People");
+      yield* play.expect(HtmlLocator.role("listbox")).toBeAbsent();
+    }).pipe(Effect.provide(testHostLayer), Effect.scoped, Effect.runPromise));
 });

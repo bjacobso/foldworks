@@ -1,67 +1,79 @@
-import { inertHtml as h } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { describe, expect, it } from "vitest";
 
 import * as Animation from "./stateful/animation";
-
-const inputs = {
-  content: h.input([h.AriaLabel("Follow-up answer")]),
-  effect: "collapse" as const,
-};
+import { attr, find, has, render } from "./view.test.helpers";
 
 describe("styled animation", () => {
   it("keeps a collapsed field mounted and inert while hidden", () => {
-    Scene.scene(
-      { update: Animation.update, view: Scene.withViewInputs(Animation.view, inputs)() },
-      Scene.given(Animation.init({ id: "follow-up" })),
-      Scene.expect(Scene.selector("#follow-up")).toHaveAttr("data-closed", ""),
-      Scene.expect(Scene.selector("#follow-up")).toHaveAttr("aria-hidden", "true"),
-      Scene.expect(Scene.selector("#follow-up input")).toExist(),
+    const html = render(
+      (h) =>
+        Animation.view(
+          {
+            id: "follow-up",
+            open: false,
+            effect: "collapse",
+            content: h.input.attr("aria-label", "Follow-up answer"),
+          },
+          h,
+        ) ?? h.div(),
     );
+
+    expect(attr(html, "#follow-up", "data-closed")).toBe("");
+    expect(attr(html, "#follow-up", "aria-hidden")).toBe("true");
+    expect(attr(html, "#follow-up", "inert")).toBe("");
+    expect(find(html, "#follow-up input")).toBeDefined();
   });
 
-  it("renders enter and leave phases on the same element", () => {
-    const model = Animation.init({ id: "follow-up", isShowing: true });
-    Scene.scene(
-      { update: Animation.update, view: Scene.withViewInputs(Animation.view, inputs)() },
-      Scene.given({ ...model, transitionState: "EnterStart" as const }),
-      Scene.expect(Scene.selector("#follow-up")).toHaveAttr("data-enter", ""),
-      Scene.expect(Scene.selector("#follow-up")).toHaveAttr("data-closed", ""),
+  it("sets data-open when showing and removes hidden/inert attributes", () => {
+    const html = render(
+      (h) =>
+        Animation.view(
+          {
+            id: "follow-up",
+            open: true,
+            effect: "collapse",
+            content: h.input.attr("aria-label", "Follow-up answer"),
+          },
+          h,
+        ) ?? h.div(),
     );
-    Scene.scene(
-      { update: Animation.update, view: Scene.withViewInputs(Animation.view, inputs)() },
-      Scene.given({ ...model, isShowing: false, transitionState: "LeaveAnimating" as const }),
-      Scene.expect(Scene.selector("#follow-up")).toHaveAttr("data-leave", ""),
-      Scene.expect(Scene.selector("#follow-up")).toHaveAttr("aria-hidden", "true"),
-    );
+
+    expect(attr(html, "#follow-up", "data-open")).toBe("");
+    expect(attr(html, "#follow-up", "data-closed")).toBeUndefined();
+    expect(attr(html, "#follow-up", "aria-hidden")).toBeUndefined();
+    expect(attr(html, "#follow-up", "inert")).toBeUndefined();
   });
 
-  it("keeps a fading element mounted during exit", () => {
-    Scene.scene(
-      {
-        update: Animation.update,
-        view: Scene.withViewInputs(Animation.view, {
-          content: h.span([], ["Done"]),
-          effect: "fade",
-        })(),
-      },
-      Scene.given({
-        ...Animation.init({ id: "flash" }),
-        transitionState: "LeaveAnimating" as const,
-      }),
-      Scene.expect(Scene.selector("#flash")).toHaveAttr("data-leave", ""),
+  it("unmounts a closed fade element by default and keeps it mounted when keepMounted is true", () => {
+    const unmounted = render((h) =>
+      h.div(
+        Animation.view(
+          {
+            id: "flash",
+            open: false,
+            effect: "fade",
+            content: h.span("Done"),
+          },
+          h,
+        ),
+      ),
     );
-  });
+    const kept = render((h) =>
+      h.div(
+        Animation.view(
+          {
+            id: "flash",
+            open: false,
+            effect: "fade",
+            keepMounted: true,
+            content: h.span("Done"),
+          },
+          h,
+        ),
+      ),
+    );
 
-  it("starts the standard leave command after the paint boundary", () => {
-    const hidden = Animation.update(
-      Animation.init({ id: "follow-up", isShowing: true }),
-      Animation.Message.Hid(),
-    );
-    expect(hidden.model.transitionState).toBe("LeaveStart");
-    const leaving = Animation.update(hidden.model, Animation.Message.CompletedWaitForPaint());
-    expect(leaving.model.transitionState).toBe("LeaveAnimating");
-    expect(leaving.outMessage).toBeUndefined();
-    expect(leaving.commands).toHaveLength(1);
+    expect(has(unmounted, "#flash")).toBe(false);
+    expect(attr(kept, "#flash", "data-closed")).toBe("");
   });
 });

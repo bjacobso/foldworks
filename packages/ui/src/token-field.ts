@@ -1,22 +1,40 @@
-import { GuardComposition } from "./text-interaction";
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Dom, Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import { childAttributes, type HtmlBuilder } from "foldkit/html";
-import * as Combobox from "./stateful/combobox";
-import * as Tag from "./tag";
-import { sxAttrs } from "./sx";
+import { Check, ChevronsUpDown } from "@lucide/icons";
+import { Effect, Schema as S } from "effect";
+import { Command, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { Combobox as KitCombobox } from "effect/ui/kit";
+
+import { catalogStyles } from "./catalog.styles";
 import { desktopStyles as styles } from "./desktop.styles";
-const Suggestions = Combobox.Multi.create<string>();
+import * as Icon from "./icon";
+import { statefulStyles } from "./stateful.styles";
+import { fieldStyles } from "./styles";
+import { applySx } from "./sx";
+import * as Tag from "./tag";
+import { GuardComposition } from "./text-interaction";
+
+export type OptionItem<Value extends string = string> = Readonly<{
+  value: Value;
+  label: string;
+  keywords?: ReadonlyArray<string>;
+  group?: string;
+  isDisabled?: boolean;
+}>;
+
 export const Model = S.Struct({
   id: S.String,
-  combobox: Combobox.Multi.Model,
+  isOpen: S.Boolean,
+  inputValue: S.String,
   active: S.NullOr(S.String),
   error: S.String,
 });
 export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
-  GotCombobox: { message: Combobox.Message },
+
+export const Message = UiSchema.TaggedEnum({
+  Opened: {},
+  Closed: {},
+  ChangedInput: { value: S.String },
+  Picked: { values: S.Array(S.String) },
   Pasted: { text: S.String },
   Removed: { value: S.String },
   Navigated: { key: S.String },
@@ -24,13 +42,21 @@ export const Message = defineMessageUnion({
   Focused: {},
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+
+export const OutMessage = UiSchema.TaggedEnum({
   Changed: { values: S.Array(S.String) },
 });
 export type OutMessage = typeof OutMessage.Type;
+
+export type UpdateResult = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+  outMessage?: OutMessage;
+}>;
+
 export type Config = Readonly<{
   values: ReadonlyArray<string>;
-  options: ReadonlyArray<Combobox.OptionItem<string>>;
+  options: ReadonlyArray<OptionItem<string>>;
   delimiters?: ReadonlyArray<string>;
   trim?: boolean;
   deduplicate?: (value: string) => string;
@@ -41,23 +67,22 @@ export type Config = Readonly<{
   isReadOnly?: boolean;
   shouldFilter?: boolean;
 }>;
+
 export const init = (id: string): Model => ({
   id,
-  combobox: Combobox.Multi.init({ id: `${id}-suggestions` }),
+  isOpen: false,
+  inputValue: "",
   active: null,
   error: "",
 });
-export const tokenize = (
-  text: string,
-  config: Config,
-): ReadonlyArray<string> => {
+
+export const tokenize = (text: string, config: Config): ReadonlyArray<string> => {
   let parts = [text];
   for (const delimiter of config.delimiters ?? [",", ";", "\n"])
     if (delimiter) parts = parts.flatMap((part) => part.split(delimiter));
-  return parts
-    .map((value) => (config.trim === false ? value : value.trim()))
-    .filter(Boolean);
+  return parts.map((value) => (config.trim === false ? value : value.trim())).filter(Boolean);
 };
+
 /** Atomic paste: invalid batches do not partially change application data. */
 export const add = (
   values: ReadonlyArray<string>,
@@ -68,11 +93,7 @@ export const add = (
   const identity = config.deduplicate ?? ((value: string) => value);
   for (const candidate of candidates) {
     const value = config.trim === false ? candidate : candidate.trim();
-    if (
-      !value ||
-      next.some((existing) => identity(existing) === identity(value))
-    )
-      continue;
+    if (!value || next.some((existing) => identity(existing) === identity(value))) continue;
     const option = config.options.find((option) => option.value === value);
     const error = option?.isDisabled
       ? `${value} is unavailable.`
@@ -86,87 +107,55 @@ export const add = (
     ? { values, error: `Choose at most ${config.maxCount} values.` }
     : { values: next, error: "" };
 };
-const Focus = Command.define("FocusTokenField", {
-  args: { id: S.String, value: S.NullOr(S.String) },
-  messages: [Message.Focused],
-  execute: ({ id, value }) =>
-    (value === null
-      ? Dom.focus(`#${CSS.escape(id)} input[role=combobox]`)
-      : Dom.focus(
-          `#${CSS.escape(id)} [data-token="${encodeURIComponent(value)}"] button`,
-        )
-    ).pipe(Effect.ignore, Effect.as(Message.Focused())),
-});
-const focus = (model: Model) => [Focus({ id: model.id, value: model.active })];
-export const update = (
-  model: Model,
-  message: Message,
-  config: Config,
-): Update.ReturnWithOutMessage<Model, Message, OutMessage> => {
+
+const Focus = Command.make(
+  "FocusTokenField",
+  { args: { id: S.String, value: S.NullOr(S.String) } },
+  ({ id, value }) =>
+    Effect.sync(() => {
+      if (typeof document === "undefined") return;
+      const selector =
+        value === null
+          ? `#${CSS.escape(id)} input[role=combobox]`
+          : `#${CSS.escape(id)} [data-token="${encodeURIComponent(value)}"] button`;
+      const el = document.querySelector(selector);
+      if (el instanceof HTMLElement) el.focus();
+    }).pipe(Effect.as(Message.Focused())),
+);
+
+const focus = (model: Model) => [Focus.make({ id: model.id, value: model.active })];
+
+export const update = (model: Model, message: Message, config: Config): UpdateResult => {
   const blocked = config.isDisabled || config.isReadOnly;
-  const changed = (
-    candidates: ReadonlyArray<string>,
-  ): Update.ReturnWithOutMessage<Model, Message, OutMessage> => {
+  const changed = (candidates: ReadonlyArray<string>): UpdateResult => {
     const result = add(config.values, candidates, config);
     return {
       model: {
         ...model,
         active: null,
         error: result.error,
-        combobox: {
-          ...model.combobox,
-          inputValue: result.error ? model.combobox.inputValue : "",
-        },
+        inputValue: result.error ? model.inputValue : "",
       },
-      ...(!result.error
-        ? { outMessage: OutMessage.Changed({ values: result.values }) }
-        : {}),
+      ...(!result.error ? { outMessage: OutMessage.Changed({ values: result.values }) } : {}),
     };
   };
   switch (message._tag) {
     case "Focused":
       return { model };
-    case "GotCombobox": {
-      const result = Suggestions.update(model.combobox, message.message);
-      const next = {
-        ...model,
-        combobox: result.model,
-        active:
-          message.message._tag === "UpdatedInputValue" ||
-          message.message._tag === "Opened"
-            ? null
-            : model.active,
+    case "Opened":
+      return { model: { ...model, isOpen: true, active: null } };
+    case "Closed":
+      return { model: { ...model, isOpen: false } };
+    case "ChangedInput":
+      return { model: { ...model, inputValue: message.value, active: null } };
+    case "Picked": {
+      if (blocked) return { model };
+      const added = message.values.filter((value) => !config.values.includes(value));
+      if (added.length > 0) return changed(added);
+      return {
+        model: { ...model, active: null, error: "" },
+        outMessage: OutMessage.Changed({ values: message.values }),
       };
-      const commands = (result.commands ?? []).map((command) =>
-        Command.mapMessage(command, (message) =>
-          Message.GotCombobox({ message }),
-        ),
-      );
-      if (result.outMessage?._tag === "Selected" && !blocked) {
-        const value = result.outMessage.value;
-        const addition = changed([value]);
-        const selected = config.values.includes(value)
-          ? {
-              model: next,
-              outMessage: OutMessage.Changed({
-                values: config.values.filter((item) => item !== value),
-              }),
-            }
-          : {
-              ...addition,
-              model: {
-                ...addition.model,
-                combobox: {
-                  ...next.combobox,
-                  inputValue: addition.model.error
-                    ? model.combobox.inputValue
-                    : "",
-                },
-              },
-            };
-        return { ...selected, commands };
-      }
-      return { model: next, commands };
     }
     case "Pasted":
       return blocked ? { model } : changed(tokenize(message.text, config));
@@ -187,15 +176,10 @@ export const update = (
     }
     case "Navigated": {
       if (blocked) return { model };
-      if (
-        (message.key === "Backspace" || message.key === "Delete") &&
-        model.active
-      )
+      if ((message.key === "Backspace" || message.key === "Delete") && model.active)
         return update(model, Message.Removed({ value: model.active }), config);
       const index =
-        model.active === null
-          ? config.values.length
-          : config.values.indexOf(model.active);
+        model.active === null ? config.values.length : config.values.indexOf(model.active);
       const active =
         message.key === "ArrowRight"
           ? (config.values[index + 1] ?? null)
@@ -205,6 +189,7 @@ export const update = (
     }
   }
 };
+
 export const view = <ParentMessage>(
   config: Config &
     Readonly<{
@@ -213,100 +198,175 @@ export const view = <ParentMessage>(
       name?: string;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
-  h: HtmlBuilder<ParentMessage>,
-) => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { model, toParentMessage: send } = config;
   const options = [...config.options];
-  const query = model.combobox.inputValue.trim();
-  if (
-    config.allowCustom &&
-    query &&
-    !options.some((option) => option.value === query)
-  )
+  const query = model.inputValue.trim();
+  if (config.allowCustom && query && !options.some((option) => option.value === query))
     options.push({ value: query, label: `Add “${query}”` });
   const blocked = config.isDisabled || config.isReadOnly;
-  return h.div(
-    [
-      h.OnMount(GuardComposition()),
-      h.Id(model.id),
-      ...sxAttrs(h, styles.column),
-      h.OnPastePreventDefault((text) =>
-        blocked ? Option.none() : Option.some(send(Message.Pasted({ text }))),
-      ),
-      h.OnKeyDownPreventDefault((key) =>
+
+  return h.div
+    .onMount(GuardComposition())
+    .id(model.id)
+    .pipe(applySx(styles.column))
+    .on("paste", ({ text }) => (blocked ? undefined : send(Message.Pasted({ text }))), {
+      preventDefault: true,
+    })
+    .on(
+      "keydown",
+      ({ key }) =>
         !blocked &&
-        (!model.combobox.inputValue || model.active !== null) &&
+        (!model.inputValue || model.active !== null) &&
         ["ArrowLeft", "ArrowRight", "Backspace", "Delete"].includes(key)
-          ? Option.some(send(Message.Navigated({ key })))
-          : Option.none(),
-      ),
-    ],
-    [
-      h.div(
-        [
-          h.Role("group"),
-          h.AriaLabel(`${config.label} selected values`),
-          ...sxAttrs(h, styles.row, styles.wrap),
-        ],
-        config.values.map((value) =>
-          Tag.view(
-            {
-              label:
-                config.options.find((option) => option.value === value)
-                  ?.label ?? value,
-              isSelected: model.active === value,
-              isDisabled: config.isDisabled === true,
-              attributes: [h.DataAttribute("token", encodeURIComponent(value))],
-              ...(!blocked
-                ? {
-                    onRemove: send(Message.Removed({ value })),
-                    onSelect: send(Message.Activated({ value })),
-                  }
-                : {}),
-            },
-            h,
+          ? send(Message.Navigated({ key }))
+          : undefined,
+      { preventDefault: true },
+    )
+    .children(
+      h.div
+        .attr("role", "group")
+        .attr("aria-label", `${config.label} selected values`)
+        .pipe(applySx(styles.row, styles.wrap))
+        .children(
+          ...config.values.map((value) =>
+            Tag.view(
+              {
+                label: config.options.find((option) => option.value === value)?.label ?? value,
+                isSelected: model.active === value,
+                isDisabled: config.isDisabled === true,
+                attrs: { "data-token": encodeURIComponent(value) },
+                ...(!blocked
+                  ? {
+                      onRemove: send(Message.Removed({ value })),
+                      onSelect: send(Message.Activated({ value })),
+                    }
+                  : {}),
+              },
+              h,
+            ),
           ),
         ),
-      ),
-      h.submodel({
-        slotId: model.combobox.id,
-        model: model.combobox,
-        toParentMessage: (message) => send(Message.GotCombobox({ message })),
-        view: Suggestions.view,
-        viewInputs: {
-          ...Combobox.Multi.styledViewInputs(
-            {
-              ...config,
-              options,
-              ariaLabel: config.label,
-              query: model.combobox.inputValue,
-            },
-            h,
-          ),
-          formName: "",
-          inputAttributes: childAttributes([
-            h.Disabled(config.isDisabled === true),
-            h.AriaDescribedBy(`${model.id}-status`),
-            h.AriaInvalid(Boolean(model.error)),
-          ]),
+      KitCombobox(h, {
+        key: `${model.id}-suggestions`,
+        props: {
+          open: model.isOpen,
+          inputValue: model.inputValue,
+          multiple: true,
+          value: config.values,
+          items: options.map((option) => ({
+            value: option.value,
+            label: option.label,
+            ...(option.isDisabled === undefined ? {} : { disabled: option.isDisabled }),
+            ...(option.group === undefined ? {} : { group: option.group }),
+          })),
+          filter: config.shouldFilter === false ? "none" : "contains",
+          placeholder: "Search…",
+          ...(config.isDisabled === undefined ? {} : { disabled: config.isDisabled }),
+          ...(config.isReadOnly === undefined ? {} : { readOnly: config.isReadOnly }),
         },
+        onEmit: (event) => {
+          switch (event._tag) {
+            case "RequestedOpen":
+              return send(Message.Opened());
+            case "RequestedClose":
+              return send(Message.Closed());
+            case "RequestedInputValue":
+              return send(Message.ChangedInput({ value: event.inputValue }));
+            case "Picked": {
+              const values = Array.isArray(event.value)
+                ? [...event.value]
+                : event.value === null
+                  ? []
+                  : [event.value];
+              return send(Message.Picked({ values }));
+            }
+            default:
+              return undefined;
+          }
+        },
+        view: (parts) =>
+          h.div.pipe(applySx(statefulStyles.comboboxRoot)).children(
+            parts.inputGroup(h.div.pipe(applySx(statefulStyles.comboboxInputWrapper))).children(
+              parts.input(
+                h.input
+                  .pipe(
+                    applySx(
+                      fieldStyles.control,
+                      catalogStyles.focusable,
+                      statefulStyles.comboboxInput,
+                      Boolean(model.error) && fieldStyles.invalid,
+                    ),
+                  )
+                  .attr("aria-label", config.label)
+                  .attr("aria-describedby", `${model.id}-status`)
+                  .attr("aria-invalid", Boolean(model.error) ? "true" : "false")
+                  .disabled(config.isDisabled === true),
+              ),
+              parts
+                .trigger(
+                  h.button.pipe(applySx(statefulStyles.comboboxButton, catalogStyles.focusable)),
+                )
+                .children(Icon.view({ icon: ChevronsUpDown, size: 14 }, h)),
+            ),
+            parts.mounted
+              ? parts.positioner(h.div).children(
+                  parts
+                    .popup(
+                      h.div.pipe(
+                        applySx(
+                          statefulStyles.layerPanel,
+                          statefulStyles.transition,
+                          statefulStyles.comboboxContent,
+                        ),
+                      ),
+                    )
+                    .children(
+                      parts.list(h.div.pipe(applySx(statefulStyles.comboboxScroll))).children(
+                        ...parts.items.map((item) => {
+                          const isSelected = config.values.includes(item.value);
+                          const isActive = parts.highlighted === item.value;
+                          return parts
+                            .item({
+                              value: item.value,
+                              element: h.div.pipe(
+                                applySx(
+                                  catalogStyles.menuItem,
+                                  statefulStyles.selectItem,
+                                  isActive && statefulStyles.activeItem,
+                                  isSelected && statefulStyles.selectedItem,
+                                  item.disabled === true && statefulStyles.disabled,
+                                ),
+                              ),
+                            })
+                            .children(
+                              h.span
+                                .pipe(applySx(statefulStyles.selectButton))
+                                .children(
+                                  item.label,
+                                  isSelected ? Icon.view({ icon: Check, size: 14 }, h) : null,
+                                ),
+                            );
+                        }),
+                      ),
+                    ),
+                )
+              : null,
+          ),
       }),
       ...(config.name && !config.isDisabled
         ? config.values.map((value) =>
-            h.input([h.Type("hidden"), h.Name(config.name!), h.Value(value)]),
+            h.input.attr("type", "hidden").attr("name", config.name!).value(value),
           )
         : []),
-      h.p(
-        [
-          h.Id(`${model.id}-status`),
-          h.Role("status"),
-          ...sxAttrs(h, model.error ? styles.error : styles.muted),
-        ],
-        [
+      h.p
+        .id(`${model.id}-status`)
+        .attr("role", "status")
+        .pipe(applySx(model.error ? styles.error : styles.muted))
+        .children(
           model.error ||
             "Choose suggestions or paste values. Use Left or Backspace in an empty field to select a tag.",
-        ],
-      ),
-    ],
-  );
+        ),
+    );
 };

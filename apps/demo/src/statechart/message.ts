@@ -1,12 +1,12 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 
 import { Diagram } from "@foldworks/diagram";
 
 import { StateKind } from "./machine";
 import { Direction, Mode } from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   GotCanvasMessage: { message: Diagram.Message },
   ClickedAddState: { kind: StateKind },
   ClickedAddNote: {},

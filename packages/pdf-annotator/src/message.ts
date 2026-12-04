@@ -1,12 +1,13 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 
-import { DragAndDrop, FileDrop } from "@foldkit/ui";
+import * as DragAndDrop from "./drag";
 import { Annotation, BuiltInAnnotationKind, ResizeHandle } from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   GotDragMessage: { message: DragAndDrop.Message },
-  GotFileDropMessage: { message: FileDrop.Message },
+  SelectedPdfFile: { file: S.instanceOf(File) },
+  RejectedPdfFile: { name: S.String, reason: S.String },
   ClickedLoadSample: {},
   CompletedLoadPdf: {
     name: S.String,

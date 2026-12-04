@@ -86,7 +86,7 @@ const drag = async (sourceSelector: string, targetSelector: string) => {
   return { source, target };
 };
 
-describe.sequential("structured workflow builder", () => {
+describe("structured workflow builder", () => {
   beforeAll(async () => {
     await mkdir(screenshotDirectory, { recursive: true });
     await build({

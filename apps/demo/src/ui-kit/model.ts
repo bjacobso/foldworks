@@ -1,6 +1,6 @@
-import * as Desktop from "./desktop";
 import { Schema as S } from "effect";
-import { Stateful } from "@foldworks/ui";
+
+import * as Desktop from "./desktop";
 
 export const Department = S.Literals(["Engineering", "Operations", "People"]);
 export type Department = typeof Department.Type;
@@ -20,18 +20,22 @@ export type FoundationStep = typeof FoundationStep.Type;
 export const AnswerPresentation = S.Literals(["control", "value"]);
 export type AnswerPresentation = typeof AnswerPresentation.Type;
 
+export const ToastVariant = S.Literals(["info", "success", "warning", "error"]);
+export type ToastVariant = typeof ToastVariant.Type;
+
 export const Model = S.Struct({
   desktop: Desktop.Model,
-  tabs: Stateful.Tabs.Model,
-  dialog: Stateful.Dialog.Model,
-  departmentSelect: Stateful.Select.Model,
-  command: Stateful.Command.Model,
-  actionMenu: Stateful.Menu.Model,
-  popover: Stateful.Popover.Model,
-  tooltip: Stateful.Tooltip.Model,
-  departmentCombobox: Stateful.Combobox.Model,
-  toolCombobox: Stateful.Combobox.Multi.Model,
-  toasts: Stateful.Toast.Model,
+  isDialogOpen: S.Boolean,
+  isDepartmentSelectOpen: S.Boolean,
+  statefulCommandQuery: S.String,
+  isActionMenuOpen: S.Boolean,
+  isPopoverOpen: S.Boolean,
+  isTooltipOpen: S.Boolean,
+  isDepartmentComboboxOpen: S.Boolean,
+  departmentComboboxQuery: S.String,
+  isToolComboboxOpen: S.Boolean,
+  toolComboboxQuery: S.String,
+  toastCount: S.Int,
   name: S.String,
   email: S.String,
   notes: S.String,
@@ -66,19 +70,17 @@ export const catalogSnippet = `{% if applicant.citizenship == "citizen" %}
 
 export const initialModel: Model = {
   desktop: Desktop.initialModel,
-  tabs: Stateful.Tabs.init({ id: "catalog-tabs" }),
-  dialog: Stateful.Dialog.init({ id: "catalog-dialog", isAnimated: true }),
-  departmentSelect: Stateful.Select.init({ id: "catalog-select", isAnimated: true }),
-  command: Stateful.Command.init({ id: "catalog-command" }),
-  actionMenu: Stateful.Menu.init({ id: "catalog-action-menu", isAnimated: true }),
-  popover: Stateful.Popover.init({ id: "catalog-stateful-popover", isAnimated: true }),
-  tooltip: Stateful.Tooltip.init({ id: "catalog-stateful-tooltip", showDelay: 250 }),
-  departmentCombobox: Stateful.Combobox.init({
-    id: "catalog-department-combobox",
-    isAnimated: true,
-  }),
-  toolCombobox: Stateful.Combobox.Multi.init({ id: "catalog-tool-combobox", isAnimated: true }),
-  toasts: Stateful.Toast.init({ id: "catalog-toasts", defaultDuration: 4000 }),
+  isDialogOpen: false,
+  isDepartmentSelectOpen: false,
+  statefulCommandQuery: "",
+  isActionMenuOpen: false,
+  isPopoverOpen: false,
+  isTooltipOpen: false,
+  isDepartmentComboboxOpen: false,
+  departmentComboboxQuery: "",
+  isToolComboboxOpen: false,
+  toolComboboxQuery: "",
+  toastCount: 0,
   name: "Maya Chen",
   email: "maya@",
   notes: "Keep the experience concise and welcoming.",

@@ -1,9 +1,14 @@
-import type { Update } from "foldkit";
+import type { Command } from "effect/ui";
 
 import { Message } from "./message";
 import type { Model } from "./model";
 
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
+export type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+}>;
+
+export const update = (model: Model, message: Message): UpdateReturn =>
   Message.match(message, {
     ChangedQuery: ({ query }) => ({ model: { ...model, query } }),
     ChangedSelection: ({ rowIds }) => ({
@@ -13,13 +18,16 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         announcement: `${new Set(rowIds).size} people selected.`,
       },
     }),
-    ChangedSorting: ({ sorting }) => ({ model: {
-      ...model,
-      sorting,
-      announcement: sorting._tag === "Some"
-        ? `Sorted by ${sorting.value.columnId} ${sorting.value.direction.toLowerCase()}.`
-        : "Table sorting cleared.",
-    } }),
+    ChangedSorting: ({ sorting }) => ({
+      model: {
+        ...model,
+        sorting,
+        announcement:
+          sorting._tag === "Some"
+            ? `Sorted by ${sorting.value.columnId} ${sorting.value.direction.toLowerCase()}.`
+            : "Table sorting cleared.",
+      },
+    }),
     ChangedDensity: ({ density }) => ({ model: { ...model, density } }),
     ClearedSelection: () => ({
       model: { ...model, selectedRowIds: [], announcement: "Selection cleared." },

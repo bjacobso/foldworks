@@ -1,6 +1,6 @@
-import { Option } from "effect";
-import { Mount } from "foldkit";
-import type { Html, HtmlBuilder, KeyboardModifiers } from "foldkit/html";
+import { Effect, Option, Schema as S, Stream } from "effect";
+import { Component, Mount, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
   ArrowDown,
@@ -75,10 +75,39 @@ const formatValue = (value: CellValue): string => {
   return String(value);
 };
 
+const CopySelection = Mount.make(
+  "DataGridCopySelection",
+  { args: { text: S.String, enabled: S.Boolean } },
+  (element: HTMLElement, initial, changes) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let current = initial;
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const onCopy = (event: ClipboardEvent) => {
+              if (!current.enabled || !event.clipboardData) return;
+              event.preventDefault();
+              event.clipboardData.setData("text/plain", current.text);
+            };
+            element.addEventListener("copy", onCopy);
+            return () => element.removeEventListener("copy", onCopy);
+          }),
+          (dispose) => Effect.sync(dispose),
+        );
+        yield* Stream.runForEach(changes, (next) =>
+          Effect.sync(() => {
+            current = next;
+          }),
+        );
+        return Component.noop;
+      }),
+    ),
+);
+
 export const view = <Row, ParentMessage>(
   config: ViewConfig<Row, ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const table = createTable(config);
   const selected = Option.getOrUndefined(config.model.selectedCell);
   const range = selectionRange(config.model, table);
@@ -136,19 +165,17 @@ export const view = <Row, ParentMessage>(
     Math.floor((viewportHeight - DATA_GRID_HEADER_HEIGHT) / rowHeight) - 1,
   );
   const spacer = (position: "top" | "gap" | "bottom", height: number) =>
-    h.keyed("div")(
-      `spacer:${position}`,
-      [
-        h.Class("fk-data-grid__virtual-spacer"),
-        h.Role("presentation"),
-        h.AriaHidden(true),
-        h.DataAttribute("virtual-spacer", position),
-        h.Style({ height: `${height}px` }),
-      ],
-      [],
-    );
+    h.div
+      .key(`spacer:${position}`)
+      .class("fk-data-grid__virtual-spacer")
+      .attrs({
+        role: "presentation",
+        "aria-hidden": "true",
+        "data-virtual-spacer": position,
+      })
+      .style({ height: `${height}px` });
 
-  const renderRow = (row: TableRow<Row, ParentMessage>): Html => {
+  const renderRow = (row: TableRow<Row, ParentMessage>): View.Content<ParentMessage> => {
     const isRowSelected = hasRowSelection && selectedRowId === row.id;
     const rowAttributes =
       config.rowAttributes?.(row.original, {
@@ -160,342 +187,312 @@ export const view = <Row, ParentMessage>(
         isSelected: isRowSelected,
       }) ?? {};
     const onRowClick = rowAttributes.onClick;
-    return h.keyed("div")(
-      row.id,
-      [
-        h.Class("fk-data-grid__row"),
-        h.Role("row"),
-        h.AriaRowindex(row.index + 2),
-        h.Style({
-          gridTemplateColumns: templateColumns,
-          height: `${rowHeight}px`,
-        }),
-        h.DataAttribute("row-id", row.id),
-        h.DataAttribute("tone", (rowAttributes.tone ?? "Neutral").toLowerCase()),
-        h.DataAttribute("row-selected", isRowSelected ? "true" : "false"),
-        h.DataAttribute("clickable", onRowClick === undefined ? "false" : "true"),
+    let rowEl = h.div
+      .key(row.id)
+      .class("fk-data-grid__row")
+      .attrs({
+        role: "row",
+        "aria-rowindex": String(row.index + 2),
+        "data-row-id": row.id,
+        "data-tone": (rowAttributes.tone ?? "Neutral").toLowerCase(),
+        "data-row-selected": isRowSelected ? "true" : "false",
+        "data-clickable": onRowClick === undefined ? "false" : "true",
         ...(isGrouped
-          ? [
-              h.AriaLevel(row.depth + 1),
-              h.AriaPosinset(row.positionInSet),
-              h.AriaSetsize(row.setSize),
-              h.DataAttribute("depth", String(row.depth)),
-              h.DataAttribute("group", row.childCount > 0 ? "true" : "false"),
-              ...(row.childCount > 0 ? [h.AriaExpanded(row.isExpanded)] : []),
-            ]
-          : []),
-        ...(hasRowSelection ? [h.AriaSelected(isRowSelected)] : []),
-        ...(rowAttributes.label === undefined ? [] : [h.AriaLabel(rowAttributes.label)]),
-        ...(onRowClick === undefined ? [] : [h.OnClick(onRowClick)]),
-      ],
-      [
-        ...(config.showRowNumbers === true
-          ? [
-              h.div(
-                [
-                  h.Class("fk-data-grid__row-header"),
-                  h.Role("rowheader"),
-                  h.AriaColindex(1),
-                  h.AriaLabel(`Row ${row.index + 1}`),
-                  h.DataAttribute("row-number", String(row.index + 1)),
-                  h.DataAttribute(
-                    "selected",
-                    range !== undefined &&
-                      row.index >= range.startRowIndex &&
-                      row.index <= range.endRowIndex
-                      ? "true"
-                      : "false",
-                  ),
-                ],
-                [String(row.index + 1)],
-              ),
-            ]
-          : []),
-        ...row.cells.map((cell, columnIndex) => {
-          const tableColumn = table.columns[columnIndex];
-          const isFocus = selected?.rowId === row.id && selected.columnId === cell.column.id;
-          const isSelected = isCellInSelection(range, row.index, columnIndex);
-          const isTabStop =
-            isFocus || (selected === undefined && row.index === 0 && columnIndex === 0);
-          const align = cell.column.align ?? "Start";
-          const address = { rowId: row.id, columnId: cell.column.id };
-          const id = cellId(config.model.id, row.id, cell.column.id);
-          const draft = config.model.drafts.find((draft) => sameCell(draft, address));
-          const editing = active !== undefined && sameCell(active, address);
-          const editor = cell.column.editor;
-          const editable = editor !== undefined && config.model.editingMode !== "Disabled";
-          const error =
-            issues.find((issue) => sameCell(issue, address))?.error || draft?.error || "";
-          const start = () =>
-            Message.StartedEditing({
-              ...address,
-              previousValue:
-                draft === undefined ? cell.column.accessor(row.original) : draft.previousValue,
-              ...parseInput(editor!, cell.value == null ? "" : String(cell.value), row.original),
-            });
-          const isGroupColumn = isGrouped && cell.column.id === groupColumnId;
-          const self = `[id="${id}"]`;
-          const stay = (message: ParentMessage) => Option.some({ focusSelector: self, message });
-          const cellContext = {
-            row: row.original,
-            rowId: row.id,
-            rowIndex: row.index,
-            columnId: cell.column.id,
-            value: cell.value,
-            depth: row.depth,
-          };
-          const move = (key: string, modifiers: KeyboardModifiers) => {
-            // Editors retain native arrow-key behavior. Enter/Escape are grid actions.
-            if (editing)
-              return key === "Enter" || key === "Escape"
-                ? Option.some({
-                    focusSelector: `[id="${id}:editor"]`,
-                    message: config.toParentMessage(
-                      key === "Escape" ? Message.CancelledEdit() : commitMessage(config),
-                    ),
-                  })
-                : Option.none();
-            if (active !== undefined) return Option.none();
-            if ((key === "Enter" || key === "F2") && editable && !pending)
-              return Option.some({
-                focusSelector: self,
-                message: config.toParentMessage(start()),
-              });
-            if (key === "Enter") {
-              if (onRowClick !== undefined) return stay(onRowClick);
-              return row.childCount > 0
-                ? stay(config.toParentMessage(Message.ToggledRowGroup({ rowId: row.id })))
-                : Option.none();
+          ? {
+              "aria-level": String(row.depth + 1),
+              "aria-posinset": String(row.positionInSet),
+              "aria-setsize": String(row.setSize),
+              "data-depth": String(row.depth),
+              "data-group": row.childCount > 0 ? "true" : "false",
+              ...(row.childCount > 0 ? { "aria-expanded": row.isExpanded ? "true" : "false" } : {}),
             }
-            // Jumps may target an unmounted virtual row, so update focuses after rendering.
-            const jump = (rowIndex: number, columnIndex: number) => {
-              const nextRow = table.rows[Math.min(table.rows.length - 1, Math.max(0, rowIndex))];
-              const nextColumn =
-                table.columns[Math.min(table.columns.length - 1, Math.max(0, columnIndex))];
-              return nextRow === undefined || nextColumn === undefined
-                ? Option.none()
-                : stay(
-                    config.toParentMessage(
-                      Message.NavigatedToCell({
-                        rowId: nextRow.id,
-                        columnId: nextColumn.definition.id,
-                      }),
-                    ),
-                  );
-            };
-            if (isGroupColumn && !modifiers.shiftKey) {
-              if (key === "ArrowRight" && row.childCount > 0 && !row.isExpanded) {
-                return stay(
-                  config.toParentMessage(
-                    Message.ChangedRowGroupExpansion({ rowId: row.id, isExpanded: true }),
-                  ),
-                );
-              }
-              if (key === "ArrowLeft" && row.childCount > 0 && row.isExpanded) {
-                return stay(
-                  config.toParentMessage(
-                    Message.ChangedRowGroupExpansion({ rowId: row.id, isExpanded: false }),
-                  ),
-                );
-              }
-              if (key === "ArrowLeft" && row.parentId !== undefined) {
-                return jump(
-                  table.rows.findIndex((item) => item.id === row.parentId),
-                  columnIndex,
-                );
-              }
-            }
-            const toEdge = modifiers.ctrlKey || modifiers.metaKey;
-            const lastColumnIndex = table.columns.length - 1;
-            if (key === "PageUp") return jump(row.index - pageSize, columnIndex);
-            if (key === "PageDown") return jump(row.index + pageSize, columnIndex);
-            if (key === "Home" && toEdge) return jump(0, 0);
-            if (key === "End" && toEdge) return jump(table.rows.length - 1, lastColumnIndex);
-            const offsets: Record<string, readonly [number, number]> = {
-              ArrowUp: [-1, 0],
-              ArrowDown: [1, 0],
-              ArrowLeft: [0, -1],
-              ArrowRight: [0, 1],
-              Home: [0, -columnIndex],
-              End: [0, lastColumnIndex - columnIndex],
-            };
-            const offset = offsets[key];
-            if (offset === undefined) return Option.none();
-            const nextRowIndex = Math.min(
-              table.rows.length - 1,
-              Math.max(0, row.index + offset[0]),
-            );
-            const nextColumnIndex = Math.min(lastColumnIndex, Math.max(0, columnIndex + offset[1]));
-            const nextRow = table.rows[nextRowIndex];
-            const nextColumn = table.columns[nextColumnIndex];
-            if (nextRow === undefined || nextColumn === undefined) {
-              return Option.none();
-            }
-            return Option.some({
-              focusSelector: `[id="${cellId(config.model.id, nextRow.id, nextColumn.definition.id)}"]`,
-              message: config.toParentMessage(
-                modifiers.shiftKey
-                  ? Message.ExtendedSelection({
-                      rowId: nextRow.id,
-                      columnId: nextColumn.definition.id,
-                      anchorRowId: row.id,
-                      anchorColumnId: cell.column.id,
-                    })
-                  : Message.SelectedCell({
-                      rowId: nextRow.id,
-                      columnId: nextColumn.definition.id,
-                    }),
-              ),
-            });
-          };
-          const details = editing ? undefined : cell.column.details?.(cellContext);
-          const hasCellDetails = details !== undefined && details !== "";
-          const content =
-            editing && editor !== undefined
-              ? (cell.column.renderEditor?.(
-                  {
-                    id: `${id}:editor`,
-                    label: `Edit ${cell.column.header}`,
-                    input: active.input,
-                    value: active.value,
-                    error: active.error,
-                    onInput: (input) =>
-                      config.toParentMessage(
-                        Message.ChangedEdit(parseInput(editor, input, row.original)),
-                      ),
-                    onCommit: config.toParentMessage(commitMessage(config)),
-                    onCancel: config.toParentMessage(Message.CancelledEdit()),
-                  },
-                  h,
-                ) ??
-                editorView(
-                  editor,
-                  active,
-                  row.original,
-                  `${id}:editor`,
-                  `Edit ${cell.column.header}`,
-                  config.toParentMessage,
-                  h,
-                ))
-              : (cell.column.renderCell?.(cellContext, h) ?? formatValue(cell.value));
-          const groupLabel = rowAttributes.label ?? formatValue(cell.value);
-          return h.keyed("div")(
-            cell.id,
-            [
-              h.Class("fk-data-grid__cell"),
-              h.Id(id),
-              h.Role(cell.column.rowHeader === true ? "rowheader" : "gridcell"),
-              h.AriaColindex(columnIndex + 1 + columnIndexOffset),
-              h.AriaSelected(isSelected),
-              h.Tabindex(isTabStop ? 0 : -1),
-              h.DataAttribute("cell-column-id", cell.column.id),
-              h.DataAttribute("pinned", tableColumn?.pinned?.toLowerCase() ?? "false"),
-              h.DataAttribute("pin-boundary", tableColumn?.isPinBoundary ? "true" : "false"),
-              ...(tableColumn?.pinned === "Start"
-                ? [h.Style({ left: `${tableColumn.pinOffset + rowNumberWidth}px` })]
-                : tableColumn?.pinned === "End"
-                  ? [h.Style({ right: `${tableColumn.pinOffset}px` })]
-                  : []),
-              h.DataAttribute("grid-cell-position", cellPosition(row.index, columnIndex)),
-              h.DataAttribute("selected", isSelected ? "true" : "false"),
-              h.DataAttribute("selection-focus", isFocus ? "true" : "false"),
-              h.DataAttribute("align", align.toLowerCase()),
-              h.DataAttribute("dirty", draft === undefined ? "false" : "true"),
-              h.DataAttribute("editable", editable ? "true" : "false"),
-              h.DataAttribute("error", error ? "true" : "false"),
-              h.AriaReadonly(!editable || pending),
-              h.AriaInvalid(!!error),
-              ...(hasCellDetails
-                ? [h.DataAttribute("has-details", "true"), h.AriaDescribedBy(detailsId(id))]
-                : []),
-              ...(draft === undefined
-                ? []
-                : [
-                    h.Title(
-                      `Original: ${formatValue(draft.previousValue)}${error ? ` · ${error}` : " · Unsaved change"}`,
-                    ),
-                  ]),
-              ...(editable && !pending && active === undefined
-                ? [h.OnDoubleClick(config.toParentMessage(start()))]
-                : []),
-              h.OnClick(
-                config.toParentMessage(
-                  Message.SelectedCell({
-                    rowId: row.id,
-                    columnId: cell.column.id,
+          : {}),
+        ...(hasRowSelection ? { "aria-selected": isRowSelected ? "true" : "false" } : {}),
+        ...(rowAttributes.label === undefined ? {} : { "aria-label": rowAttributes.label }),
+      })
+      .style({
+        gridTemplateColumns: templateColumns,
+        height: `${rowHeight}px`,
+      });
+    if (onRowClick !== undefined) {
+      rowEl = rowEl.on("click", onRowClick);
+    }
+    return rowEl.children(
+      ...(config.showRowNumbers === true
+        ? [
+            h.div
+              .class("fk-data-grid__row-header")
+              .attrs({
+                role: "rowheader",
+                "aria-colindex": "1",
+                "aria-label": `Row ${row.index + 1}`,
+                "data-row-number": String(row.index + 1),
+                "data-selected":
+                  range !== undefined &&
+                  row.index >= range.startRowIndex &&
+                  row.index <= range.endRowIndex
+                    ? "true"
+                    : "false",
+              })
+              .children(String(row.index + 1)),
+          ]
+        : []),
+      ...row.cells.map((cell, columnIndex) => {
+        const tableColumn = table.columns[columnIndex];
+        const isFocus = selected?.rowId === row.id && selected.columnId === cell.column.id;
+        const isSelected = isCellInSelection(range, row.index, columnIndex);
+        const isTabStop =
+          isFocus || (selected === undefined && row.index === 0 && columnIndex === 0);
+        const align = cell.column.align ?? "Start";
+        const address = { rowId: row.id, columnId: cell.column.id };
+        const id = cellId(config.model.id, row.id, cell.column.id);
+        const draft = config.model.drafts.find((draft) => sameCell(draft, address));
+        const editing = active !== undefined && sameCell(active, address);
+        const editor = cell.column.editor;
+        const editable = editor !== undefined && config.model.editingMode !== "Disabled";
+        const error = issues.find((issue) => sameCell(issue, address))?.error || draft?.error || "";
+        const start = () =>
+          Message.StartedEditing({
+            ...address,
+            previousValue:
+              draft === undefined ? cell.column.accessor(row.original) : draft.previousValue,
+            ...parseInput(editor!, cell.value == null ? "" : String(cell.value), row.original),
+          });
+        const isGroupColumn = isGrouped && cell.column.id === groupColumnId;
+        const cellContext = {
+          row: row.original,
+          rowId: row.id,
+          rowIndex: row.index,
+          columnId: cell.column.id,
+          value: cell.value,
+          depth: row.depth,
+        };
+        const move = (payload: Html.KeyPayload): ParentMessage | undefined => {
+          const { key } = payload;
+          // Editors retain native arrow-key behavior. Enter/Escape are grid actions.
+          if (editing) {
+            return key === "Enter" || key === "Escape"
+              ? config.toParentMessage(
+                  key === "Escape" ? Message.CancelledEdit() : commitMessage(config),
+                )
+              : undefined;
+          }
+          if (active !== undefined) return undefined;
+          if ((key === "Enter" || key === "F2") && editable && !pending) {
+            return config.toParentMessage(start());
+          }
+          if (key === "Enter") {
+            if (onRowClick !== undefined) return onRowClick;
+            return row.childCount > 0
+              ? config.toParentMessage(Message.ToggledRowGroup({ rowId: row.id }))
+              : undefined;
+          }
+          // Jumps may target an unmounted virtual row, so update focuses after rendering.
+          const jump = (targetRowIndex: number, targetColumnIndex: number) => {
+            const nextRow =
+              table.rows[Math.min(table.rows.length - 1, Math.max(0, targetRowIndex))];
+            const nextColumn =
+              table.columns[Math.min(table.columns.length - 1, Math.max(0, targetColumnIndex))];
+            return nextRow === undefined || nextColumn === undefined
+              ? undefined
+              : config.toParentMessage(
+                  Message.NavigatedToCell({
+                    rowId: nextRow.id,
+                    columnId: nextColumn.definition.id,
                   }),
-                ),
-              ),
-              h.OnKeyDownFocus(move),
-            ],
-            [
-              isGroupColumn
-                ? h.span(
-                    [
-                      h.Class("fk-data-grid__group"),
-                      h.Style({ paddingInlineStart: `${row.depth * GROUP_INDENT}px` }),
-                    ],
-                    [
-                      row.childCount > 0
-                        ? h.button(
-                            [
-                              h.Type("button"),
-                              h.Class("fk-data-grid__group-toggle"),
-                              h.Tabindex(-1),
-                              h.AriaLabel(
-                                `${row.isExpanded ? "Collapse" : "Expand"} ${groupLabel}`,
-                              ),
-                              h.AriaExpanded(row.isExpanded),
-                              h.DataAttribute("group-toggle", row.id),
-                              h.OnClick(
-                                config.toParentMessage(Message.ToggledRowGroup({ rowId: row.id })),
-                                { propagation: "Stop", focusSelector: self },
-                              ),
-                            ],
-                            [Icon.view({ icon: ChevronRight, size: 14, strokeWidth: 2.25 }, h)],
-                          )
-                        : h.span([h.Class("fk-data-grid__group-spacer"), h.AriaHidden(true)], []),
-                      h.span([h.Class("fk-data-grid__group-content")], [content]),
-                    ],
-                  )
-                : content,
-              ...(draft === undefined || editing
-                ? []
-                : [
-                    h.span(
-                      [
-                        h.Class("fk-data-grid__dirty-marker"),
-                        h.AriaLabel(error || "Unsaved change"),
-                      ],
-                      [error ? "!" : "•"],
-                    ),
-                  ]),
-              ...(editing
-                ? [
-                    h.span(
-                      [h.Id(`${id}:editor:help`), h.Class("fk-data-grid__sr-only")],
-                      [active.error || "Enter to commit. Escape to cancel."],
-                    ),
-                  ]
-                : []),
-              ...(hasCellDetails
-                ? [
-                    h.span(
-                      [h.Id(detailsId(id)), h.Class("fk-data-grid__details"), h.Hidden(true)],
-                      [details],
-                    ),
-                  ]
-                : []),
-            ],
+                );
+          };
+          if (isGroupColumn && !payload.shift) {
+            if (key === "ArrowRight" && row.childCount > 0 && !row.isExpanded) {
+              return config.toParentMessage(
+                Message.ChangedRowGroupExpansion({ rowId: row.id, isExpanded: true }),
+              );
+            }
+            if (key === "ArrowLeft" && row.childCount > 0 && row.isExpanded) {
+              return config.toParentMessage(
+                Message.ChangedRowGroupExpansion({ rowId: row.id, isExpanded: false }),
+              );
+            }
+            if (key === "ArrowLeft" && row.parentId !== undefined) {
+              return jump(
+                table.rows.findIndex((item) => item.id === row.parentId),
+                columnIndex,
+              );
+            }
+          }
+          const toEdge = payload.ctrl || payload.meta;
+          const lastColumnIndex = table.columns.length - 1;
+          if (key === "PageUp") return jump(row.index - pageSize, columnIndex);
+          if (key === "PageDown") return jump(row.index + pageSize, columnIndex);
+          if (key === "Home" && toEdge) return jump(0, 0);
+          if (key === "End" && toEdge) return jump(table.rows.length - 1, lastColumnIndex);
+          const offsets: Record<string, readonly [number, number]> = {
+            ArrowUp: [-1, 0],
+            ArrowDown: [1, 0],
+            ArrowLeft: [0, -1],
+            ArrowRight: [0, 1],
+            Home: [0, -columnIndex],
+            End: [0, lastColumnIndex - columnIndex],
+          };
+          const offset = offsets[key];
+          if (offset === undefined) return undefined;
+          const nextRowIndex = Math.min(table.rows.length - 1, Math.max(0, row.index + offset[0]));
+          const nextColumnIndex = Math.min(lastColumnIndex, Math.max(0, columnIndex + offset[1]));
+          const nextRow = table.rows[nextRowIndex];
+          const nextColumn = table.columns[nextColumnIndex];
+          if (nextRow === undefined || nextColumn === undefined) {
+            return undefined;
+          }
+          return config.toParentMessage(
+            payload.shift
+              ? Message.ExtendedSelection({
+                  rowId: nextRow.id,
+                  columnId: nextColumn.definition.id,
+                  anchorRowId: row.id,
+                  anchorColumnId: cell.column.id,
+                })
+              : Message.NavigatedToCell({
+                  rowId: nextRow.id,
+                  columnId: nextColumn.definition.id,
+                }),
           );
-        }),
-      ],
+        };
+        const details = editing ? undefined : cell.column.details?.(cellContext);
+        const hasCellDetails = details !== undefined && details !== "";
+        const content =
+          editing && editor !== undefined
+            ? (cell.column.renderEditor?.(
+                {
+                  id: `${id}:editor`,
+                  label: `Edit ${cell.column.header}`,
+                  input: active.input,
+                  value: active.value,
+                  error: active.error,
+                  onInput: (input) =>
+                    config.toParentMessage(
+                      Message.ChangedEdit(parseInput(editor, input, row.original)),
+                    ),
+                  onCommit: config.toParentMessage(commitMessage(config)),
+                  onCancel: config.toParentMessage(Message.CancelledEdit()),
+                },
+                h,
+              ) ??
+              editorView(
+                editor,
+                active,
+                row.original,
+                `${id}:editor`,
+                `Edit ${cell.column.header}`,
+                config.toParentMessage,
+                h,
+              ))
+            : (cell.column.renderCell?.(cellContext, h) ?? formatValue(cell.value));
+        const groupLabel = rowAttributes.label ?? formatValue(cell.value);
+        let cellEl = h.div
+          .key(cell.id)
+          .class("fk-data-grid__cell")
+          .attrs({
+            id,
+            role: cell.column.rowHeader === true ? "rowheader" : "gridcell",
+            "aria-colindex": String(columnIndex + 1 + columnIndexOffset),
+            "aria-selected": isSelected ? "true" : "false",
+            tabindex: isTabStop ? "0" : "-1",
+            "data-cell-column-id": cell.column.id,
+            "data-pinned": tableColumn?.pinned?.toLowerCase() ?? "false",
+            "data-pin-boundary": tableColumn?.isPinBoundary ? "true" : "false",
+            "data-grid-cell-position": cellPosition(row.index, columnIndex),
+            "data-selected": isSelected ? "true" : "false",
+            "data-selection-focus": isFocus ? "true" : "false",
+            "data-align": align.toLowerCase(),
+            "data-dirty": draft === undefined ? "false" : "true",
+            "data-editable": editable ? "true" : "false",
+            "data-error": error ? "true" : "false",
+            "aria-readonly": !editable || pending ? "true" : "false",
+            "aria-invalid": error ? "true" : "false",
+            ...(hasCellDetails
+              ? { "data-has-details": "true", "aria-describedby": detailsId(id) }
+              : {}),
+            ...(draft === undefined
+              ? {}
+              : {
+                  title: `Original: ${formatValue(draft.previousValue)}${error ? ` · ${error}` : " · Unsaved change"}`,
+                }),
+          })
+          .on(
+            "click",
+            config.toParentMessage(
+              Message.SelectedCell({
+                rowId: row.id,
+                columnId: cell.column.id,
+              }),
+            ),
+          )
+          .on("keydown", move, { preventDefault: true });
+        if (tableColumn?.pinned === "Start") {
+          cellEl = cellEl.style({ left: `${tableColumn.pinOffset + rowNumberWidth}px` });
+        } else if (tableColumn?.pinned === "End") {
+          cellEl = cellEl.style({ right: `${tableColumn.pinOffset}px` });
+        }
+        if (editable && !pending && active === undefined) {
+          cellEl = cellEl.on("dblclick", config.toParentMessage(start()));
+        }
+        return cellEl.children(
+          isGroupColumn
+            ? h.span
+                .class("fk-data-grid__group")
+                .style({ paddingInlineStart: `${row.depth * GROUP_INDENT}px` })
+                .children(
+                  row.childCount > 0
+                    ? h.button
+                        .class("fk-data-grid__group-toggle")
+                        .attrs({
+                          type: "button",
+                          tabindex: "-1",
+                          "aria-label": `${row.isExpanded ? "Collapse" : "Expand"} ${groupLabel}`,
+                          "aria-expanded": row.isExpanded ? "true" : "false",
+                          "data-group-toggle": row.id,
+                        })
+                        .on(
+                          "click",
+                          config.toParentMessage(Message.ToggledRowGroup({ rowId: row.id })),
+                        )
+                        .children(Icon.view({ icon: ChevronRight, size: 14, strokeWidth: 2.25 }, h))
+                    : h.span.class("fk-data-grid__group-spacer").attr("aria-hidden", "true"),
+                  h.span.class("fk-data-grid__group-content").children(content),
+                )
+            : content,
+          ...(draft === undefined || editing
+            ? []
+            : [
+                h.span
+                  .class("fk-data-grid__dirty-marker")
+                  .attr("aria-label", error || "Unsaved change")
+                  .children(error ? "!" : "•"),
+              ]),
+          ...(editing
+            ? [
+                h.span
+                  .class("fk-data-grid__sr-only")
+                  .attr("id", `${id}:editor:help`)
+                  .children(active.error || "Enter to commit. Escape to cancel."),
+              ]
+            : []),
+          ...(hasCellDetails
+            ? [
+                h.span
+                  .class("fk-data-grid__details")
+                  .attrs({ id: detailsId(id), hidden: "" })
+                  .children(details),
+              ]
+            : []),
+        );
+      }),
     );
   };
 
   const windowRows = renderedRows.map(renderRow);
   const islandRow = islandIndex === undefined ? undefined : table.rows[islandIndex];
-  const bodyItems: ReadonlyArray<Html> =
+  const bodyItems: ReadonlyArray<View.Content<ParentMessage>> =
     islandRow === undefined || islandIndex === undefined
       ? [
           ...(rowWindow.paddingTop > 0 ? [spacer("top", rowWindow.paddingTop)] : []),
@@ -520,259 +517,237 @@ export const view = <Row, ParentMessage>(
               : []),
           ];
 
-  const grid = h.div(
-    [
-      h.Class("fk-data-grid"),
-      h.Role(isGrouped ? "treegrid" : "grid"),
-      h.AriaLabel(config.label ?? "Data grid"),
-      h.AriaMultiSelectable(true),
-      h.AriaRowcount(table.rows.length + 1),
-      h.AriaColcount(table.columns.length + columnIndexOffset),
-      h.DataAttribute("grid-id", config.model.id),
-      h.DataAttribute("selection-size", String(selectedCount)),
-      h.DataAttribute("virtualized", isVirtualized ? "true" : "false"),
-      h.DataAttribute(
-        "rendered-row-count",
-        String(renderedRows.length + (islandIndex === undefined ? 0 : 1)),
-      ),
-      h.DataAttribute("virtual-start", String(rowWindow.startIndex)),
-      h.DataAttribute("virtual-end", String(rowWindow.endIndex)),
-      h.DataAttribute("appearance", config.appearance ?? "standalone"),
-      h.DataAttribute("resizing", config.model.resizeState._tag === "Resizing" ? "true" : "false"),
-      ...(active === undefined && range !== undefined ? [h.OnCopyText(clipboard)] : []),
-      ...(config.model.editingMode !== "Disabled" && active === undefined && !pending
-        ? [
-            h.OnPastePreventDefault((text) =>
-              Option.map(pasteMessage(config, text), config.toParentMessage),
-            ),
-          ]
-        : []),
-    ],
-    [
-      h.div(
-        [
-          h.Key(`${config.model.id}:scroller:${isVirtualized ? "virtual" : "full"}`),
-          h.Class("fk-data-grid__scroller"),
-          ...(isVirtualized
-            ? [h.OnMount(Mount.mapMessage(ObserveViewport(), config.toParentMessage))]
-            : []),
-        ],
-        [
-          h.div(
-            [
-              h.Class("fk-data-grid__table"),
-              h.Style({ minWidth: `${table.totalWidth + rowNumberWidth}px` }),
-            ],
-            [
-              h.div(
-                [
-                  h.Class("fk-data-grid__header"),
-                  h.Role("row"),
-                  h.Style({ gridTemplateColumns: templateColumns }),
-                ],
-                [
-                  ...(config.showRowNumbers === true
-                    ? [
-                        h.div(
-                          [
-                            h.Class("fk-data-grid__row-header fk-data-grid__row-header--corner"),
-                            h.Role("columnheader"),
-                            h.AriaColindex(1),
-                            h.AriaLabel("Row numbers"),
-                          ],
-                          [],
-                        ),
-                      ]
-                    : []),
-                  ...table.columns.map((column, columnIndex) => {
-                    const definition = column.definition;
-                    const canSort = definition.enableSorting !== false;
-                    const canResize = definition.enableResizing !== false;
-                    const canMoveBefore =
-                      columnIndex > 0 && table.columns[columnIndex - 1]?.pinned === column.pinned;
-                    const canMoveAfter =
-                      columnIndex < table.columns.length - 1 &&
-                      table.columns[columnIndex + 1]?.pinned === column.pinned;
-                    const canReorder =
-                      config.enableColumnReordering === true && (canMoveBefore || canMoveAfter);
-                    const ariaSort =
-                      column.sortDirection === "Ascending"
-                        ? "ascending"
-                        : column.sortDirection === "Descending"
-                          ? "descending"
-                          : "none";
-                    return h.keyed("div")(
-                      definition.id,
-                      [
-                        h.Class("fk-data-grid__header-cell"),
-                        h.Role("columnheader"),
-                        h.AriaColindex(columnIndex + 1 + columnIndexOffset),
-                        h.AriaSort(ariaSort),
-                        h.DataAttribute("column-id", definition.id),
-                        h.DataAttribute("align", (definition.align ?? "Start").toLowerCase()),
-                        h.DataAttribute("reordering", canReorder ? "true" : "false"),
-                        h.DataAttribute("pinned", column.pinned?.toLowerCase() ?? "false"),
-                        h.DataAttribute("pin-boundary", column.isPinBoundary ? "true" : "false"),
-                        ...(column.pinned === "Start"
-                          ? [h.Style({ left: `${column.pinOffset + rowNumberWidth}px` })]
-                          : column.pinned === "End"
-                            ? [h.Style({ right: `${column.pinOffset}px` })]
-                            : []),
-                      ],
-                      [
-                        h.button(
-                          [
-                            h.Type("button"),
-                            h.Class("fk-data-grid__header-button"),
-                            h.Disabled(!canSort),
-                            h.OnClick(
-                              config.toParentMessage(
-                                Message.ToggledSort({ columnId: definition.id }),
+  let gridEl = h.div
+    .class("fk-data-grid")
+    .attrs({
+      role: isGrouped ? "treegrid" : "grid",
+      "aria-label": config.label ?? "Data grid",
+      "aria-multiselectable": "true",
+      "aria-rowcount": String(table.rows.length + 1),
+      "aria-colcount": String(table.columns.length + columnIndexOffset),
+      "data-grid-id": config.model.id,
+      "data-selection-size": String(selectedCount),
+      "data-virtualized": isVirtualized ? "true" : "false",
+      "data-rendered-row-count": String(renderedRows.length + (islandIndex === undefined ? 0 : 1)),
+      "data-virtual-start": String(rowWindow.startIndex),
+      "data-virtual-end": String(rowWindow.endIndex),
+      "data-appearance": config.appearance ?? "standalone",
+      "data-resizing": config.model.resizeState._tag === "Resizing" ? "true" : "false",
+    })
+    .onMount(
+      CopySelection({
+        text: clipboard,
+        enabled: active === undefined && range !== undefined,
+      }),
+    );
+
+  if (config.model.editingMode !== "Disabled" && active === undefined && !pending) {
+    gridEl = gridEl.on(
+      "paste",
+      ({ text }) =>
+        Option.getOrUndefined(Option.map(pasteMessage(config, text), config.toParentMessage)),
+      { preventDefault: true },
+    );
+  }
+
+  let scrollerEl = h.div
+    .key(`${config.model.id}:scroller:${isVirtualized ? "virtual" : "full"}`)
+    .class("fk-data-grid__scroller");
+  if (isVirtualized) {
+    scrollerEl = scrollerEl.onMount(Mount.map(ObserveViewport(), config.toParentMessage));
+  }
+
+  const grid = gridEl.children(
+    scrollerEl.children(
+      h.div
+        .class("fk-data-grid__table")
+        .style({ minWidth: `${table.totalWidth + rowNumberWidth}px` })
+        .children(
+          h.div
+            .class("fk-data-grid__header")
+            .attr("role", "row")
+            .style({ gridTemplateColumns: templateColumns })
+            .children(
+              ...(config.showRowNumbers === true
+                ? [
+                    h.div
+                      .class("fk-data-grid__row-header", "fk-data-grid__row-header--corner")
+                      .attrs({
+                        role: "columnheader",
+                        "aria-colindex": "1",
+                        "aria-label": "Row numbers",
+                      }),
+                  ]
+                : []),
+              ...table.columns.map((column, columnIndex) => {
+                const definition = column.definition;
+                const canSort = definition.enableSorting !== false;
+                const canResize = definition.enableResizing !== false;
+                const canMoveBefore =
+                  columnIndex > 0 && table.columns[columnIndex - 1]?.pinned === column.pinned;
+                const canMoveAfter =
+                  columnIndex < table.columns.length - 1 &&
+                  table.columns[columnIndex + 1]?.pinned === column.pinned;
+                const canReorder =
+                  config.enableColumnReordering === true && (canMoveBefore || canMoveAfter);
+                const ariaSort =
+                  column.sortDirection === "Ascending"
+                    ? "ascending"
+                    : column.sortDirection === "Descending"
+                      ? "descending"
+                      : "none";
+                let headerCell = h.div
+                  .key(definition.id)
+                  .class("fk-data-grid__header-cell")
+                  .attrs({
+                    role: "columnheader",
+                    "aria-colindex": String(columnIndex + 1 + columnIndexOffset),
+                    "aria-sort": ariaSort,
+                    "data-column-id": definition.id,
+                    "data-align": (definition.align ?? "Start").toLowerCase(),
+                    "data-reordering": canReorder ? "true" : "false",
+                    "data-pinned": column.pinned?.toLowerCase() ?? "false",
+                    "data-pin-boundary": column.isPinBoundary ? "true" : "false",
+                  });
+                if (column.pinned === "Start") {
+                  headerCell = headerCell.style({
+                    left: `${column.pinOffset + rowNumberWidth}px`,
+                  });
+                } else if (column.pinned === "End") {
+                  headerCell = headerCell.style({ right: `${column.pinOffset}px` });
+                }
+                return headerCell.children(
+                  h.button
+                    .class("fk-data-grid__header-button")
+                    .attrs({ type: "button", ...(!canSort ? { disabled: "" } : {}) })
+                    .on(
+                      "click",
+                      config.toParentMessage(Message.ToggledSort({ columnId: definition.id })),
+                    )
+                    .children(
+                      definition.renderHeader?.({ column: definition }, h) ?? definition.header,
+                      canSort
+                        ? h.span
+                            .class("fk-data-grid__sort")
+                            .attr("aria-hidden", "true")
+                            .children(
+                              Icon.view(
+                                {
+                                  icon:
+                                    column.sortDirection === "Ascending"
+                                      ? ArrowUp
+                                      : column.sortDirection === "Descending"
+                                        ? ArrowDown
+                                        : ChevronsUpDown,
+                                  size: 12,
+                                  strokeWidth: 2.25,
+                                },
+                                h,
                               ),
-                            ),
-                          ],
-                          [
-                            definition.renderHeader?.({ column: definition }, h) ??
-                              definition.header,
-                            canSort
-                              ? h.span(
-                                  [h.Class("fk-data-grid__sort"), h.AriaHidden(true)],
-                                  [
-                                    Icon.view(
-                                      {
-                                        icon:
-                                          column.sortDirection === "Ascending"
-                                            ? ArrowUp
-                                            : column.sortDirection === "Descending"
-                                              ? ArrowDown
-                                              : ChevronsUpDown,
-                                        size: 12,
-                                        strokeWidth: 2.25,
-                                      },
-                                      h,
-                                    ),
-                                  ],
-                                )
-                              : h.empty,
-                          ],
-                        ),
-                        canReorder
-                          ? h.div(
-                              [
-                                h.Class("fk-data-grid__reorder-controls"),
-                                h.Role("group"),
-                                h.AriaLabel(`Reorder ${definition.header} column`),
-                              ],
-                              (["Before", "After"] as const).map((direction) => {
-                                const isBefore = direction === "Before";
-                                return h.button(
-                                  [
-                                    h.Type("button"),
-                                    h.Class("fk-data-grid__reorder-button"),
-                                    h.AriaLabel(
-                                      `Move ${definition.header} column ${isBefore ? "left" : "right"}`,
-                                    ),
-                                    h.Title(
-                                      `Move ${definition.header} column ${isBefore ? "left" : "right"}`,
-                                    ),
-                                    h.Disabled(isBefore ? !canMoveBefore : !canMoveAfter),
-                                    h.OnClick(
-                                      config.toParentMessage(
-                                        Message.ChangedColumnOrder({
-                                          columnIds: moveColumn(
-                                            columnIds,
-                                            definition.id,
-                                            direction,
-                                          ),
-                                        }),
-                                      ),
-                                    ),
-                                  ],
-                                  [
-                                    Icon.view(
-                                      {
-                                        icon: isBefore ? ArrowLeft : ArrowRight,
-                                        size: 13,
-                                        strokeWidth: 2.25,
-                                      },
-                                      h,
-                                    ),
-                                  ],
-                                );
-                              }),
                             )
-                          : h.empty,
-                        canResize
-                          ? h.div(
-                              [
-                                h.Class("fk-data-grid__resize-handle"),
-                                h.Role("separator"),
-                                h.AriaLabel(`Resize ${definition.header} column`),
-                                h.DataAttribute("resize-column", definition.id),
-                                h.OnPointerDown((_pointerType, button, screenX) =>
-                                  button === 0
-                                    ? Option.some(
-                                        config.toParentMessage(
-                                          Message.StartedColumnResize({
-                                            columnId: definition.id,
-                                            screenX,
-                                            width: columnWidth(
-                                              config.model,
-                                              definition.id,
-                                              definition.width ?? DEFAULT_COLUMN_WIDTH,
-                                            ),
-                                            minimumWidth:
-                                              definition.minimumWidth ?? MIN_COLUMN_WIDTH,
-                                            maximumWidth:
-                                              definition.maximumWidth ?? MAX_COLUMN_WIDTH,
-                                          }),
-                                        ),
-                                      )
-                                    : Option.none(),
+                        : null,
+                    ),
+                  canReorder
+                    ? h.div
+                        .class("fk-data-grid__reorder-controls")
+                        .attrs({
+                          role: "group",
+                          "aria-label": `Reorder ${definition.header} column`,
+                        })
+                        .children(
+                          ...(["Before", "After"] as const).map((direction) => {
+                            const isBefore = direction === "Before";
+                            const disabled = isBefore ? !canMoveBefore : !canMoveAfter;
+                            return h.button
+                              .class("fk-data-grid__reorder-button")
+                              .attrs({
+                                type: "button",
+                                "aria-label": `Move ${definition.header} column ${isBefore ? "left" : "right"}`,
+                                title: `Move ${definition.header} column ${isBefore ? "left" : "right"}`,
+                                ...(disabled ? { disabled: "" } : {}),
+                              })
+                              .on(
+                                "click",
+                                config.toParentMessage(
+                                  Message.ChangedColumnOrder({
+                                    columnIds: moveColumn(columnIds, definition.id, direction),
+                                  }),
                                 ),
-                                h.OnDoubleClick(
-                                  config.toParentMessage(
-                                    Message.ResetColumnSize({
-                                      columnId: definition.id,
-                                      width: definition.width ?? DEFAULT_COLUMN_WIDTH,
-                                    }),
+                              )
+                              .children(
+                                Icon.view(
+                                  {
+                                    icon: isBefore ? ArrowLeft : ArrowRight,
+                                    size: 13,
+                                    strokeWidth: 2.25,
+                                  },
+                                  h,
+                                ),
+                              );
+                          }),
+                        )
+                    : null,
+                  canResize
+                    ? h.div
+                        .class("fk-data-grid__resize-handle")
+                        .attrs({
+                          role: "separator",
+                          "aria-label": `Resize ${definition.header} column`,
+                          "data-resize-column": definition.id,
+                        })
+                        .on("pointerdown", ({ button, x }) =>
+                          button === 0
+                            ? config.toParentMessage(
+                                Message.StartedColumnResize({
+                                  columnId: definition.id,
+                                  screenX: x,
+                                  width: columnWidth(
+                                    config.model,
+                                    definition.id,
+                                    definition.width ?? DEFAULT_COLUMN_WIDTH,
                                   ),
-                                ),
-                              ],
-                              [],
-                            )
-                          : h.empty,
-                      ],
-                    );
-                  }),
-                ],
-              ),
-              table.rows.length === 0
-                ? h.div([h.Class("fk-data-grid__empty")], [config.emptyText ?? "No rows"])
-                : h.div([h.Class("fk-data-grid__body"), h.Role("rowgroup")], [...bodyItems]),
-            ],
-          ),
-        ],
-      ),
-      hasDetails
-        ? h.keyed("div")(
-            `${config.model.id}:hover-details`,
-            [
-              h.Class("fk-data-grid__hover-details"),
-              h.Popover("manual"),
-              h.Role("tooltip"),
-              h.AriaHidden(true),
-              h.OnMount(Mount.mapMessage(HoverDetails(), config.toParentMessage)),
-            ],
-            [],
-          )
-        : h.empty,
-    ],
+                                  minimumWidth: definition.minimumWidth ?? MIN_COLUMN_WIDTH,
+                                  maximumWidth: definition.maximumWidth ?? MAX_COLUMN_WIDTH,
+                                }),
+                              )
+                            : undefined,
+                        )
+                        .on(
+                          "dblclick",
+                          config.toParentMessage(
+                            Message.ResetColumnSize({
+                              columnId: definition.id,
+                              width: definition.width ?? DEFAULT_COLUMN_WIDTH,
+                            }),
+                          ),
+                        )
+                    : null,
+                );
+              }),
+            ),
+          table.rows.length === 0
+            ? h.div.class("fk-data-grid__empty").children(config.emptyText ?? "No rows")
+            : h.div
+                .class("fk-data-grid__body")
+                .attr("role", "rowgroup")
+                .children(...bodyItems),
+        ),
+    ),
+    hasDetails
+      ? h.div
+          .key(`${config.model.id}:hover-details`)
+          .class("fk-data-grid__hover-details")
+          .attrs({
+            popover: "manual",
+            role: "tooltip",
+            "aria-hidden": "true",
+          })
+          .onMount(Mount.map(HoverDetails(), config.toParentMessage))
+      : null,
   );
   return config.model.editingMode === "Disabled"
     ? grid
-    : h.div(
-        [h.Class("fk-data-grid__editable-container")],
-        [config.showEditingToolbar === false ? h.empty : editingToolbar(config, h), grid],
-      );
+    : h.div
+        .class("fk-data-grid__editable-container")
+        .children(config.showEditingToolbar === false ? null : editingToolbar(config, h), grid);
 };

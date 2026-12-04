@@ -1,9 +1,6 @@
-import { Effect, Option, Schema as S, Stream } from "effect";
-import { Subscription } from "foldkit";
-import type { Attribute, HtmlBuilder } from "foldkit/html";
-import { defineMessageUnion } from "foldkit/message";
-import { defineTaggedUnion } from "foldkit/schema";
-import type * as Update from "foldkit/update";
+import { Option, Schema as S, Stream } from "effect";
+import { Subscription, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { EndpointSchema, type Endpoint } from "./document";
 import type { Point } from "./geometry";
@@ -16,7 +13,7 @@ const ZOOM_STEP = 1.2;
 const Viewport = S.Struct({ x: S.Number, y: S.Number, zoom: S.Number });
 export type Viewport = typeof Viewport.Type;
 
-const Gesture = defineTaggedUnion({
+const Gesture = UiSchema.TaggedEnum({
   Idle: {},
   Pressing: {
     ids: S.Array(S.String),
@@ -68,7 +65,7 @@ export const Model = S.Struct({
 });
 export type Model = typeof Model.Type;
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   PressedElement: {
     id: S.String,
     isMovable: S.Boolean,
@@ -97,7 +94,7 @@ export const Message = defineMessageUnion({
 });
 export type Message = typeof Message.Type;
 
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   ChangedSelection: { ids: S.Array(S.String) },
   Clicked: { id: S.String },
   /** Elements were dragged or nudged by a world-space delta. `dropX` and
@@ -134,7 +131,10 @@ export const init = (config: InitConfig): Model => ({
   gesture: Gesture.Idle(),
 });
 
-type UpdateReturn = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
+export type UpdateReturn = Readonly<{
+  model: Model;
+  outMessage?: OutMessage;
+}>;
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
@@ -202,7 +202,7 @@ export const fitViewport = (
 };
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     PressedElement: ({ id, isMovable, clientX, clientY, anchorX, anchorY }) => {
       // Nested elements bubble their presses to ancestors; the innermost
       // element is dispatched first and claims the gesture.
@@ -468,26 +468,40 @@ export const maybeConnectionPreview = (model: Model): Option.Option<ConnectionPr
 export const worldTransform = (model: Model): string =>
   `translate(${model.viewport.x}px, ${model.viewport.y}px) scale(${model.viewport.zoom})`;
 
+export type InteractiveBuilder<Message> = View.ElementBuilder<Message, any, any, any, any> & {
+  attr(name: any, value: any): any;
+  on(event: any, handler: any, options?: any): any;
+};
+
+const appendInlineStyle = <B extends InteractiveBuilder<any>>(
+  builder: B,
+  declaration: string,
+): B => {
+  const existing = builder.elementAttrs["style"];
+  const next = existing ? `${existing};${declaration}` : declaration;
+  return builder.attr("style", next) as B;
+};
+
 type AttributeConfig<ParentMessage> = Readonly<{
   model: Model;
   toParentMessage: (message: Message) => ParentMessage;
 }>;
 
-/** Attributes for the canvas background: pressing it pans, and releasing it
- *  without moving clears the selection. */
-export const canvasAttributes = <ParentMessage>(
-  config: AttributeConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): ReadonlyArray<Attribute<ParentMessage>> => [
-  h.DataAttribute("diagram-canvas", config.model.id),
-  h.DataAttribute("diagram-gesture", config.model.gesture._tag.toLowerCase()),
-  h.Style({ "touch-action": "none" }),
-  h.OnPointerDown((_pointerType, button, _screenX, _screenY, _timeStamp, clientX, clientY) =>
-    button === 0
-      ? Option.some(config.toParentMessage(Message.PressedCanvas({ clientX, clientY })))
-      : Option.none(),
-  ),
-];
+/** Pipeable builder modifier for the canvas background: pressing it pans, and
+ *  releasing it without moving clears the selection. */
+export const canvasAttributes =
+  <ParentMessage>(config: AttributeConfig<ParentMessage>) =>
+  <B extends InteractiveBuilder<ParentMessage>>(builder: B): B =>
+    appendInlineStyle(
+      builder
+        .attr("data-diagram-canvas", config.model.id)
+        .attr("data-diagram-gesture", config.model.gesture._tag.toLowerCase()),
+      "touch-action:none",
+    ).on("pointerdown", (event: Html.PointerPayload) =>
+      event.button === 0
+        ? config.toParentMessage(Message.PressedCanvas({ clientX: event.x, clientY: event.y }))
+        : undefined,
+    ) as B;
 
 export type ElementAttributeConfig<ParentMessage> = AttributeConfig<ParentMessage> &
   Readonly<{
@@ -498,128 +512,130 @@ export type ElementAttributeConfig<ParentMessage> = AttributeConfig<ParentMessag
     label?: string;
   }>;
 
-/** Attributes for a selectable node, annotation, or edge hit area. Pointer
- *  presses select and drag; arrow keys nudge; Delete requests removal. */
-export const elementAttributes = <ParentMessage>(
-  config: ElementAttributeConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): ReadonlyArray<Attribute<ParentMessage>> => {
-  const selected = isSelected(config.model, config.id);
-  const dragging =
-    config.model.gesture._tag === "Dragging" && config.model.gesture.ids.includes(config.id);
-  return [
-    h.Tabindex(0),
-    h.DataAttribute("diagram-element", config.id),
-    h.DataAttribute("selected", selected ? "true" : "false"),
-    h.DataAttribute("dragging", dragging ? "true" : "false"),
-    h.AriaSelected(selected),
-    ...(config.label === undefined ? [] : [h.AriaLabel(config.label)]),
-    h.OnPointerDown((_pointerType, button, _screenX, _screenY, _timeStamp, clientX, clientY) =>
-      button === 0
-        ? Option.some(
-            config.toParentMessage(
+/** Pipeable builder modifier for a selectable node, annotation, or edge hit
+ *  area. Pointer presses select and drag; arrow keys nudge; Delete requests
+ *  removal. */
+export const elementAttributes =
+  <ParentMessage>(config: ElementAttributeConfig<ParentMessage>) =>
+  <B extends InteractiveBuilder<ParentMessage>>(builder: B): B => {
+    const selected = isSelected(config.model, config.id);
+    const dragging =
+      config.model.gesture._tag === "Dragging" && config.model.gesture.ids.includes(config.id);
+    let out = builder
+      .attr("tabindex", "0")
+      .attr("data-diagram-element", config.id)
+      .attr("data-selected", selected ? "true" : "false")
+      .attr("data-dragging", dragging ? "true" : "false")
+      .attr("aria-selected", `${selected}`);
+    if (config.label !== undefined) {
+      out = out.attr("aria-label", config.label);
+    }
+    return out
+      .on("pointerdown", (event: Html.PointerPayload) =>
+        event.button === 0
+          ? config.toParentMessage(
               Message.PressedElement({
                 id: config.id,
                 isMovable: config.isMovable ?? true,
-                clientX,
-                clientY,
+                clientX: event.x,
+                clientY: event.y,
                 anchorX: config.anchor.x,
                 anchorY: config.anchor.y,
               }),
-            ),
-          )
-        : Option.none(),
-    ),
-    h.OnKeyDownPreventDefault((key, modifiers) =>
-      NUDGE[key] !== undefined && config.isMovable === false
-        ? Option.none()
-        : NUDGE[key] !== undefined || ["Delete", "Backspace", "Enter", " ", "Escape"].includes(key)
-          ? Option.some(
-              config.toParentMessage(
-                Message.PressedElementKey({
-                  id: config.id,
-                  key,
-                  shiftKey: modifiers.shiftKey,
-                }),
-              ),
             )
-          : Option.none(),
-    ),
-  ];
-};
+          : undefined,
+      )
+      .on(
+        "keydown",
+        (event: Html.KeyPayload) =>
+          NUDGE[event.key] !== undefined && config.isMovable === false
+            ? undefined
+            : NUDGE[event.key] !== undefined ||
+                ["Delete", "Backspace", "Enter", " ", "Escape"].includes(event.key)
+              ? config.toParentMessage(
+                  Message.PressedElementKey({
+                    id: config.id,
+                    key: event.key,
+                    shiftKey: event.shift,
+                  }),
+                )
+              : undefined,
+        { preventDefault: true },
+      ) as B;
+  };
 
 export type PortAttributeConfig<ParentMessage> = AttributeConfig<ParentMessage> &
   Readonly<{ source: Endpoint; anchor: Point; label?: string }>;
 
-/** Attributes for a connection handle. Dragging from it previews a new edge
- *  and emits `RequestedConnection` on release. */
-export const portAttributes = <ParentMessage>(
-  config: PortAttributeConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): ReadonlyArray<Attribute<ParentMessage>> => [
-  h.DataAttribute("diagram-port", config.source.portId ?? config.source.nodeId),
-  h.DataAttribute("diagram-port-node", config.source.nodeId),
-  h.Style({ "touch-action": "none" }),
-  ...(config.label === undefined ? [] : [h.AriaLabel(config.label), h.Title(config.label)]),
-  h.OnPointerDown((_pointerType, button, _screenX, _screenY, _timeStamp, clientX, clientY) =>
-    button === 0
-      ? Option.some(
-          config.toParentMessage(
+/** Pipeable builder modifier for a connection handle. Dragging from it
+ *  previews a new edge and emits `RequestedConnection` on release. */
+export const portAttributes =
+  <ParentMessage>(config: PortAttributeConfig<ParentMessage>) =>
+  <B extends InteractiveBuilder<ParentMessage>>(builder: B): B => {
+    let out = appendInlineStyle(
+      builder
+        .attr("data-diagram-port", config.source.portId ?? config.source.nodeId)
+        .attr("data-diagram-port-node", config.source.nodeId),
+      "touch-action:none",
+    );
+    if (config.label !== undefined) {
+      out = out.attr("aria-label", config.label).attr("title", config.label);
+    }
+    return out.on("pointerdown", (event: Html.PointerPayload) =>
+      event.button === 0
+        ? config.toParentMessage(
             Message.PressedPort({
               source: config.source,
-              clientX,
-              clientY,
+              clientX: event.x,
+              clientY: event.y,
               anchorX: config.anchor.x,
               anchorY: config.anchor.y,
             }),
-          ),
-        )
-      : Option.none(),
-  ),
-];
+          )
+        : undefined,
+    ) as B;
+  };
 
 /** Document-level pointer tracking while a gesture is active, and Escape to
- *  cancel it. */
-export const subscriptions = Subscription.make<Model, Message>()((entry) => ({
-  documentPointer: entry(
-    { isActive: S.Boolean },
-    {
-      modelToDependencies: (model) => ({ isActive: model.gesture._tag !== "Idle" }),
-      dependenciesToStream: ({ isActive }) =>
-        Stream.when(
-          Stream.mergeAll(
-            [
-              Stream.fromEventListener<PointerEvent>(document, "pointermove").pipe(
-                Stream.map(
-                  (event): Message =>
-                    Message.MovedPointer({ clientX: event.clientX, clientY: event.clientY }),
+ *  cancel it. Pass `toParentMessage` when lifting into a parent component. */
+export const subscriptions = <ParentMessage = Message>(
+  model: Model,
+  toParentMessage: (message: Message) => ParentMessage = (message) =>
+    message as unknown as ParentMessage,
+): ReadonlyArray<Subscription.Subscription<ParentMessage>> => {
+  if (model.gesture._tag === "Idle") return [];
+  return [
+    Subscription.make(`diagram:${model.id}:pointer`, true, () =>
+      Stream.suspend(() => {
+        if (typeof document === "undefined") return Stream.empty;
+        return Stream.mergeAll(
+          [
+            Stream.fromEventListener<PointerEvent>(document, "pointermove").pipe(
+              Stream.map((event) =>
+                toParentMessage(
+                  Message.MovedPointer({ clientX: event.clientX, clientY: event.clientY }),
                 ),
               ),
-              Stream.fromEventListener<PointerEvent>(document, "pointerup").pipe(
-                Stream.map((): Message => Message.ReleasedPointer()),
-              ),
-              Stream.fromEventListener<PointerEvent>(document, "pointercancel").pipe(
-                Stream.map((): Message => Message.CancelledGesture()),
-              ),
-            ],
-            { concurrency: "unbounded" },
-          ),
-          Effect.sync(() => isActive),
-        ),
-    },
-  ),
-  documentEscape: entry(
-    { isActive: S.Boolean },
-    {
-      modelToDependencies: (model) => ({ isActive: model.gesture._tag !== "Idle" }),
-      dependenciesToStream: ({ isActive }) =>
-        Stream.when(
-          Stream.fromEventListener<KeyboardEvent>(document, "keydown").pipe(
-            Stream.filter((event) => event.key === "Escape"),
-            Stream.map(() => Message.CancelledGesture()),
-          ),
-          Effect.sync(() => isActive),
-        ),
-    },
-  ),
-}));
+            ),
+            Stream.fromEventListener<PointerEvent>(document, "pointerup").pipe(
+              Stream.map(() => toParentMessage(Message.ReleasedPointer())),
+            ),
+            Stream.fromEventListener<PointerEvent>(document, "pointercancel").pipe(
+              Stream.map(() => toParentMessage(Message.CancelledGesture())),
+            ),
+          ],
+          { concurrency: "unbounded" },
+        );
+      }),
+    ),
+    Subscription.make(`diagram:${model.id}:escape`, true, () =>
+      Stream.suspend(() => {
+        if (typeof document === "undefined") return Stream.empty;
+        return Stream.fromEventListener<KeyboardEvent>(document, "keydown").pipe(
+          Stream.filter((event) => event.key === "Escape"),
+          Stream.map(() => toParentMessage(Message.CancelledGesture())),
+        );
+      }),
+    ),
+  ];
+};

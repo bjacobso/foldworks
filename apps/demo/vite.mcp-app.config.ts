@@ -1,4 +1,3 @@
-import { foldkit } from "@foldkit/vite-plugin";
 import { foldworksLayers } from "@foldworks/ui/vite";
 import stylex from "@stylexjs/unplugin";
 import type { Plugin } from "vite";
@@ -46,7 +45,6 @@ export default defineConfig(({ mode }) => ({
       runtimeInjection: false,
       useCSSLayers: { before: foldworksLayers },
     }),
-    foldkit(),
     inlineMcpApp(),
   ],
   build: {

@@ -1,9 +1,11 @@
-import { Option } from "effect";
-import { inertHtml as h } from "foldkit/html";
-import { Scene } from "foldkit/test";
-import { DragAndDrop } from "@foldkit/ui";
+import { Effect, Option, Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
 
+import * as DragAndDrop from "./interaction";
 import { Message } from "./message";
 import { init } from "./model";
 import {
@@ -52,7 +54,13 @@ const validQuery: QueryGroup = {
       id: "group-a",
       combinator: "Any",
       children: [
-        { _tag: "Rule", id: "rule-b", attributeId: "headcount", operatorId: "greater_than", value: "50" },
+        {
+          _tag: "Rule",
+          id: "rule-b",
+          attributeId: "headcount",
+          operatorId: "greater_than",
+          value: "50",
+        },
         { _tag: "Rule", id: "rule-c", attributeId: "status", operatorId: "is", value: "active" },
       ],
     },
@@ -80,13 +88,15 @@ describe("query operations", () => {
 
   it("rejects duplicate ids and unknown parent groups", () => {
     expect(appendNode(validQuery, "root", validQuery.children[0]!)).toBeUndefined();
-    expect(appendNode(validQuery, "missing", {
-      _tag: "Rule",
-      id: "new",
-      attributeId: "name",
-      operatorId: "equals",
-      value: "x",
-    })).toBeUndefined();
+    expect(
+      appendNode(validQuery, "missing", {
+        _tag: "Rule",
+        id: "new",
+        attributeId: "name",
+        operatorId: "equals",
+        value: "x",
+      }),
+    ).toBeUndefined();
   });
 
   it("moves rules within a group using pre-removal boundary indexes", () => {
@@ -95,8 +105,11 @@ describe("query operations", () => {
     const moved = moveRule(validQuery, "rule-b", { groupId: nested.id, index: 2 });
 
     // Boundary 2 is after rule-c before removal, then shifts to index 1.
-    expect(moved === undefined ? [] : (findNode(moved, nested.id) as QueryGroup).children.map(({ id }) => id))
-      .toEqual(["rule-c", "rule-b"]);
+    expect(
+      moved === undefined
+        ? []
+        : (findNode(moved, nested.id) as QueryGroup).children.map(({ id }) => id),
+    ).toEqual(["rule-c", "rule-b"]);
   });
 
   it("moves rules between groups without moving their old siblings", () => {
@@ -106,8 +119,11 @@ describe("query operations", () => {
     const movedNested = moved === undefined ? undefined : findNode(moved, nested.id);
 
     expect(moved?.children.map(({ id }) => id)).toEqual(["group-a"]);
-    expect(movedNested?._tag === "Group" ? movedNested.children.map(({ id }) => id) : [])
-      .toEqual(["rule-b", "rule-a", "rule-c"]);
+    expect(movedNested?._tag === "Group" ? movedNested.children.map(({ id }) => id) : []).toEqual([
+      "rule-b",
+      "rule-a",
+      "rule-c",
+    ]);
     expect(findNode(moved!, "rule-a")).toBe(validQuery.children[0]);
   });
 
@@ -123,16 +139,18 @@ describe("query operations", () => {
   });
 
   it("rejects reorders with unknown rules or out-of-range destinations", () => {
-    expect(applyRuleReorder({
-      query: validQuery,
-      reordered: DragAndDrop.OutMessage.Reordered({
-        itemId: ruleItemId("missing"),
-        fromContainerId: ruleTargetId({ groupId: "root", index: 0 }),
-        fromIndex: 0,
-        toContainerId: ruleTargetId({ groupId: "root", index: 99 }),
-        toIndex: 0,
+    expect(
+      applyRuleReorder({
+        query: validQuery,
+        reordered: DragAndDrop.OutMessage.Reordered({
+          itemId: ruleItemId("missing"),
+          fromContainerId: ruleTargetId({ groupId: "root", index: 0 }),
+          fromIndex: 0,
+          toContainerId: ruleTargetId({ groupId: "root", index: 99 }),
+          toIndex: 0,
+        }),
       }),
-    })).toBeUndefined();
+    ).toBeUndefined();
   });
 });
 
@@ -148,26 +166,48 @@ describe("query validation", () => {
       combinator: "Any",
       children: [
         { _tag: "Rule", id: "duplicate", attributeId: "missing", operatorId: "equals", value: "x" },
-        { _tag: "Rule", id: "duplicate", attributeId: "headcount", operatorId: "greater_than", value: "many" },
-        { _tag: "Rule", id: "bad-option", attributeId: "status", operatorId: "is", value: "archived" },
+        {
+          _tag: "Rule",
+          id: "duplicate",
+          attributeId: "headcount",
+          operatorId: "greater_than",
+          value: "many",
+        },
+        {
+          _tag: "Rule",
+          id: "bad-option",
+          attributeId: "status",
+          operatorId: "is",
+          value: "archived",
+        },
         {
           _tag: "Group",
           id: "too-deep",
           combinator: "All",
-          children: [{ _tag: "Rule", id: "missing-value", attributeId: "name", operatorId: "contains", value: "" }],
+          children: [
+            {
+              _tag: "Rule",
+              id: "missing-value",
+              attributeId: "name",
+              operatorId: "contains",
+              value: "",
+            },
+          ],
         },
       ],
     };
 
     const codes = validate(invalid, { attributes, maxDepth: 0 }).issues.map((issue) => issue.code);
-    expect(codes).toEqual(expect.arrayContaining([
-      "UnknownAttribute",
-      "DuplicateId",
-      "InvalidNumber",
-      "InvalidOption",
-      "MaxDepthExceeded",
-      "MissingValue",
-    ]));
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "UnknownAttribute",
+        "DuplicateId",
+        "InvalidNumber",
+        "InvalidOption",
+        "MaxDepthExceeded",
+        "MissingValue",
+      ]),
+    );
   });
 
   it("validates calendar dates rather than only their string shape", () => {
@@ -175,7 +215,9 @@ describe("query validation", () => {
       _tag: "Group",
       id: "root",
       combinator: "All",
-      children: [{ _tag: "Rule", id: "date", attributeId: "created", operatorId: "on", value: "2025-02-29" }],
+      children: [
+        { _tag: "Rule", id: "date", attributeId: "created", operatorId: "on", value: "2025-02-29" },
+      ],
     };
     expect(validate(query, { attributes }).issues[0]?.code).toBe("InvalidDate");
   });
@@ -185,7 +227,9 @@ describe("query validation", () => {
       _tag: "Group",
       id: "root",
       combinator: "All",
-      children: [{ _tag: "Rule", id: "salary", attributeId: "headcount", operatorId: "equals", value: "-1" }],
+      children: [
+        { _tag: "Rule", id: "salary", attributeId: "headcount", operatorId: "equals", value: "-1" },
+      ],
     };
     const result = validate(query, {
       attributes,
@@ -195,34 +239,43 @@ describe("query validation", () => {
           : undefined,
     });
 
-    expect(result.issues).toEqual([expect.objectContaining({
-      code: "CustomValue",
-      message: "Headcount cannot be negative.",
-    })]);
+    expect(result.issues).toEqual([
+      expect.objectContaining({
+        code: "CustomValue",
+        message: "Headcount cannot be negative.",
+      }),
+    ]);
   });
 });
 
 describe("QueryBuilder submodel", () => {
   it("adds, edits, and removes rules through messages", () => {
     const initial = init({ id: "builder" });
-    const added = update(initial, Message.AddedRule({
-      groupId: initial.query.id,
-      attributeId: "name",
-      operatorId: "equals",
-      value: "Maya",
-    })).model;
+    const added = update(
+      initial,
+      Message.AddedRule({
+        groupId: initial.query.id,
+        attributeId: "name",
+        operatorId: "equals",
+        value: "Maya",
+      }),
+    ).model;
     const rule = added.query.children[0];
     if (rule?._tag !== "Rule") throw new Error("Expected a rule");
     const changed = update(added, Message.ChangedValue({ ruleId: rule.id, value: "Noah" })).model;
     const changedRule = findNode(changed.query, rule.id);
 
     expect(changedRule?._tag === "Rule" ? changedRule.value : undefined).toBe("Noah");
-    expect(update(changed, Message.RemovedNode({ nodeId: rule.id })).model.query.children).toEqual([]);
+    expect(update(changed, Message.RemovedNode({ nodeId: rule.id })).model.query.children).toEqual(
+      [],
+    );
   });
 
   it("ignores messages that target unknown nodes", () => {
     const model = init({ id: "builder", query: validQuery });
-    expect(update(model, Message.ChangedValue({ ruleId: "missing", value: "x" })).model).toBe(model);
+    expect(update(model, Message.ChangedValue({ ruleId: "missing", value: "x" })).model).toBe(
+      model,
+    );
     expect(update(model, Message.AddedGroup({ groupId: "missing" })).model).toBe(model);
   });
 
@@ -230,41 +283,64 @@ describe("QueryBuilder submodel", () => {
     const initial = init({ id: "builder", query: validQuery });
     const source = ruleTargetId({ groupId: "root", index: 0 });
     const destination = ruleTargetId({ groupId: "group-a", index: 2 });
-    const pressed = update(initial, Message.GotInteractionMessage({
-      message: DragAndDrop.Message.PressedDraggable({
-        itemId: ruleItemId("rule-a"),
-        containerId: source,
-        index: 0,
-        screenX: 10,
-        screenY: 10,
+    const pressed = update(
+      initial,
+      Message.GotInteractionMessage({
+        message: DragAndDrop.Message.PressedDraggable({
+          itemId: ruleItemId("rule-a"),
+          containerId: source,
+          index: 0,
+          clientX: 10,
+          clientY: 10,
+        }),
       }),
-    })).model;
-    const dragging = update(pressed, Message.GotInteractionMessage({
-      message: DragAndDrop.Message.MovedPointer({
-        screenX: 10,
-        screenY: 30,
-        clientX: 10,
-        clientY: 30,
-        maybeDropTarget: Option.some({ containerId: destination, index: 0 }),
+    ).model;
+    const dragging = update(
+      pressed,
+      Message.GotInteractionMessage({
+        message: DragAndDrop.Message.MovedPointer({
+          clientX: 10,
+          clientY: 30,
+          maybeDropTarget: Option.some({ containerId: destination, index: 0 }),
+        }),
       }),
-    })).model;
-    const dropped = update(dragging, Message.GotInteractionMessage({
-      message: DragAndDrop.Message.ReleasedPointer(),
-    })).model;
+    ).model;
+    const dropped = update(
+      dragging,
+      Message.GotInteractionMessage({
+        message: DragAndDrop.Message.ReleasedPointer(),
+      }),
+    ).model;
     const nested = findNode(dropped.query, "group-a");
 
     expect(dropped.interaction.dragState._tag).toBe("Idle");
     expect(dropped.query.children.map(({ id }) => id)).toEqual(["group-a"]);
-    expect(nested?._tag === "Group" ? nested.children.map(({ id }) => id) : [])
-      .toEqual(["rule-b", "rule-c", "rule-a"]);
+    expect(nested?._tag === "Group" ? nested.children.map(({ id }) => id) : []).toEqual([
+      "rule-b",
+      "rule-c",
+      "rule-a",
+    ]);
   });
 
   it("renders a dense readable summary without editor controls", () => {
-    const html = readOnlyView({ query: validQuery, attributes }, h);
-    if (html === null) throw new Error("Expected query summary");
+    const NoopMessage = UiSchema.TaggedEnum({ Noop: {} });
+    const Summary = Html.component({
+      name: "QuerySummaryDemo",
+      model: S.Struct({}),
+      message: NoopMessage,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) => readOnlyView({ query: validQuery, attributes }, h),
+    });
 
-    expect(Scene.textContent(html)).toContain("NamecontainsAcmeandHeadcount>50orStatusisActive");
-    expect(Scene.findAll(html, "input")).toHaveLength(0);
-    expect(Scene.findAll(html, "button")).toHaveLength(0);
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Summary, {});
+      s.expect(Locator.attr("data-query-readonly", "true")).toHaveText(
+        /Name\s*contains\s*Acme\s*and\s*Headcount\s*>\s*50\s*or\s*Status\s*is\s*Active/,
+      );
+      s.expect(Locator.tag("input")).toBeAbsent();
+      s.expect(Locator.tag("button")).toBeAbsent();
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 });

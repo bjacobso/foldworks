@@ -1,7 +1,6 @@
 import { Effect, Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
-import { Command, type Update } from "foldkit";
-import * as File from "foldkit/file";
+import { Command, UiSchema } from "effect/ui";
+import { HtmlFiles } from "effect/ui/html";
 import {
   Block,
   Document,
@@ -69,7 +68,7 @@ export const Model = S.Struct({
   linkValue: S.String,
 });
 export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   Selected: { selection: Selection },
   Input: {
     kind: S.Literals(["text", "backward", "forward", "split", "break"]),
@@ -100,7 +99,7 @@ export const Message = defineMessageUnion({
   CancelSource: {},
   ApplySource: {},
   ChangedSource: { value: S.String },
-  Files: { files: S.Array(File.File) },
+  Files: { files: S.Array(S.instanceOf(File)) },
   Imported: { value: S.String, expectedRevision: S.Number },
   Export: { portable: S.Boolean },
   ToggleEditable: {},
@@ -112,7 +111,7 @@ export const Message = defineMessageUnion({
   Failed: { reason: S.String },
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   Changed: { document: Document, revision: S.Number },
 });
 export type OutMessage = typeof OutMessage.Type;
@@ -123,14 +122,9 @@ export type InitConfig = Readonly<{
   markdown?: string;
   editable?: boolean;
 }>;
-export const init = (
-  config: InitConfig,
-  registry: Registry = createRegistry(),
-): Model => {
+export const init = (config: InitConfig, registry: Registry = createRegistry()): Model => {
   const imported =
-    config.markdown === undefined
-      ? undefined
-      : importMarkdown(config.markdown, registry);
+    config.markdown === undefined ? undefined : importMarkdown(config.markdown, registry);
   let document = config.document ??
     imported?.value ?? {
       version: 1 as const,
@@ -138,18 +132,11 @@ export const init = (
     };
   const error = validateDocument(document, registry);
   if (error) throw new Error(error);
-  document = ensureDocument(
-    document,
-    registry,
-    allocator(document, `${config.id}-empty`),
-  );
+  document = ensureDocument(document, registry, allocator(document, `${config.id}-empty`));
   return {
     id: config.id,
     document,
-    selection: caret(
-      leaves(document).find((node) => registry.get(node.type)?.kind === "text")!
-        .id,
-    ),
+    selection: caret(leaves(document).find((node) => registry.get(node.type)?.kind === "text")!.id),
     storedMarks: [],
     explicitMarks: false,
     past: [],
@@ -175,8 +162,7 @@ const snapshot = (model: Model): Snapshot => ({
   storedMarks: model.storedMarks,
   explicitMarks: model.explicitMarks,
 });
-const same = (a: unknown, b: unknown): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const commit = (
   model: Model,
   edit: Edit,
@@ -192,8 +178,7 @@ const commit = (
       ...model,
       selection: clampSelection(model.document, edit.selection),
     };
-  const coalesce =
-    group !== "" && model.group === group && time - model.lastInputAt < 1000;
+  const coalesce = group !== "" && model.group === group && time - model.lastInputAt < 1000;
   return {
     ...model,
     ...edit,
@@ -219,15 +204,8 @@ export const activeMarks = (model: Model): ReadonlyArray<Mark> => {
       )[0]?.marks ?? [])
     : [];
 };
-export const reduce = (
-  model: Model,
-  message: Message,
-  registry: Registry,
-): Model => {
-  const allocate = allocator(
-    model.document,
-    `${model.id}-${model.revision + 1}`,
-  );
+export const reduce = (model: Model, message: Message, registry: Registry): Model => {
+  const allocate = allocator(model.document, `${model.id}-${model.revision + 1}`);
   const edit = (result: Edit, announcement?: string) =>
     commit(model, result, registry, announcement);
   const allowedReadonly = [
@@ -257,9 +235,7 @@ export const reduce = (
       if (message.baseRevision !== model.revision)
         return {
           ...model,
-          diagnostics: [
-            "Input arrived for an older document revision. Current content retained.",
-          ],
+          diagnostics: ["Input arrived for an older document revision. Current content retained."],
         };
       const selection = clampSelection(model.document, message.selection);
       const base = {
@@ -268,9 +244,7 @@ export const reduce = (
         group: collapsed(selection) ? model.group : "",
       };
       const marks =
-        find(model.document, selection.anchor.id)?.type === "codeBlock"
-          ? []
-          : activeMarks(base);
+        find(model.document, selection.anchor.id)?.type === "codeBlock" ? [] : activeMarks(base);
       let result: Edit;
       if (message.kind === "text" || message.kind === "break")
         result = replaceRange(
@@ -292,11 +266,7 @@ export const reduce = (
           allocate,
         );
       const editedNode = find(result.document, result.selection.anchor.id);
-      if (
-        message.kind === "text" &&
-        message.value === " " &&
-        editedNode?.type === "paragraph"
-      ) {
+      if (message.kind === "text" && message.value === " " && editedNode?.type === "paragraph") {
         const prefix = plainText(editedNode);
         const heading = /^(#{1,6}) $/.exec(prefix);
         const type = heading
@@ -311,29 +281,18 @@ export const reduce = (
                   ? "taskList"
                   : undefined;
         if (type) {
-          const cleared = updateBlock(
-            result.document,
-            editedNode.id,
-            (node) => ({ ...node, content: [] }),
-          );
-          result = convert(
-            cleared,
-            caret(editedNode.id),
-            type,
-            registry,
-            allocate,
-          );
+          const cleared = updateBlock(result.document, editedNode.id, (node) => ({
+            ...node,
+            content: [],
+          }));
+          result = convert(cleared, caret(editedNode.id), type, registry, allocate);
           if (heading)
             result = {
               ...result,
-              document: updateBlock(
-                result.document,
-                result.selection.anchor.id,
-                (node) => ({
-                  ...node,
-                  attrs: { level: String(heading[1]!.length) },
-                }),
-              ),
+              document: updateBlock(result.document, result.selection.anchor.id, (node) => ({
+                ...node,
+                attrs: { level: String(heading[1]!.length) },
+              })),
             };
         }
       }
@@ -360,9 +319,7 @@ export const reduce = (
       if (message.baseRevision !== model.revision)
         return {
           ...model,
-          diagnostics: [
-            "Native edit conflicted with a newer change. Current document retained.",
-          ],
+          diagnostics: ["Native edit conflicted with a newer change. Current document retained."],
         };
       const document = updateBlock(model.document, message.id, (node) => ({
         ...node,
@@ -382,9 +339,7 @@ export const reduce = (
         return {
           ...model,
           linkOpen: !model.linkOpen,
-          linkValue:
-            activeMarks(model).find((mark) => mark.type === "link")?.value ??
-            "",
+          linkValue: activeMarks(model).find((mark) => mark.type === "link")?.value ?? "",
         };
       const mark: Mark = { type: message.type, value: "" };
       if (collapsed(model.selection)) {
@@ -413,18 +368,13 @@ export const reduce = (
       if (!safeUrl(model.linkValue))
         return {
           ...model,
-          diagnostics: [
-            "Use an https://, http://, mailto:, /path, or #anchor link.",
-          ],
+          diagnostics: ["Use an https://, http://, mailto:, /path, or #anchor link."],
         };
       const mark: Mark = { type: "link", value: model.linkValue };
       if (collapsed(model.selection))
         return {
           ...model,
-          storedMarks: [
-            ...activeMarks(model).filter((m) => m.type !== "link"),
-            mark,
-          ],
+          storedMarks: [...activeMarks(model).filter((m) => m.type !== "link"), mark],
           explicitMarks: true,
           linkOpen: false,
         };
@@ -437,19 +387,9 @@ export const reduce = (
       };
     }
     case "Convert":
-      return edit(
-        convert(
-          model.document,
-          model.selection,
-          message.type,
-          registry,
-          allocate,
-        ),
-      );
+      return edit(convert(model.document, model.selection, message.type, registry, allocate));
     case "Indent":
-      return edit(
-        indentList(model.document, model.selection, message.outdent, allocate),
-      );
+      return edit(indentList(model.document, model.selection, message.outdent, allocate));
     case "Insert": {
       if (!registry.has(message.type)) return model;
       const selected = find(model.document, model.selection.anchor.id);
@@ -459,15 +399,7 @@ export const reduce = (
           content: [],
         }));
         return {
-          ...edit(
-            convert(
-              cleared,
-              caret(selected.id),
-              message.type,
-              registry,
-              allocate,
-            ),
-          ),
+          ...edit(convert(cleared, caret(selected.id), message.type, registry, allocate)),
           slashOpen: false,
         };
       }
@@ -476,8 +408,7 @@ export const reduce = (
         ? model.document.blocks.indexOf(current) + 1
         : model.document.blocks.length;
       const node = createBlock(message.type, registry, allocate);
-      const extra =
-        registry.get(node.type)?.kind === "atom" ? [block(allocate())] : [];
+      const extra = registry.get(node.type)?.kind === "atom" ? [block(allocate())] : [];
       const document: Document = {
         version: 1,
         blocks: [
@@ -505,11 +436,8 @@ export const reduce = (
         selection: model.selection,
       });
     case "Move": {
-      const index = model.document.blocks.findIndex(
-        (node) => node.id === message.id,
-      );
-      const target =
-        model.document.blocks[index + (message.direction === "up" ? -1 : 1)];
+      const index = model.document.blocks.findIndex((node) => node.id === message.id);
+      const target = model.document.blocks[index + (message.direction === "up" ? -1 : 1)];
       return target
         ? edit(
             {
@@ -528,20 +456,13 @@ export const reduce = (
     case "Drop":
       return edit(
         {
-          document: moveBlock(
-            model.document,
-            message.id,
-            message.target,
-            message.before,
-          ),
+          document: moveBlock(model.document, message.id, message.target, message.before),
           selection: model.selection,
         },
         "Block moved.",
       );
     case "Duplicate": {
-      const index = model.document.blocks.findIndex(
-        (node) => node.id === message.id,
-      );
+      const index = model.document.blocks.findIndex((node) => node.id === message.id);
       const original = model.document.blocks[index];
       if (!original) return model;
       const clone = (node: Block): Block => ({
@@ -572,9 +493,7 @@ export const reduce = (
           document: ensureDocument(
             {
               version: 1,
-              blocks: model.document.blocks.filter(
-                (node) => node.id !== message.id,
-              ),
+              blocks: model.document.blocks.filter((node) => node.id !== message.id),
             },
             registry,
             allocate,
@@ -591,12 +510,8 @@ export const reduce = (
         ? {
             ...model,
             ...value,
-            past: undo
-              ? model.past.slice(0, -1)
-              : [...model.past, snapshot(model)],
-            future: undo
-              ? [snapshot(model), ...model.future]
-              : model.future.slice(1),
+            past: undo ? model.past.slice(0, -1) : [...model.past, snapshot(model)],
+            future: undo ? [snapshot(model), ...model.future] : model.future.slice(1),
             revision: model.revision + 1,
             group: "",
             announcement: undo ? "Undone." : "Redone.",
@@ -625,20 +540,14 @@ export const reduce = (
       return { ...model, source: message.value };
     case "ApplySource":
     case "Imported": {
-      if (
-        message._tag === "Imported" &&
-        message.expectedRevision !== model.revision
-      )
+      if (message._tag === "Imported" && message.expectedRevision !== model.revision)
         return {
           ...model,
           diagnostics: [
             "Import cancelled because the document changed while the file was loading.",
           ],
         };
-      if (
-        message._tag === "ApplySource" &&
-        model.sourceRevision !== model.revision
-      )
+      if (message._tag === "ApplySource" && model.sourceRevision !== model.revision)
         return {
           ...model,
           diagnostics: [
@@ -655,9 +564,7 @@ export const reduce = (
               {
                 document: result.value,
                 selection: caret(
-                  leaves(result.value).find(
-                    (node) => registry.get(node.type)?.kind === "text",
-                  )!.id,
+                  leaves(result.value).find((node) => registry.get(node.type)?.kind === "text")!.id,
                 ),
               },
               "Markdown applied.",
@@ -717,31 +624,33 @@ export const reduce = (
       return model;
   }
 };
-const ReadFile = Command.define("ReadEditorMarkdown", {
-  args: { file: File.File, expectedRevision: S.Number },
-  messages: [Message.Imported, Message.Failed],
-  execute: ({ file, expectedRevision }) =>
-    File.readAsText(file).pipe(
-      Effect.map((value) => Message.Imported({ value, expectedRevision })),
-      Effect.catch(() =>
-        Effect.succeed(
-          Message.Failed({ reason: "The Markdown file could not be read." }),
-        ),
-      ),
+const ReadFile = Command.make(
+  "ReadEditorMarkdown",
+  { args: { file: S.instanceOf(File), expectedRevision: S.Number } },
+  ({ file, expectedRevision }) =>
+    HtmlFiles.readAsText(file).pipe(
+      Effect.match({
+        onSuccess: (value) => Message.Imported({ value, expectedRevision }),
+        onFailure: () => Message.Failed({ reason: "The Markdown file could not be read." }),
+      }),
     ),
-});
+);
+
+export type EditorUpdateResult = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+  outMessage?: OutMessage;
+}>;
+
 export const updateWith =
   (registry: Registry) =>
-  (
-    model: Model,
-    message: Message,
-  ): Update.ReturnWithOutMessage<Model, Message, OutMessage> => {
+  (model: Model, message: Message): EditorUpdateResult => {
     if (message._tag === "Files" && model.editable) {
       const file = message.files[0];
-      if (file && File.size(file) <= 1000000)
+      if (file && file.size <= 1000000)
         return {
           model,
-          commands: [ReadFile({ file, expectedRevision: model.revision })],
+          commands: [ReadFile.make({ file, expectedRevision: model.revision })],
         };
       return {
         model: {

@@ -1,16 +1,27 @@
-import * as Listbox from "@foldkit/ui/listbox";
-import * as stylex from "@stylexjs/stylex";
 import { Check, ChevronDown } from "@lucide/icons";
-import { Option } from "effect";
-import type { HtmlBuilder } from "foldkit/html";
+import type { Component, View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { Select as KitSelect, type SelectChangeReason } from "effect/ui/kit";
 
+import { applyRoot, applySlot, type StyledConfig, type WithSlotProps } from "../catalog.shared";
 import { catalogStyles } from "../catalog.styles";
 import * as Icon from "../icon";
-import { fieldStyles } from "../styles";
-import { sxAttrs } from "../sx";
 import { statefulStyles as styles } from "../stateful.styles";
+import { fieldStyles } from "../styles";
+import { applySx } from "../sx";
+import * as Layer from "./layer";
 
-export * from "@foldkit/ui/listbox";
+export { Select as Headless, makeSelect } from "effect/ui/kit";
+export type {
+  SelectChangeReason as ChangeReason,
+  SelectEvents as Events,
+  SelectInteraction as Interaction,
+  SelectItem as HeadlessItem,
+  SelectProps as Props,
+  SelectValue as Value,
+} from "effect/ui/kit";
+
+export type Parts = Component.Headless.Parts<typeof KitSelect>;
 
 export type SelectOption<Value extends string> = Readonly<{
   value: Value;
@@ -18,62 +29,140 @@ export type SelectOption<Value extends string> = Readonly<{
   isDisabled?: boolean;
 }>;
 
-export type Bundle<Value extends string = string> = Listbox.Bundle<SelectOption<Value>, Value>;
-export type ViewInputs<Value extends string = string> = Listbox.ViewInputs<SelectOption<Value>, Value>;
+export type Slot = "root" | "trigger" | "backdrop" | "panel" | "item";
 
-export type StyledViewInputs<Value extends string> = Readonly<{
-  options: ReadonlyArray<SelectOption<Value>>;
-  value?: Value;
-  placeholder?: string;
-  ariaLabel: string;
-  isDisabled?: boolean;
-  isReadOnly?: boolean;
-  isInvalid?: boolean;
-  name?: string;
-  form?: string;
-  anchor?: Listbox.AnchorConfig;
-}>;
+export type ViewConfig<Message, Value extends string = string> = StyledConfig<Message> &
+  WithSlotProps<Message, Slot> &
+  Readonly<{
+    key?: string;
+    open: boolean;
+    options: ReadonlyArray<SelectOption<Value>>;
+    value?: Value | null;
+    placeholder?: string;
+    ariaLabel: string;
+    isDisabled?: boolean;
+    isReadOnly?: boolean;
+    isInvalid?: boolean;
+    required?: boolean;
+    name?: string;
+    form?: string;
+    id?: string;
+    modal?: boolean;
+    alignItemWithTrigger?: boolean;
+    anchor?: Layer.PositionerOptions;
+    onOpen?: (reason: SelectChangeReason) => Message | undefined;
+    onClose?: (reason: SelectChangeReason) => Message | undefined;
+    onSelect?: (value: Value | null, reason: SelectChangeReason) => Message | undefined;
+    onSettled?: (open: boolean) => Message | undefined;
+  }>;
 
-/** Create once per value type; the listbox owns focus/open state, the parent owns selection. */
-export const create = <Value extends string = string>(): Bundle<Value> => Listbox.create<SelectOption<Value>, Value>();
-
-export const styledViewInputs = <Message, Value extends string>(
-  config: StyledViewInputs<Value>,
-  h: HtmlBuilder<Message>,
-): ViewInputs<Value> => {
+/** Styled select backed by `effect/ui/kit`'s headless `Select`. */
+export const view = <Message, Value extends string = string>(
+  config: ViewConfig<Message, Value>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const position = Layer.anchor({
+    side: "bottom",
+    align: "start",
+    sideOffset: 4,
+    ...config.anchor,
+  });
   const selected = config.options.find((option) => option.value === config.value);
-  return {
-    items: config.options,
-    maybeSelectedValue: config.value === undefined ? Option.none() : Option.some(config.value),
-    itemToValue: (item) => item.value,
-    itemToSearchText: (item) => item.label,
-    isItemDisabled: (item) => item.isDisabled === true,
-    ariaLabel: config.ariaLabel,
-    ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
-    ...(config.isReadOnly === undefined ? {} : { isReadOnly: config.isReadOnly }),
-    ...(config.isInvalid === undefined ? {} : { isInvalid: config.isInvalid }),
-    ...(config.name === undefined ? {} : { name: config.name }),
-    ...(config.form === undefined ? {} : { form: config.form }),
-    anchor: config.anchor ?? { placement: "bottom-start", gap: 4, padding: 8 },
-    buttonContent: h.span(sxAttrs(h, styles.selectButton), [
-      selected?.label ?? config.placeholder ?? "Select an option",
-      Icon.view({ icon: ChevronDown, size: 14 }, h),
-    ]),
-    buttonClassName: stylex.props(fieldStyles.control, styles.selectButton,
-      config.isInvalid === true && fieldStyles.invalid).className ?? "",
-    itemsClassName: stylex.props(catalogStyles.floating, catalogStyles.menu,
-      styles.selectContent, styles.transition).className ?? "",
-    backdropClassName: stylex.props(styles.selectBackdrop).className ?? "",
-    className: stylex.props(styles.selectRoot).className ?? "",
-    itemToConfig: (item, context) => ({
-      // The engine accepts a class for each option. These recipes are static, with no inline values.
-      className: stylex.props(catalogStyles.menuItem, styles.selectItem,
-        context.isActive && styles.activeItem, context.isSelected && styles.selectedItem,
-        context.isDisabled && styles.disabled).className ?? "",
-      content: h.span(sxAttrs(h, styles.selectButton), [
-        item.label,
-        ...(context.isSelected ? [Icon.view({ icon: Check, size: 14 }, h)] : []),
-      ]),
-    }),
-  };
+
+  return KitSelect(h, {
+    ...(config.key === undefined ? {} : { key: config.key }),
+    props: {
+      ...position,
+      open: config.open,
+      items: config.options.map((option) => ({
+        value: option.value,
+        label: option.label,
+        ...(option.isDisabled === undefined ? {} : { disabled: option.isDisabled }),
+      })),
+      value: config.value ?? null,
+      placeholder: config.placeholder ?? "Select an option",
+      ...(config.isDisabled === undefined ? {} : { disabled: config.isDisabled }),
+      ...(config.isReadOnly === undefined ? {} : { readOnly: config.isReadOnly }),
+      ...(config.required === undefined ? {} : { required: config.required }),
+      ...(config.name === undefined ? {} : { name: config.name }),
+      ...(config.form === undefined ? {} : { form: config.form }),
+      ...(config.id === undefined ? {} : { id: config.id }),
+      ...(config.modal === undefined ? {} : { modal: config.modal }),
+      ...(config.alignItemWithTrigger === undefined
+        ? {}
+        : { alignItemWithTrigger: config.alignItemWithTrigger }),
+    },
+    onEmit: {
+      RequestedOpen: ({ reason }) => config.onOpen?.(reason),
+      RequestedClose: ({ reason }) => config.onClose?.(reason),
+      Picked: ({ value, reason }) =>
+        config.onSelect?.(typeof value === "string" ? (value as Value) : null, reason),
+      Settled: ({ open }) => config.onSettled?.(open),
+    },
+    view: (parts) => {
+      let trigger = parts
+        .trigger(h.button)
+        .attr("aria-label", config.ariaLabel)
+        .pipe(
+          applySlot(
+            config.slotProps?.trigger,
+            fieldStyles.control,
+            styles.selectButton,
+            config.isInvalid === true && fieldStyles.invalid,
+          ),
+        );
+      if (config.isInvalid === true) {
+        trigger = trigger.attr("aria-invalid", "true");
+      }
+
+      return h.div.pipe(applyRoot(config, styles.selectRoot)).children(
+        trigger.children(
+          parts.value(h.span).children(selected?.label ?? config.placeholder ?? "Select an option"),
+          parts.icon(h.span).children(Icon.view({ icon: ChevronDown, size: 14 }, h)),
+        ),
+        parts.backdrop(h.div).pipe(applySlot(config.slotProps?.backdrop, styles.selectBackdrop)),
+        parts.positioner(h.div).children(
+          parts
+            .popup(h.div)
+            .pipe(
+              applySlot(
+                config.slotProps?.panel,
+                catalogStyles.floating,
+                catalogStyles.menu,
+                styles.selectContent,
+                styles.transition,
+              ),
+            )
+            .children(
+              ...config.options.map((option) => {
+                const isActive = parts.highlighted === option.value;
+                const isSelected = parts.selected === option.value;
+                return parts
+                  .item({ element: h.div, value: option.value })
+                  .pipe(
+                    applySlot(
+                      config.slotProps?.item,
+                      catalogStyles.menuItem,
+                      styles.selectItem,
+                      isActive && styles.activeItem,
+                      isSelected && styles.selectedItem,
+                      option.isDisabled === true && styles.disabled,
+                    ),
+                  )
+                  .children(
+                    h.span
+                      .pipe(applySx(styles.selectButton))
+                      .children(
+                        parts.itemText(h.div).children(option.label),
+                        parts
+                          .itemIndicator({ element: h.span, value: option.value })
+                          ?.children(Icon.view({ icon: Check, size: 14 }, h)),
+                      ),
+                  );
+              }),
+            ),
+        ),
+      );
+    },
+  });
 };

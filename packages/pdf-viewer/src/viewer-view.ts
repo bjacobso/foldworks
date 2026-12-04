@@ -1,6 +1,6 @@
 import { Effect, Queue, Stream } from "effect";
-import { Mount } from "foldkit";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Mount, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
   ChevronLeft,
@@ -55,11 +55,11 @@ export type ViewConfig<ParentMessage> = Readonly<{
   toParentMessage: (message: Message) => ParentMessage;
   overlays?: ReadonlyArray<PdfOverlay<ParentMessage>>;
   /** Rendered between the toolbar and the pages, e.g. a "Synthetic preview" alert. */
-  banner?: Html;
+  banner?: View.Input<ParentMessage>;
   /** Text stamped faintly across every page. Decorative; pair it with a banner for screen readers. */
   watermark?: string;
   /** Extra toolbar controls rendered before the download button. */
-  actions?: ReadonlyArray<Html>;
+  actions?: ReadonlyArray<View.Input<ParentMessage>>;
   /** Accessible name for the viewer region. Defaults to "PDF viewer". */
   label?: string;
   showToolbar?: boolean;
@@ -75,148 +75,144 @@ const LOADING_PAGE_ASPECT = "612 / 792";
  * page that fills most of the viewport, and keep the viewport's center stable
  * when zoom changes the content size.
  */
-const ObserveScroller = Mount.defineStream("ObservePdfViewerScroller", {
-  messages: [Message.MeasuredViewport, Message.ScrolledToPage],
-  execute: ({ element }) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const scroller = element as HTMLElement;
-            let frame = 0;
-            let previousWidth = -1;
-            let previousPage = -1;
-            let anchorX = 0.5;
-            let anchorY = 0;
-            let atTop = true;
-            let content: Element | null = null;
+const ObserveScroller = Mount.makeStream("ObservePdfViewerScroller", {}, (element: HTMLElement) =>
+  Stream.callback<Message>((queue) =>
+    Effect.gen(function* () {
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const scroller = element;
+          let frame = 0;
+          let previousWidth = -1;
+          let previousPage = -1;
+          let anchorX = 0.5;
+          let anchorY = 0;
+          let atTop = true;
+          let content: Element | null = null;
 
-            const rememberAnchor = () => {
-              atTop = scroller.scrollTop <= 1;
-              anchorX =
-                scroller.scrollWidth === 0
-                  ? 0.5
-                  : (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth;
-              anchorY =
-                scroller.scrollHeight === 0
-                  ? 0
-                  : (scroller.scrollTop + scroller.clientHeight / 2) / scroller.scrollHeight;
-            };
+          const rememberAnchor = () => {
+            atTop = scroller.scrollTop <= 1;
+            anchorX =
+              scroller.scrollWidth === 0
+                ? 0.5
+                : (scroller.scrollLeft + scroller.clientWidth / 2) / scroller.scrollWidth;
+            anchorY =
+              scroller.scrollHeight === 0
+                ? 0
+                : (scroller.scrollTop + scroller.clientHeight / 2) / scroller.scrollHeight;
+          };
 
-            const reportPage = () => {
-              const viewport = scroller.getBoundingClientRect();
-              let best = -1;
-              let bestVisible = 0;
-              for (const page of Array.from(
-                scroller.querySelectorAll<HTMLElement>("[data-pdf-viewer-page]"),
-              )) {
-                const bounds = page.getBoundingClientRect();
-                const visible =
-                  Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top);
-                if (visible > bestVisible) {
-                  bestVisible = visible;
-                  best = Number(page.dataset.pdfViewerPage);
-                }
+          const reportPage = () => {
+            const viewport = scroller.getBoundingClientRect();
+            let best = -1;
+            let bestVisible = 0;
+            for (const page of Array.from(
+              scroller.querySelectorAll<HTMLElement>("[data-pdf-viewer-page]"),
+            )) {
+              const bounds = page.getBoundingClientRect();
+              const visible =
+                Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top);
+              if (visible > bestVisible) {
+                bestVisible = visible;
+                best = Number(page.dataset.pdfViewerPage);
               }
-              if (best >= 0 && best !== previousPage) {
-                previousPage = best;
-                Queue.offerUnsafe(queue, Message.ScrolledToPage({ pageIndex: best }));
-              }
-            };
+            }
+            if (best >= 0 && best !== previousPage) {
+              previousPage = best;
+              Queue.offerUnsafe(queue, Message.ScrolledToPage({ pageIndex: best }));
+            }
+          };
 
-            const reportWidth = () => {
-              const width = scroller.clientWidth;
-              if (width === previousWidth) return;
-              previousWidth = width;
-              Queue.offerUnsafe(queue, Message.MeasuredViewport({ width }));
-            };
+          const reportWidth = () => {
+            const width = scroller.clientWidth;
+            if (width === previousWidth) return;
+            previousWidth = width;
+            Queue.offerUnsafe(queue, Message.MeasuredViewport({ width }));
+          };
 
-            const onScroll = () => {
-              cancelAnimationFrame(frame);
-              frame = requestAnimationFrame(() => {
-                rememberAnchor();
-                reportPage();
-              });
-            };
-
-            const restoreAnchor = () => {
-              if (atTop) {
-                scroller.scrollTop = 0;
-              } else {
-                scroller.scrollTop = anchorY * scroller.scrollHeight - scroller.clientHeight / 2;
-              }
-              scroller.scrollLeft = anchorX * scroller.scrollWidth - scroller.clientWidth / 2;
+          const onScroll = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+              rememberAnchor();
               reportPage();
-            };
+            });
+          };
 
-            const scrollerObserver = new ResizeObserver(reportWidth);
-            const contentObserver = new ResizeObserver(restoreAnchor);
-            const observeContent = () => {
-              const next = scroller.firstElementChild;
-              if (next === content) return;
-              if (content !== null) contentObserver.unobserve(content);
-              content = next;
-              atTop = true;
-              previousPage = -1;
-              if (content !== null) contentObserver.observe(content);
-            };
-            const mutationObserver = new MutationObserver(observeContent);
+          const restoreAnchor = () => {
+            if (atTop) {
+              scroller.scrollTop = 0;
+            } else {
+              scroller.scrollTop = anchorY * scroller.scrollHeight - scroller.clientHeight / 2;
+            }
+            scroller.scrollLeft = anchorX * scroller.scrollWidth - scroller.clientWidth / 2;
+            reportPage();
+          };
 
-            scroller.addEventListener("scroll", onScroll, { passive: true });
-            scrollerObserver.observe(scroller);
-            mutationObserver.observe(scroller, { childList: true });
-            observeContent();
-            reportWidth();
-            return {
-              dispose: () => {
-                cancelAnimationFrame(frame);
-                scroller.removeEventListener("scroll", onScroll);
-                scrollerObserver.disconnect();
-                contentObserver.disconnect();
-                mutationObserver.disconnect();
-              },
-            };
-          }),
-          ({ dispose }) => Effect.sync(dispose),
-        );
-        return yield* Effect.never;
-      }),
-    ),
-});
+          const scrollerObserver = new ResizeObserver(reportWidth);
+          const contentObserver = new ResizeObserver(restoreAnchor);
+          const observeContent = () => {
+            const next = scroller.firstElementChild;
+            if (next === content) return;
+            if (content !== null) contentObserver.unobserve(content);
+            content = next;
+            atTop = true;
+            previousPage = -1;
+            if (content !== null) contentObserver.observe(content);
+          };
+          const mutationObserver = new MutationObserver(observeContent);
 
-const skeleton = <ParentMessage>(label: string, h: HtmlBuilder<ParentMessage>): Html =>
-  h.div(
-    [h.Class("fk-pdf-viewer__skeleton")],
-    [Skeleton.view({ label, width: "100%", height: "100%" }, h)],
-  );
+          scroller.addEventListener("scroll", onScroll, { passive: true });
+          scrollerObserver.observe(scroller);
+          mutationObserver.observe(scroller, { childList: true });
+          observeContent();
+          reportWidth();
+          return {
+            dispose: () => {
+              cancelAnimationFrame(frame);
+              scroller.removeEventListener("scroll", onScroll);
+              scrollerObserver.disconnect();
+              contentObserver.disconnect();
+              mutationObserver.disconnect();
+            },
+          };
+        }),
+        ({ dispose }) => Effect.sync(dispose),
+      );
+      return yield* Effect.never;
+    }),
+  ),
+);
+
+const skeleton = <ParentMessage>(
+  label: string,
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> =>
+  h.div
+    .class("fk-pdf-viewer__skeleton")
+    .children(Skeleton.view({ label, width: "100%", height: "100%" }, h));
 
 const overlayView = <ParentMessage>(
   page: ViewerPage,
   overlay: PdfOverlay<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
-  const attributes = [
-    h.Class("fk-pdf-viewer__overlay"),
-    h.Style(overlayPosition(page, overlay.rect)),
-    h.DataAttribute("pdf-overlay-key", overlay.key),
-    h.DataAttribute("tone", overlay.tone ?? "neutral"),
-    h.DataAttribute("selected", overlay.isSelected === true ? "true" : "false"),
-    ...(overlay.status === undefined ? [] : [h.DataAttribute("status", overlay.status)]),
-    h.Title(overlay.title ?? overlay.label),
-    h.AriaLabel(overlay.label),
-  ];
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
+  const applyCommon = <B extends { key: any; class: any; style: any; attr: any }>(el: B): B =>
+    el
+      .key(overlay.key)
+      .class("fk-pdf-viewer__overlay")
+      .style(overlayPosition(page, overlay.rect))
+      .attr("data-pdf-overlay-key", overlay.key)
+      .attr("data-tone", overlay.tone ?? "neutral")
+      .attr("data-selected", overlay.isSelected === true ? "true" : "false")
+      .attr("data-status", overlay.status)
+      .attr("title", overlay.title ?? overlay.label)
+      .attr("aria-label", overlay.label);
+
   return overlay.onClick === undefined
-    ? h.keyed("span")(overlay.key, [...attributes, h.Role("img")], [])
-    : h.keyed("button")(
-        overlay.key,
-        [
-          ...attributes,
-          h.Type("button"),
-          h.AriaPressed(overlay.isSelected === true ? "true" : "false"),
-          h.OnClick(overlay.onClick),
-        ],
-        [],
-      );
+    ? applyCommon(h.span).attr("role", "img")
+    : applyCommon(h.button)
+        .attr("type", "button")
+        .attr("aria-pressed", overlay.isSelected === true ? "true" : "false")
+        .on("click", overlay.onClick);
 };
 
 const pageView = <ParentMessage>(
@@ -225,8 +221,8 @@ const pageView = <ParentMessage>(
   pageCount: number,
   page: ViewerPage,
   overlays: ReadonlyArray<PdfOverlay<ParentMessage>>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const label = `Page ${page.pageIndex + 1} of ${pageCount}`;
   return pageSurface(
     {
@@ -243,30 +239,35 @@ const pageView = <ParentMessage>(
       },
       content: [
         page.image._tag === "Rendered"
-          ? h.img([
-              h.Class("fk-pdf-viewer__page-image"),
-              h.Src(page.image.url),
-              h.Alt(`${label} of ${name}`),
-              h.Draggable(false),
-            ])
+          ? h.img
+              .class("fk-pdf-viewer__page-image")
+              .attr("src", page.image.url)
+              .attr("alt", `${label} of ${name}`)
+              .attr("draggable", "false")
           : page.image._tag === "Failed"
-            ? h.div(
-                [h.Class("fk-pdf-viewer__page-error"), h.Role("alert")],
-                [
+            ? h.div
+                .class("fk-pdf-viewer__page-error")
+                .attr("role", "alert")
+                .children(
                   Icon.view({ icon: FileX, size: 18 }, h),
-                  h.span([], [`${label} could not be rendered. ${page.image.reason}`]),
-                ],
-              )
+                  h.span.children(`${label} could not be rendered. ${page.image.reason}`),
+                )
             : skeleton(`Rendering ${label.toLowerCase()}`, h),
-        config.watermark === undefined
-          ? h.empty
-          : h.span([h.Class("fk-pdf-viewer__watermark"), h.AriaHidden(true)], [config.watermark]),
-        overlays.length === 0
-          ? h.empty
-          : h.div(
-              [h.Class("fk-pdf-viewer__overlays")],
-              overlays.map((overlay) => overlayView(page, overlay, h)),
-            ),
+        ...(config.watermark === undefined
+          ? []
+          : [
+              h.span
+                .class("fk-pdf-viewer__watermark")
+                .attr("aria-hidden", "true")
+                .children(config.watermark),
+            ]),
+        ...(overlays.length === 0
+          ? []
+          : [
+              h.div
+                .class("fk-pdf-viewer__overlays")
+                .children(...overlays.map((overlay) => overlayView(page, overlay, h))),
+            ]),
       ],
     },
     h,
@@ -275,130 +276,119 @@ const pageView = <ParentMessage>(
 
 const toolbarView = <ParentMessage>(
   config: ViewConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { model, toParentMessage } = config;
   const ready = model.document._tag === "Ready" ? model.document : undefined;
   const pageCount = ready?.pages.length ?? 0;
   const zoom = effectiveZoomPercent(model);
   const name = model.document._tag === "Empty" ? "No document" : model.document.name;
-  return h.div(
-    [h.Class("fk-pdf-viewer__toolbar"), h.Role("toolbar"), h.AriaLabel("PDF controls")],
-    [
-      h.div(
-        [h.Class("fk-pdf-viewer__document")],
-        [
-          h.span(
-            [h.Class("fk-pdf-viewer__document-icon")],
-            [Icon.view({ icon: FileText, size: 15 }, h)],
-          ),
-          h.div(
-            [],
-            [
-              h.strong([h.Title(name)], [name]),
-              h.span(
-                [],
-                [
-                  ready === undefined
-                    ? model.document._tag === "Loading"
-                      ? "Opening…"
-                      : ""
-                    : `${pageCount} page${pageCount === 1 ? "" : "s"}`,
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-      h.div(
-        [h.Class("fk-pdf-viewer__controls")],
-        [
-          Button.view(
-            {
-              icon: ChevronLeft,
-              ariaLabel: "Previous page",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: ready === undefined || model.currentPageIndex <= 0,
-              onClick: toParentMessage(
-                Message.RequestedPage({ pageIndex: model.currentPageIndex - 1 }),
-              ),
-            },
-            h,
-          ),
-          h.span(
-            [h.Class("fk-pdf-viewer__page-label")],
-            [
+  return h.div
+    .class("fk-pdf-viewer__toolbar")
+    .attr("role", "toolbar")
+    .attr("aria-label", "PDF controls")
+    .children(
+      h.div
+        .class("fk-pdf-viewer__document")
+        .children(
+          h.span
+            .class("fk-pdf-viewer__document-icon")
+            .children(Icon.view({ icon: FileText, size: 15 }, h)),
+          h.div.children(
+            h.strong.attr("title", name).children(name),
+            h.span.children(
               ready === undefined
-                ? "Page – of –"
-                : `Page ${model.currentPageIndex + 1} of ${pageCount}`,
-            ],
+                ? model.document._tag === "Loading"
+                  ? "Opening…"
+                  : ""
+                : `${pageCount} page${pageCount === 1 ? "" : "s"}`,
+            ),
           ),
-          Button.view(
-            {
-              icon: ChevronRight,
-              ariaLabel: "Next page",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: ready === undefined || model.currentPageIndex >= pageCount - 1,
-              onClick: toParentMessage(
-                Message.RequestedPage({ pageIndex: model.currentPageIndex + 1 }),
-              ),
-            },
-            h,
+        ),
+      h.div.class("fk-pdf-viewer__controls").children(
+        Button.view(
+          {
+            icon: ChevronLeft,
+            ariaLabel: "Previous page",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: ready === undefined || model.currentPageIndex <= 0,
+            onClick: toParentMessage(
+              Message.RequestedPage({ pageIndex: model.currentPageIndex - 1 }),
+            ),
+          },
+          h,
+        ),
+        h.span
+          .class("fk-pdf-viewer__page-label")
+          .children(
+            ready === undefined
+              ? "Page – of –"
+              : `Page ${model.currentPageIndex + 1} of ${pageCount}`,
           ),
-          h.span([h.Class("fk-pdf-viewer__divider"), h.AriaHidden(true)], []),
-          Button.view(
-            {
-              icon: ZoomOut,
-              ariaLabel: "Zoom out",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: Math.round(zoom) <= MIN_ZOOM_PERCENT,
-              onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "out") })),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              label: `${Math.round(zoom)}%`,
-              ariaLabel: `Zoom ${Math.round(zoom)} percent. Reset to 100 percent`,
-              variant: "ghost",
-              size: "sm",
-              onClick: toParentMessage(Message.ChangedZoom({ percent: 100 })),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              icon: ZoomIn,
-              ariaLabel: "Zoom in",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: Math.round(zoom) >= MAX_ZOOM_PERCENT,
-              onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "in") })),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              label: "Fit width",
-              icon: MoveHorizontal,
-              variant: model.zoom._tag === "FitWidth" ? "secondary" : "ghost",
-              size: "sm",
-              onClick: toParentMessage(Message.SelectedFitWidth()),
-            },
-            h,
-          ),
-        ],
+        Button.view(
+          {
+            icon: ChevronRight,
+            ariaLabel: "Next page",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: ready === undefined || model.currentPageIndex >= pageCount - 1,
+            onClick: toParentMessage(
+              Message.RequestedPage({ pageIndex: model.currentPageIndex + 1 }),
+            ),
+          },
+          h,
+        ),
+        h.span.class("fk-pdf-viewer__divider").attr("aria-hidden", "true"),
+        Button.view(
+          {
+            icon: ZoomOut,
+            ariaLabel: "Zoom out",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: Math.round(zoom) <= MIN_ZOOM_PERCENT,
+            onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "out") })),
+          },
+          h,
+        ),
+        Button.view(
+          {
+            label: `${Math.round(zoom)}%`,
+            ariaLabel: `Zoom ${Math.round(zoom)} percent. Reset to 100 percent`,
+            variant: "ghost",
+            size: "sm",
+            onClick: toParentMessage(Message.ChangedZoom({ percent: 100 })),
+          },
+          h,
+        ),
+        Button.view(
+          {
+            icon: ZoomIn,
+            ariaLabel: "Zoom in",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: Math.round(zoom) >= MAX_ZOOM_PERCENT,
+            onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "in") })),
+          },
+          h,
+        ),
+        Button.view(
+          {
+            label: "Fit width",
+            icon: MoveHorizontal,
+            variant: model.zoom._tag === "FitWidth" ? "secondary" : "ghost",
+            size: "sm",
+            onClick: toParentMessage(Message.SelectedFitWidth()),
+          },
+          h,
+        ),
       ),
-      h.div(
-        [h.Class("fk-pdf-viewer__actions")],
-        [
-          ...(config.actions ?? []),
-          config.showDownload === false
-            ? h.empty
-            : Button.view(
+      h.div.class("fk-pdf-viewer__actions").children(
+        ...(config.actions ?? []),
+        ...(config.showDownload === false
+          ? []
+          : [
+              Button.view(
                 {
                   label: "Download",
                   icon: Download,
@@ -409,38 +399,35 @@ const toolbarView = <ParentMessage>(
                 },
                 h,
               ),
-        ],
+            ]),
       ),
-    ],
-  );
+    );
 };
 
 const contentView = <ParentMessage>(
   config: ViewConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { model } = config;
   switch (model.document._tag) {
     case "Empty":
-      return h.div(
-        [h.Class("fk-pdf-viewer__state")],
-        [
-          Empty.view(
-            {
-              title: config.emptyTitle ?? "No PDF loaded",
-              ...(config.emptyDescription === undefined
-                ? {}
-                : { description: config.emptyDescription }),
-              media: Icon.view({ icon: FileText, size: 20 }, h),
-            },
-            h,
-          ),
-        ],
+      return h.div.class("fk-pdf-viewer__state").children(
+        Empty.view(
+          {
+            title: config.emptyTitle ?? "No PDF loaded",
+            ...(config.emptyDescription === undefined
+              ? {}
+              : { description: config.emptyDescription }),
+            media: Icon.view({ icon: FileText, size: 20 }, h),
+          },
+          h,
+        ),
       );
     case "Failed":
-      return h.div(
-        [h.Class("fk-pdf-viewer__state"), h.Role("alert")],
-        [
+      return h.div
+        .class("fk-pdf-viewer__state")
+        .attr("role", "alert")
+        .children(
           Empty.view(
             {
               title: "That PDF did not open",
@@ -449,83 +436,79 @@ const contentView = <ParentMessage>(
             },
             h,
           ),
-        ],
-      );
+        );
     case "Loading":
       // Keyed by revision so each new document starts scrolled to the top.
-      return h.keyed("div")(
-        `document-${model.revision}`,
-        [h.Class("fk-pdf-viewer__pages")],
-        [
-          h.div(
-            [
-              h.Class("fk-pdf-viewer__page"),
-              h.DataAttribute("state", "pending"),
-              h.Style({
-                width: `${pageDisplayWidth(model, { width: 612 })}px`,
-                aspectRatio: LOADING_PAGE_ASPECT,
-              }),
-            ],
-            [skeleton(`Opening ${model.document.name}`, h)],
-          ),
-        ],
-      );
+      return h.div
+        .key(`document-${model.revision}`)
+        .class("fk-pdf-viewer__pages")
+        .children(
+          h.div
+            .class("fk-pdf-viewer__page")
+            .attr("data-state", "pending")
+            .style({
+              width: `${pageDisplayWidth(model, { width: 612 })}px`,
+              aspectRatio: LOADING_PAGE_ASPECT,
+            })
+            .children(skeleton(`Opening ${model.document.name}`, h)),
+        );
     case "Ready": {
       const document = model.document;
       const overlays = config.overlays ?? [];
-      return h.keyed("div")(
-        `document-${model.revision}`,
-        [h.Class("fk-pdf-viewer__pages")],
-        document.pages.map((page) =>
-          pageView(
-            config,
-            document.name,
-            document.pages.length,
-            page,
-            overlays.filter((overlay) => overlay.pageIndex === page.pageIndex),
-            h,
+      return h.div
+        .key(`document-${model.revision}`)
+        .class("fk-pdf-viewer__pages")
+        .children(
+          ...document.pages.map((page) =>
+            pageView(
+              config,
+              document.name,
+              document.pages.length,
+              page,
+              overlays.filter((overlay) => overlay.pageIndex === page.pageIndex),
+              h,
+            ),
           ),
-        ),
-      );
+        );
     }
   }
 };
 
 export const view = <ParentMessage>(
   config: ViewConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html =>
-  h.section(
-    [
-      h.Class("fk-pdf-viewer"),
-      h.Id(config.model.id),
-      h.AriaLabel(config.label ?? "PDF viewer"),
-      h.DataAttribute("document-state", config.model.document._tag.toLowerCase()),
-    ],
-    [
-      config.showToolbar === false ? h.empty : toolbarView(config, h),
-      config.banner === undefined
-        ? h.empty
-        : h.div([h.Class("fk-pdf-viewer__banner")], [config.banner]),
-      h.div(
-        [
-          h.Class("fk-pdf-viewer__scroller"),
-          h.DataAttribute("pdf-viewer-scroller", "true"),
-          h.Tabindex(0),
-          h.AriaLabel(
-            config.model.document._tag === "Ready"
-              ? `${config.model.document.name} pages`
-              : "PDF pages",
-          ),
-          h.AriaBusy(
-            config.model.document._tag === "Loading" ||
-              (config.model.document._tag === "Ready" &&
-                config.model.document.pages.some((page) => page.image._tag === "Pending")),
-          ),
-          h.OnMount(Mount.mapMessage(ObserveScroller(), config.toParentMessage)),
-        ],
-        [contentView(config, h)],
-      ),
-      h.div([h.Class("fk-pdf-viewer__sr-only"), h.AriaLive("polite")], [config.model.announcement]),
-    ],
-  );
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
+  const isBusy =
+    config.model.document._tag === "Loading" ||
+    (config.model.document._tag === "Ready" &&
+      config.model.document.pages.some((page) => page.image._tag === "Pending"));
+
+  return h.section
+    .class("fk-pdf-viewer")
+    .attr("id", config.model.id)
+    .attr("aria-label", config.label ?? "PDF viewer")
+    .attr("data-document-state", config.model.document._tag.toLowerCase())
+    .children(
+      ...(config.showToolbar === false ? [] : [toolbarView(config, h)]),
+      ...(config.banner === undefined
+        ? []
+        : [h.div.class("fk-pdf-viewer__banner").children(config.banner)]),
+      h.div
+        .class("fk-pdf-viewer__scroller")
+        .attr("data-pdf-viewer-scroller", "true")
+        .attr("tabindex", "0")
+        .attr(
+          "aria-label",
+          config.model.document._tag === "Ready"
+            ? `${config.model.document.name} pages`
+            : "PDF pages",
+        )
+        .attr("aria-busy", isBusy ? "true" : "false")
+        .onMount(Mount.map(ObserveScroller(), config.toParentMessage))
+        .children(contentView(config, h)),
+      h.div
+        .class("fk-pdf-viewer__sr-only")
+        .attr("aria-live", "polite")
+        .children(config.model.announcement),
+    );
+};

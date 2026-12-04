@@ -1,6 +1,6 @@
 import { Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
   ArrowUpRight,
@@ -45,6 +45,7 @@ import {
 } from "@foldworks/diagram";
 import { History } from "@foldworks/history";
 import {
+  applySx,
   Button as UiButton,
   Field as UiField,
   Icon as UiIcon,
@@ -66,7 +67,7 @@ import {
 } from "./machine";
 import { Message } from "./message";
 import type { Model } from "./model";
-import { className, styles } from "./styles";
+import { styles } from "./styles";
 import {
   currentDocument,
   currentMachineId,
@@ -171,7 +172,11 @@ const edgeAnchor = (edge: SceneEdge): Point =>
 const attachmentTarget = (scene: DiagramScene, id: string): Rect | Point | undefined =>
   scene.nodes.get(id) ?? scene.edges.find((edge) => edge.id === id)?.labelPosition;
 
-const edgeLayerView = (model: Model, derived: Derived, h: HtmlBuilder<Message>): Html => {
+const edgeLayerView = (
+  model: Model,
+  derived: Derived,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { document, scene } = derived;
   const simulating = model.mode === "Simulate";
   const attachments = scene.annotations.flatMap((annotation) =>
@@ -182,10 +187,10 @@ const edgeLayerView = (model: Model, derived: Derived, h: HtmlBuilder<Message>):
       const from = boundaryPoint(annotation, targetCenter);
       const to = "width" in target ? boundaryPoint(target, rectCenter(annotation)) : target;
       return [
-        h.keyed("path")(`attachment:${annotation.id}:${targetId}`, [
-          h.D(`M ${from.x} ${from.y} L ${to.x} ${to.y}`),
-          h.Class(className(styles.attachment)),
-        ]),
+        h.path
+          .key(`attachment:${annotation.id}:${targetId}`)
+          .attr("d", `M ${from.x} ${from.y} L ${to.x} ${to.y}`)
+          .pipe(applySx(styles.attachment)),
       ];
     }),
   );
@@ -195,50 +200,49 @@ const edgeLayerView = (model: Model, derived: Derived, h: HtmlBuilder<Message>):
     if (transition === undefined) return [];
     const isSelected = Diagram.isSelected(model.canvas, edge.id);
     const isEnabled = derived.enabled.has(edge.id);
-    const tone = className(
-      styles.edgePath,
-      isSelected && styles.edgeSelected,
-      isEnabled && styles.edgeEnabled,
-      simulating && !isEnabled && styles.edgeDimmed,
-    );
     const anchor = edgeAnchor(edge);
     return [
-      h.keyed("path")(`edge:${edge.id}`, [
-        h.D(edgePath(edge)),
-        h.Class(tone),
-        h.DataAttribute("edge-id", edge.id),
-      ]),
-      h.keyed("path")(`arrow:${edge.id}`, [
-        h.D(arrowHead(edge.points)),
-        h.Class(
-          className(
+      h.path
+        .key(`edge:${edge.id}`)
+        .attr("d", edgePath(edge))
+        .pipe(
+          applySx(
+            styles.edgePath,
+            isSelected && styles.edgeSelected,
+            isEnabled && styles.edgeEnabled,
+            simulating && !isEnabled && styles.edgeDimmed,
+          ),
+        )
+        .attr("data-edge-id", edge.id),
+      h.path
+        .key(`arrow:${edge.id}`)
+        .attr("d", arrowHead(edge.points))
+        .pipe(
+          applySx(
             styles.edgeArrow,
             isSelected && styles.arrowSelected,
             isEnabled && styles.arrowEnabled,
             simulating && !isEnabled && styles.edgeDimmed,
           ),
         ),
-      ]),
-      h.keyed("path")(`hit:${edge.id}`, [
-        h.D(edgePath(edge)),
-        h.Class(className(styles.edgeHit)),
-        h.OnPointerDown((_pointerType, button, _screenX, _screenY, _timeStamp, clientX, clientY) =>
-          button === 0
-            ? Option.some(
-                toCanvasMessage(
-                  Diagram.Message.PressedElement({
-                    id: edge.id,
-                    isMovable: false,
-                    clientX,
-                    clientY,
-                    anchorX: anchor.x,
-                    anchorY: anchor.y,
-                  }),
-                ),
+      h.path
+        .key(`hit:${edge.id}`)
+        .attr("d", edgePath(edge))
+        .pipe(applySx(styles.edgeHit))
+        .on("pointerdown", (event) =>
+          event.button === 0
+            ? toCanvasMessage(
+                Diagram.Message.PressedElement({
+                  id: edge.id,
+                  isMovable: false,
+                  clientX: event.x,
+                  clientY: event.y,
+                  anchorX: anchor.x,
+                  anchorY: anchor.y,
+                }),
               )
-            : Option.none(),
+            : undefined,
         ),
-      ]),
     ];
   });
 
@@ -247,17 +251,18 @@ const edgeLayerView = (model: Model, derived: Derived, h: HtmlBuilder<Message>):
     connection === undefined
       ? []
       : [
-          h.keyed("path")("connection-preview", [
-            h.D(
+          h.path
+            .key("connection-preview")
+            .attr(
+              "d",
               `M ${connection.from.x} ${connection.from.y} L ${connection.to.x} ${connection.to.y}`,
-            ),
-            h.Class(
-              className(
+            )
+            .pipe(
+              applySx(
                 styles.preview,
                 connection.targetId !== undefined && !connection.isValid && styles.previewInvalid,
               ),
             ),
-          ]),
         ];
 
   // Size the layer to the scene (plus room for the connection preview) so
@@ -269,17 +274,14 @@ const edgeLayerView = (model: Model, derived: Derived, h: HtmlBuilder<Message>):
       : (unionRects([scene.bounds, { ...connection.to, width: 0, height: 0 }]) ?? scene.bounds),
     pad,
   );
-  return h.svg(
-    [
-      h.Class(className(styles.edgeLayer)),
-      h.ViewBox(`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`),
-      h.Width(`${bounds.width}`),
-      h.Height(`${bounds.height}`),
-      h.Style({ transform: `translate(${bounds.x}px, ${bounds.y}px)` }),
-      h.AriaHidden(true),
-    ],
-    [...attachments, ...edges, ...preview],
-  );
+  return h.svg
+    .pipe(applySx(styles.edgeLayer))
+    .attr("viewBox", `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`)
+    .attr("width", `${bounds.width}`)
+    .attr("height", `${bounds.height}`)
+    .style({ transform: `translate(${bounds.x}px, ${bounds.y}px)` })
+    .attr("aria-hidden", "true")
+    .children(...attachments, ...edges, ...preview);
 };
 
 const portAnchor = (model: Model, node: SceneNode): Point =>
@@ -290,8 +292,8 @@ const stateView = (
   derived: Derived,
   sceneNode: SceneNode,
   state: StateNode,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { kind, name } = state.data;
   const editing = model.mode === "Edit";
   const isSelected = Diagram.isSelected(model.canvas, state.id);
@@ -307,371 +309,329 @@ const stateView = (
     kind === "initial" || kind === "final"
       ? []
       : [
-          h.div(
-            [h.Class(className(isContainer ? styles.containerHeader : styles.nodeHeader))],
-            [
-              h.span([h.Class(className(styles.nodeName))], [name]),
-              kind === "submachine"
-                ? h.button(
-                    [
-                      h.Type("button"),
-                      h.Class(className(styles.openButton)),
-                      h.AriaLabel(`Open ${machine?.name ?? "submachine"}`),
-                      h.OnClick(Message.ClickedOpenSubmachine({ stateId: state.id })),
-                    ],
-                    [`Open ${machine?.name ?? ""}`.trim()],
-                  )
-                : h.span(
-                    [h.Class(className(styles.nodeKind))],
-                    [kind === "atomic" ? "" : kind === "parallel" ? "parallel" : "compound"],
-                  ),
-            ],
+          h.div.pipe(applySx(isContainer ? styles.containerHeader : styles.nodeHeader)).children(
+            h.span.pipe(applySx(styles.nodeName)).children(name),
+            kind === "submachine"
+              ? h.button
+                  .pipe(applySx(styles.openButton))
+                  .attr("type", "button")
+                  .attr("aria-label", `Open ${machine?.name ?? "submachine"}`)
+                  .on("click", Message.ClickedOpenSubmachine({ stateId: state.id }))
+                  .children(`Open ${machine?.name ?? ""}`.trim())
+              : h.span
+                  .pipe(applySx(styles.nodeKind))
+                  .children(kind === "atomic" ? "" : kind === "parallel" ? "parallel" : "compound"),
           ),
         ];
   const port =
     editing && kind !== "final"
       ? [
-          h.span(
-            [
-              h.Class(className(styles.port, isSelected && styles.portVisible)),
-              h.Style({
-                left: model.direction === "Down" ? "50%" : "100%",
-                top: model.direction === "Down" ? "100%" : "50%",
+          h.span
+            .pipe(applySx(styles.port, isSelected && styles.portVisible))
+            .style({
+              left: model.direction === "Down" ? "50%" : "100%",
+              top: model.direction === "Down" ? "100%" : "50%",
+            })
+            .pipe(
+              Diagram.portAttributes({
+                model: model.canvas,
+                toParentMessage: toCanvasMessage,
+                source: { nodeId: state.id },
+                anchor: portPoint,
+                label: `Drag to add a transition from ${name}`,
               }),
-              ...Diagram.portAttributes(
-                {
-                  model: model.canvas,
-                  toParentMessage: toCanvasMessage,
-                  source: { nodeId: state.id },
-                  anchor: portPoint,
-                  label: `Drag to add a transition from ${name}`,
-                },
-                h,
-              ),
-            ],
-            [],
-          ),
+            ),
         ]
       : [];
 
-  return h.keyed("div")(
-    `state:${state.id}`,
-    [
-      h.Class(
-        className(
-          styles.node,
-          isContainer && styles.container,
-          kind === "parallel" && styles.parallel,
-          kind === "submachine" && styles.submachine,
-          kind === "initial" && styles.pseudo,
-          kind === "final" && styles.final,
-          isSelected && styles.selected,
-          derived.dragging.has(state.id) && styles.dragging,
-          derived.dropTargetId === state.id && styles.dropTarget,
-          connection?.targetId === state.id &&
-            (connection.isValid ? styles.connectTarget : styles.connectInvalid),
-          isActive && (isContainer ? styles.activeContainer : styles.active),
-        ),
+  return h.div
+    .key(`state:${state.id}`)
+    .pipe(
+      applySx(
+        styles.node,
+        isContainer && styles.container,
+        kind === "parallel" && styles.parallel,
+        kind === "submachine" && styles.submachine,
+        kind === "initial" && styles.pseudo,
+        kind === "final" && styles.final,
+        isSelected && styles.selected,
+        derived.dragging.has(state.id) && styles.dragging,
+        derived.dropTargetId === state.id && styles.dropTarget,
+        connection?.targetId === state.id &&
+          (connection.isValid ? styles.connectTarget : styles.connectInvalid),
+        isActive && (isContainer ? styles.activeContainer : styles.active),
       ),
-      h.Style({
-        height: `${sceneNode.height}px`,
-        transform: `translate(${sceneNode.x}px, ${sceneNode.y}px)`,
-        width: `${sceneNode.width}px`,
+    )
+    .style({
+      height: `${sceneNode.height}px`,
+      transform: `translate(${sceneNode.x}px, ${sceneNode.y}px)`,
+      width: `${sceneNode.width}px`,
+    })
+    .attr("data-state-id", state.id)
+    .attr("data-state-kind", kind)
+    .attr("data-active", isActive ? "true" : "false")
+    .pipe(
+      Diagram.elementAttributes({
+        model: model.canvas,
+        toParentMessage: toCanvasMessage,
+        id: state.id,
+        anchor: rectCenter(sceneNode),
+        isMovable: editing,
+        label: `${labelForKind(kind)}: ${name}${isActive ? ", active" : ""}`,
       }),
-      h.DataAttribute("state-id", state.id),
-      h.DataAttribute("state-kind", kind),
-      h.DataAttribute("active", isActive ? "true" : "false"),
-      ...Diagram.elementAttributes(
-        {
-          model: model.canvas,
-          toParentMessage: toCanvasMessage,
-          id: state.id,
-          anchor: rectCenter(sceneNode),
-          isMovable: editing,
-          label: `${labelForKind(kind)}: ${name}${isActive ? ", active" : ""}`,
-        },
-        h,
-      ),
-    ],
-    [...header, ...port],
-  );
+    )
+    .children(...header, ...port);
 };
 
 const labelView = (
   model: Model,
   derived: Derived,
   edge: SceneEdge,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Input<Message> => {
   const transition = findEdge(derived.document, edge.id);
   if (
     transition === undefined ||
     (transition.data.event === "" && transition.data.guard === undefined)
   ) {
-    return h.empty;
+    return null;
   }
   const anchor = edgeAnchor(edge);
   const isEnabled = derived.enabled.has(edge.id);
-  return h.keyed("div")(
-    `label:${edge.id}`,
-    [
-      h.Class(
-        className(
-          styles.label,
-          Diagram.isSelected(model.canvas, edge.id) && styles.labelSelected,
-          isEnabled && styles.labelEnabled,
-        ),
+  return h.div
+    .key(`label:${edge.id}`)
+    .pipe(
+      applySx(
+        styles.label,
+        Diagram.isSelected(model.canvas, edge.id) && styles.labelSelected,
+        isEnabled && styles.labelEnabled,
       ),
-      h.Style({ transform: `translate(${anchor.x}px, ${anchor.y}px) translate(-50%, -50%)` }),
-      h.DataAttribute("transition-id", edge.id),
-      h.DataAttribute("enabled", isEnabled ? "true" : "false"),
-      ...Diagram.elementAttributes(
-        {
-          model: model.canvas,
-          toParentMessage: toCanvasMessage,
-          id: edge.id,
-          anchor,
-          isMovable: false,
-          label: `Transition ${transition.data.event}${isEnabled ? ", enabled. Press Enter to fire." : ""}`,
-        },
-        h,
-      ),
-    ],
-    [
+    )
+    .style({ transform: `translate(${anchor.x}px, ${anchor.y}px) translate(-50%, -50%)` })
+    .attr("data-transition-id", edge.id)
+    .attr("data-enabled", isEnabled ? "true" : "false")
+    .pipe(
+      Diagram.elementAttributes({
+        model: model.canvas,
+        toParentMessage: toCanvasMessage,
+        id: edge.id,
+        anchor,
+        isMovable: false,
+        label: `Transition ${transition.data.event}${isEnabled ? ", enabled. Press Enter to fire." : ""}`,
+      }),
+    )
+    .children(
       transition.data.event,
       transition.data.guard === undefined
-        ? h.empty
-        : h.span([h.Class(className(styles.guard))], [`[${transition.data.guard}]`]),
-    ],
-  );
+        ? null
+        : h.span.pipe(applySx(styles.guard)).children(`[${transition.data.guard}]`),
+    );
 };
 
 const noteView = (
   model: Model,
   derived: Derived,
   annotation: DiagramScene["annotations"][number],
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Input<Message> => {
   const note = findAnnotation(derived.document, annotation.id);
-  if (note === undefined) return h.empty;
-  return h.keyed("div")(
-    `note:${annotation.id}`,
-    [
-      h.Class(
-        className(
-          styles.note,
-          Diagram.isSelected(model.canvas, annotation.id) && styles.selected,
-          derived.dragging.has(annotation.id) && styles.dragging,
-        ),
+  if (note === undefined) return null;
+  return h.div
+    .key(`note:${annotation.id}`)
+    .pipe(
+      applySx(
+        styles.note,
+        Diagram.isSelected(model.canvas, annotation.id) && styles.selected,
+        derived.dragging.has(annotation.id) && styles.dragging,
       ),
-      h.Style({
-        height: `${annotation.height}px`,
-        transform: `translate(${annotation.x}px, ${annotation.y}px)`,
-        width: `${annotation.width}px`,
+    )
+    .style({
+      height: `${annotation.height}px`,
+      transform: `translate(${annotation.x}px, ${annotation.y}px)`,
+      width: `${annotation.width}px`,
+    })
+    .attr("data-note-id", annotation.id)
+    .pipe(
+      Diagram.elementAttributes({
+        model: model.canvas,
+        toParentMessage: toCanvasMessage,
+        id: annotation.id,
+        anchor: rectCenter(annotation),
+        isMovable: model.mode === "Edit",
+        label: `Note: ${note.data.text}`,
       }),
-      h.DataAttribute("note-id", annotation.id),
-      ...Diagram.elementAttributes(
-        {
-          model: model.canvas,
-          toParentMessage: toCanvasMessage,
-          id: annotation.id,
-          anchor: rectCenter(annotation),
-          isMovable: model.mode === "Edit",
-          label: `Note: ${note.data.text}`,
-        },
-        h,
-      ),
-    ],
-    [note.data.text],
-  );
+    )
+    .children(note.data.text);
 };
 
-const zoomBarView = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [h.Class(className(styles.zoomBar))],
-    [
-      UiButton.view(
-        {
-          icon: ZoomOut,
-          ariaLabel: "Zoom out",
-          variant: "ghost",
-          size: "icon",
-          onClick: toCanvasMessage(Diagram.Message.ClickedZoomOut()),
-        },
-        h,
-      ),
-      h.span(
-        [h.Class(className(styles.zoomValue))],
-        [`${Math.round(model.canvas.viewport.zoom * 100)}%`],
-      ),
-      UiButton.view(
-        {
-          icon: ZoomIn,
-          ariaLabel: "Zoom in",
-          variant: "ghost",
-          size: "icon",
-          onClick: toCanvasMessage(Diagram.Message.ClickedZoomIn()),
-        },
-        h,
-      ),
-      UiButton.view(
-        {
-          icon: Maximize2,
-          ariaLabel: "Fit to view",
-          variant: "ghost",
-          size: "icon",
-          onClick: Message.ClickedFit(),
-          attributes: [h.Title("Fit to view")],
-        },
-        h,
-      ),
-    ],
+const zoomBarView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(styles.zoomBar)).children(
+    UiButton.view(
+      {
+        icon: ZoomOut,
+        ariaLabel: "Zoom out",
+        variant: "ghost",
+        size: "icon",
+        onClick: toCanvasMessage(Diagram.Message.ClickedZoomOut()),
+      },
+      h,
+    ),
+    h.span
+      .pipe(applySx(styles.zoomValue))
+      .children(`${Math.round(model.canvas.viewport.zoom * 100)}%`),
+    UiButton.view(
+      {
+        icon: ZoomIn,
+        ariaLabel: "Zoom in",
+        variant: "ghost",
+        size: "icon",
+        onClick: toCanvasMessage(Diagram.Message.ClickedZoomIn()),
+      },
+      h,
+    ),
+    UiButton.view(
+      {
+        icon: Maximize2,
+        ariaLabel: "Fit to view",
+        variant: "ghost",
+        size: "icon",
+        onClick: Message.ClickedFit(),
+        attrs: { title: "Fit to view" },
+      },
+      h,
+    ),
   );
 
-const breadcrumbsView = (model: Model, derived: Derived, h: HtmlBuilder<Message>): Html => {
+const breadcrumbsView = (
+  model: Model,
+  derived: Derived,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const states = derived.document.nodes.filter((node) => node.data.kind !== "initial").length;
-  return h.nav(
-    [h.Class(className(styles.breadcrumbs)), h.AriaLabel("Machine path")],
-    [
+  return h.nav
+    .pipe(applySx(styles.breadcrumbs))
+    .attr("aria-label", "Machine path")
+    .children(
       ...model.path.flatMap((machineId, index) => {
         const machine = findMachine(model.library, machineId);
         const isCurrent = index === model.path.length - 1;
+        const crumb = h.button
+          .pipe(applySx(styles.crumb, isCurrent && styles.crumbCurrent))
+          .attr("type", "button");
         return [
           index === 0
-            ? h.empty
-            : h.span(
-                [h.Class(className(styles.crumbSeparator)), h.AriaHidden(true)],
-                [UiIcon.view({ icon: ChevronRight, size: 12 }, h)],
-              ),
-          h.button(
-            [
-              h.Type("button"),
-              h.Class(className(styles.crumb, isCurrent && styles.crumbCurrent)),
-              ...(isCurrent
-                ? [h.AriaCurrent("page")]
-                : [h.OnClick(Message.ClickedBreadcrumb({ index }))]),
-            ],
-            [machine?.name ?? machineId],
-          ),
+            ? null
+            : h.span
+                .pipe(applySx(styles.crumbSeparator))
+                .attr("aria-hidden", "true")
+                .children(UiIcon.view({ icon: ChevronRight, size: 12 }, h)),
+          (isCurrent
+            ? crumb.attr("aria-current", "page")
+            : crumb.on("click", Message.ClickedBreadcrumb({ index }))
+          ).children(machine?.name ?? machineId),
         ];
       }),
-      h.span(
-        [h.Class(className(styles.crumbMeta))],
-        [
+      h.span
+        .pipe(applySx(styles.crumbMeta))
+        .children(
           `${states} states · ${derived.document.edges.length} transitions · ${derived.document.annotations.length} notes`,
-        ],
-      ),
-    ],
-  );
+        ),
+    );
 };
 
-const canvasView = (model: Model, derived: Derived, h: HtmlBuilder<Message>): Html => {
+const canvasView = (model: Model, derived: Derived, h: Html.H<Message>): View.Content<Message> => {
   const nodes = paintOrder(derived.scene).flatMap((sceneNode) => {
     const state = findNode(derived.document, sceneNode.id);
     return state === undefined ? [] : [stateView(model, derived, sceneNode, state, h)];
   });
-  return h.div(
-    [h.Class(className(styles.stage))],
-    [
-      breadcrumbsView(model, derived, h),
-      h.div(
-        [
-          h.Class(
-            className(
-              styles.viewport,
-              model.canvas.gesture._tag === "Panning" && styles.viewportPanning,
+  return h.div.pipe(applySx(styles.stage)).children(
+    breadcrumbsView(model, derived, h),
+    h.div
+      .pipe(
+        applySx(styles.viewport, model.canvas.gesture._tag === "Panning" && styles.viewportPanning),
+      )
+      .attr("data-statechart-canvas", "true")
+      .attr("data-mode", model.mode.toLowerCase())
+      .pipe(Diagram.canvasAttributes({ model: model.canvas, toParentMessage: toCanvasMessage }))
+      .children(
+        h.div
+          .pipe(applySx(styles.world))
+          .style({ transform: Diagram.worldTransform(model.canvas) })
+          .children(
+            edgeLayerView(model, derived, h),
+            ...nodes,
+            ...derived.scene.annotations.map((annotation) =>
+              noteView(model, derived, annotation, h),
             ),
+            ...derived.scene.edges.map((edge) => labelView(model, derived, edge, h)),
           ),
-          h.DataAttribute("statechart-canvas", "true"),
-          h.DataAttribute("mode", model.mode.toLowerCase()),
-          ...Diagram.canvasAttributes({ model: model.canvas, toParentMessage: toCanvasMessage }, h),
-        ],
-        [
-          h.div(
-            [
-              h.Class(className(styles.world)),
-              h.Style({ transform: Diagram.worldTransform(model.canvas) }),
-            ],
-            [
-              edgeLayerView(model, derived, h),
-              ...nodes,
-              ...derived.scene.annotations.map((annotation) =>
-                noteView(model, derived, annotation, h),
-              ),
-              ...derived.scene.edges.map((edge) => labelView(model, derived, edge, h)),
-            ],
+        zoomBarView(model, h),
+        h.div
+          .pipe(applySx(styles.hint))
+          .children(
+            model.mode === "Edit"
+              ? "Drag states into compound states · drag a handle to connect · Delete removes"
+              : "Click a highlighted transition to fire it",
           ),
-          zoomBarView(model, h),
-          h.div(
-            [h.Class(className(styles.hint))],
-            [
-              model.mode === "Edit"
-                ? "Drag states into compound states · drag a handle to connect · Delete removes"
-                : "Click a highlighted transition to fire it",
-            ],
-          ),
-        ],
       ),
-    ],
   );
 };
 
 // Inspector ----------------------------------------------------------------
 
-const section = (title: string, children: ReadonlyArray<Html>, h: HtmlBuilder<Message>): Html =>
-  h.section(
-    [h.Class(className(styles.paletteSection))],
-    [h.p([h.Class(className(styles.eyebrow))], [title]), ...children],
-  );
+const section = (
+  title: string,
+  children: ReadonlyArray<View.Input<Message>>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.section
+    .pipe(applySx(styles.paletteSection))
+    .children(h.p.pipe(applySx(styles.eyebrow)).children(title), ...children);
 
-const simulationView = (model: Model, derived: Derived, h: HtmlBuilder<Message>): Html => {
+const simulationView = (
+  model: Model,
+  derived: Derived,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const enabled = enabledTransitions(derived.document, model.configuration);
   const complete = isComplete(derived.document, model.configuration);
   const names = model.configuration.map((id) => findNode(derived.document, id)?.data.name ?? id);
   return section(
     "Simulation",
     [
-      h.p(
-        [h.Class(className(styles.muted))],
-        [
+      h.p
+        .pipe(applySx(styles.muted))
+        .children(
           complete
             ? `Reached ${names.join(", ")}. The machine is done.`
             : `Active: ${names.join(", ") || "none"}`,
-        ],
-      ),
-      h.ul(
-        [h.Class(className(styles.list))],
-        enabled
+        ),
+      h.ul.pipe(applySx(styles.list)).children(
+        ...enabled
           .filter((edge) => edge.data.event !== "")
           .map((edge) =>
-            h.li(
-              [],
-              [
-                h.button(
-                  [
-                    h.Type("button"),
-                    h.Class(className(styles.listButton, styles.eventButton)),
-                    h.OnClick(Message.ClickedFireTransition({ edgeId: edge.id })),
-                    h.DataAttribute("fire-transition", edge.id),
-                  ],
-                  [
-                    edge.data.event,
-                    h.span(
-                      [h.Class(className(styles.muted))],
-                      [`→ ${findNode(derived.document, edge.target.nodeId)?.data.name ?? ""}`],
+            h.li.children(
+              h.button
+                .pipe(applySx(styles.listButton, styles.eventButton))
+                .attr("type", "button")
+                .on("click", Message.ClickedFireTransition({ edgeId: edge.id }))
+                .attr("data-fire-transition", edge.id)
+                .children(
+                  edge.data.event,
+                  h.span
+                    .pipe(applySx(styles.muted))
+                    .children(
+                      `→ ${findNode(derived.document, edge.target.nodeId)?.data.name ?? ""}`,
                     ),
-                  ],
                 ),
-              ],
             ),
           ),
       ),
       model.log.length === 0
-        ? h.empty
-        : h.ol(
-            [h.Class(className(styles.log))],
-            model.log.map((entry) => h.li([], [entry])),
-          ),
+        ? ""
+        : h.ol
+            .pipe(applySx(styles.log))
+            .children(...model.log.map((entry) => h.li.children(entry))),
       UiButton.view(
         {
           label: "Restart",
@@ -687,75 +647,65 @@ const simulationView = (model: Model, derived: Derived, h: HtmlBuilder<Message>)
   );
 };
 
-const overviewView = (model: Model, derived: Derived, h: HtmlBuilder<Message>): Html => {
+const overviewView = (
+  model: Model,
+  derived: Derived,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const machine = findMachine(model.library, currentMachineId(model));
   const issues = machine === undefined ? [] : lintMachine(model.library, machine);
   const count = (predicate: (node: StateNode) => boolean) =>
     derived.document.nodes.filter(predicate).length;
-  return h.div(
-    [],
-    [
-      section(
-        "Machine",
-        [
-          h.h2([h.Class(className(styles.heading))], [machine?.name ?? "Machine"]),
-          h.div(
-            [h.Class(className(styles.stats))],
+  return h.div.children(
+    section(
+      "Machine",
+      [
+        h.h2.pipe(applySx(styles.heading)).children(machine?.name ?? "Machine"),
+        h.div.pipe(applySx(styles.stats)).children(
+          ...(
             [
               ["States", count((node) => node.data.kind !== "initial")],
               ["Nested", count((node) => node.parentId !== undefined)],
               ["Submachines", count((node) => node.data.kind === "submachine")],
-            ].map(([label, value]) =>
-              h.div(
-                [h.Class(className(styles.stat))],
-                [
-                  h.span([h.Class(className(styles.statValue))], [`${value}`]),
-                  h.span([h.Class(className(styles.statLabel))], [`${label}`]),
-                ],
+            ] as const
+          ).map(([label, value]) =>
+            h.div
+              .pipe(applySx(styles.stat))
+              .children(
+                h.span.pipe(applySx(styles.statValue)).children(`${value}`),
+                h.span.pipe(applySx(styles.statLabel)).children(`${label}`),
               ),
-            ),
           ),
-          h.p(
-            [h.Class(className(styles.muted))],
-            [
-              "One diagram document: states nest through parentId, transitions may form cycles and self-loops, and notes sit beside the graph.",
-            ],
+        ),
+        h.p
+          .pipe(applySx(styles.muted))
+          .children(
+            "One diagram document: states nest through parentId, transitions may form cycles and self-loops, and notes sit beside the graph.",
           ),
-        ],
-        h,
-      ),
-      section(
+      ],
+      h,
+    ),
+    section(
+      issues.length === 0 ? "No issues" : `${issues.length} issue${issues.length === 1 ? "" : "s"}`,
+      [
         issues.length === 0
-          ? "No issues"
-          : `${issues.length} issue${issues.length === 1 ? "" : "s"}`,
-        [
-          issues.length === 0
-            ? h.p(
-                [h.Class(className(styles.muted))],
-                ["Every state is reachable and every container has an initial state."],
-              )
-            : h.ul(
-                [h.Class(className(styles.list))],
-                issues.map((issue) =>
-                  h.li(
-                    [],
-                    [
-                      h.button(
-                        [
-                          h.Type("button"),
-                          h.Class(className(styles.listButton, styles.issue)),
-                          h.OnClick(Message.ClickedSelectElement({ id: issue.elementId })),
-                        ],
-                        [issue.message],
-                      ),
-                    ],
-                  ),
+          ? h.p
+              .pipe(applySx(styles.muted))
+              .children("Every state is reachable and every container has an initial state.")
+          : h.ul.pipe(applySx(styles.list)).children(
+              ...issues.map((issue) =>
+                h.li.children(
+                  h.button
+                    .pipe(applySx(styles.listButton, styles.issue))
+                    .attr("type", "button")
+                    .on("click", Message.ClickedSelectElement({ id: issue.elementId }))
+                    .children(issue.message),
                 ),
               ),
-        ],
-        h,
-      ),
-    ],
+            ),
+      ],
+      h,
+    ),
   );
 };
 
@@ -763,8 +713,8 @@ const stateInspector = (
   model: Model,
   state: StateNode,
   derived: Derived,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const others = model.library.machines.filter((machine) => machine.id !== currentMachineId(model));
   const parent =
     state.parentId === undefined ? undefined : findNode(derived.document, state.parentId);
@@ -810,7 +760,7 @@ const stateInspector = (
             },
             h,
           )
-        : h.empty,
+        : "",
       state.data.kind === "submachine"
         ? UiButton.view(
             {
@@ -822,16 +772,15 @@ const stateInspector = (
             },
             h,
           )
-        : h.empty,
-      h.p(
-        [h.Class(className(styles.muted))],
-        [
+        : "",
+      h.p
+        .pipe(applySx(styles.muted))
+        .children(
           parent === undefined ? "Top-level state." : `Nested in ${parent.data.name}.`,
           " ",
           `${derived.document.edges.filter((edge) => edge.source.nodeId === state.id).length} outgoing, `,
           `${derived.document.edges.filter((edge) => edge.target.nodeId === state.id).length} incoming.`,
-        ],
-      ),
+        ),
       editing
         ? UiButton.view(
             {
@@ -842,7 +791,7 @@ const stateInspector = (
             },
             h,
           )
-        : h.empty,
+        : "",
     ],
     h,
   );
@@ -852,24 +801,23 @@ const transitionInspector = (
   model: Model,
   edgeId: string,
   derived: Derived,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Input<Message> => {
   const edge = findEdge(derived.document, edgeId);
-  if (edge === undefined) return h.empty;
+  if (edge === undefined) return null;
   const source = findNode(derived.document, edge.source.nodeId)?.data.name ?? "?";
   const target = findNode(derived.document, edge.target.nodeId)?.data.name ?? "?";
   const editing = model.mode === "Edit";
   return section(
     "Transition",
     [
-      h.p(
-        [h.Class(className(styles.muted))],
-        [
+      h.p
+        .pipe(applySx(styles.muted))
+        .children(
           edge.source.nodeId === edge.target.nodeId
             ? `${source} → itself`
             : `${source} → ${target}`,
-        ],
-      ),
+        ),
       UiField.input(
         {
           id: "statechart-transition-event",
@@ -901,7 +849,7 @@ const transitionInspector = (
             },
             h,
           )
-        : h.empty,
+        : "",
     ],
     h,
   );
@@ -911,10 +859,10 @@ const noteInspector = (
   model: Model,
   noteId: string,
   derived: Derived,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Input<Message> => {
   const note = findAnnotation(derived.document, noteId);
-  if (note === undefined) return h.empty;
+  if (note === undefined) return null;
   return section(
     "Note",
     [
@@ -929,9 +877,9 @@ const noteInspector = (
         },
         h,
       ),
-      h.p(
-        [h.Class(className(styles.muted))],
-        [
+      h.p
+        .pipe(applySx(styles.muted))
+        .children(
           (note.attachedTo ?? []).length === 0
             ? "A free-floating note."
             : `Attached to ${(note.attachedTo ?? [])
@@ -942,8 +890,7 @@ const noteInspector = (
                     id,
                 )
                 .join(", ")}.`,
-        ],
-      ),
+        ),
       model.mode === "Edit"
         ? UiButton.view(
             {
@@ -954,13 +901,17 @@ const noteInspector = (
             },
             h,
           )
-        : h.empty,
+        : "",
     ],
     h,
   );
 };
 
-const inspectorView = (model: Model, derived: Derived, h: HtmlBuilder<Message>): Html => {
+const inspectorView = (
+  model: Model,
+  derived: Derived,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const [selected] = model.canvas.selection;
   const state = selected === undefined ? undefined : findNode(derived.document, selected);
   const detail =
@@ -971,10 +922,10 @@ const inspectorView = (model: Model, derived: Derived, h: HtmlBuilder<Message>):
         : findEdge(derived.document, selected) !== undefined
           ? transitionInspector(model, selected, derived, h)
           : noteInspector(model, selected, derived, h);
-  return h.aside(
-    [h.Class(className(styles.inspector)), h.AriaLabel("Statechart inspector")],
-    [model.mode === "Simulate" ? simulationView(model, derived, h) : h.empty, detail],
-  );
+  return h.aside
+    .pipe(applySx(styles.inspector))
+    .attr("aria-label", "Statechart inspector")
+    .children(model.mode === "Simulate" ? simulationView(model, derived, h) : null, detail);
 };
 
 // Palette and toolbar ------------------------------------------------------
@@ -996,77 +947,64 @@ const paletteButton = (
   description: string,
   onClick: Message,
   isDisabled: boolean,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.li(
-    [],
-    [
-      h.button(
-        [
-          h.Type("button"),
-          h.Class(className(styles.paletteButton)),
-          h.OnClick(onClick),
-          h.Disabled(isDisabled),
-          h.DataAttribute("palette-item", label),
-        ],
-        [
-          h.span(
-            [h.Class(className(styles.paletteIcon))],
-            [UiIcon.view({ icon, size: 15, strokeWidth: 2.1 }, h)],
-          ),
-          h.span(
-            [],
-            [
-              h.p([h.Class(className(styles.paletteName))], [label]),
-              h.p([h.Class(className(styles.paletteDescription))], [description]),
-            ],
-          ),
-        ],
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.li.children(
+    h.button
+      .pipe(applySx(styles.paletteButton))
+      .attr("type", "button")
+      .on("click", onClick)
+      .disabled(isDisabled)
+      .attr("data-palette-item", label)
+      .children(
+        h.span
+          .pipe(applySx(styles.paletteIcon))
+          .children(UiIcon.view({ icon, size: 15, strokeWidth: 2.1 }, h)),
+        h.span.children(
+          h.p.pipe(applySx(styles.paletteName)).children(label),
+          h.p.pipe(applySx(styles.paletteDescription)).children(description),
+        ),
       ),
-    ],
   );
 
-const paletteView = (model: Model, h: HtmlBuilder<Message>): Html => {
+const paletteView = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const editing = model.mode === "Edit";
-  return h.div(
-    [],
-    [
-      h.div(
-        [h.Class(className(styles.paletteSection))],
-        [
-          h.p([h.Class(className(styles.paletteLabel))], ["Add to selection"]),
-          h.ul(
-            [h.Class(className(styles.paletteList))],
-            [
-              ...paletteItems.map((item) =>
-                paletteButton(
-                  kindIcons[item.kind],
-                  item.label,
-                  item.description,
-                  Message.ClickedAddState({ kind: item.kind }),
-                  !editing,
-                  h,
-                ),
-              ),
+  return h.div.children(
+    h.div
+      .pipe(applySx(styles.paletteSection))
+      .children(
+        h.p.pipe(applySx(styles.paletteLabel)).children("Add to selection"),
+        h.ul
+          .pipe(applySx(styles.paletteList))
+          .children(
+            ...paletteItems.map((item) =>
               paletteButton(
-                StickyNote,
-                "Note",
-                "Annotate the selection",
-                Message.ClickedAddNote(),
+                kindIcons[item.kind],
+                item.label,
+                item.description,
+                Message.ClickedAddState({ kind: item.kind }),
                 !editing,
                 h,
               ),
-            ],
+            ),
+            paletteButton(
+              StickyNote,
+              "Note",
+              "Annotate the selection",
+              Message.ClickedAddNote(),
+              !editing,
+              h,
+            ),
           ),
-        ],
       ),
-      h.div(
-        [h.Class(className(styles.paletteSection))],
-        [
-          h.p([h.Class(className(styles.paletteLabel))], ["Machines"]),
-          h.ul(
-            [h.Class(className(styles.paletteList))],
-            model.library.machines.map((machine) =>
+    h.div
+      .pipe(applySx(styles.paletteSection))
+      .children(
+        h.p.pipe(applySx(styles.paletteLabel)).children("Machines"),
+        h.ul
+          .pipe(applySx(styles.paletteList))
+          .children(
+            ...model.library.machines.map((machine) =>
               paletteButton(
                 machine.id === model.library.rootMachineId ? Workflow : Scan,
                 machine.name,
@@ -1079,94 +1017,93 @@ const paletteView = (model: Model, h: HtmlBuilder<Message>): Html => {
               ),
             ),
           ),
-        ],
       ),
-    ],
   );
 };
 
-const toolbarView = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [h.Class(className(styles.toolbar))],
-    [
-      UiButton.view(
-        {
-          icon: Undo2,
-          ariaLabel: "Undo",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: !History.canUndo(model.history),
-          onClick: Message.ClickedUndo(),
-          attributes: [h.Title("Undo (⌘Z)")],
-        },
-        h,
-      ),
-      UiButton.view(
-        {
-          icon: Redo2,
-          ariaLabel: "Redo",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: !History.canRedo(model.history),
-          onClick: Message.ClickedRedo(),
-          attributes: [h.Title("Redo (⌘⇧Z)")],
-        },
-        h,
-      ),
-      UiSegmentedControl.view(
-        {
-          value: model.mode,
-          ariaLabel: "Statechart mode",
-          options: [
-            { value: "Edit", label: "Edit" },
-            { value: "Simulate", label: "Simulate" },
-          ],
-          onChange: (mode) => Message.SelectedMode({ mode }),
-        },
-        h,
-      ),
-      UiSegmentedControl.view(
-        {
-          value: model.direction,
-          ariaLabel: "Layout direction",
-          options: [
-            { value: "Down", label: "Top-down" },
-            { value: "Right", label: "Left-right" },
-          ],
-          onChange: (direction) => Message.SelectedDirection({ direction }),
-        },
-        h,
-      ),
-      UiButton.view(
-        {
-          label: "Auto layout",
-          icon: LayoutGrid,
-          variant: "outline",
-          size: "sm",
-          isDisabled: model.mode !== "Edit",
-          onClick: Message.ClickedAutoLayout(),
-        },
-        h,
-      ),
-      UiButton.view(
-        {
-          label: "Reset",
-          icon: RotateCcw,
-          ariaLabel: "Reset example",
-          variant: "outline",
-          size: "sm",
-          onClick: Message.ClickedReset(),
-        },
-        h,
-      ),
-    ],
+const toolbarView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(styles.toolbar)).children(
+    UiButton.view(
+      {
+        icon: Undo2,
+        ariaLabel: "Undo",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: !History.canUndo(model.history),
+        onClick: Message.ClickedUndo(),
+        attrs: { title: "Undo (⌘Z)" },
+      },
+      h,
+    ),
+    UiButton.view(
+      {
+        icon: Redo2,
+        ariaLabel: "Redo",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: !History.canRedo(model.history),
+        onClick: Message.ClickedRedo(),
+        attrs: { title: "Redo (⌘⇧Z)" },
+      },
+      h,
+    ),
+    UiSegmentedControl.view(
+      {
+        value: model.mode,
+        ariaLabel: "Statechart mode",
+        options: [
+          { value: "Edit", label: "Edit" },
+          { value: "Simulate", label: "Simulate" },
+        ],
+        onChange: (mode) => Message.SelectedMode({ mode }),
+      },
+      h,
+    ),
+    UiSegmentedControl.view(
+      {
+        value: model.direction,
+        ariaLabel: "Layout direction",
+        options: [
+          { value: "Down", label: "Top-down" },
+          { value: "Right", label: "Left-right" },
+        ],
+        onChange: (direction) => Message.SelectedDirection({ direction }),
+      },
+      h,
+    ),
+    UiButton.view(
+      {
+        label: "Auto layout",
+        icon: LayoutGrid,
+        variant: "outline",
+        size: "sm",
+        isDisabled: model.mode !== "Edit",
+        onClick: Message.ClickedAutoLayout(),
+      },
+      h,
+    ),
+    UiButton.view(
+      {
+        label: "Reset",
+        icon: RotateCcw,
+        ariaLabel: "Reset example",
+        variant: "outline",
+        size: "sm",
+        onClick: Message.ClickedReset(),
+      },
+      h,
+    ),
   );
 
 export type ViewInputs = Readonly<{
   region: "Palette" | "Toolbar" | "Content";
 }>;
 
-export const view = defineView<Model, Message, ViewInputs>((model, inputs, h) => {
+export const view = (
+  model: Model,
+  inputs: ViewInputs,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   switch (inputs.region) {
     case "Palette":
       return paletteView(model, h);
@@ -1174,13 +1111,12 @@ export const view = defineView<Model, Message, ViewInputs>((model, inputs, h) =>
       return toolbarView(model, h);
     case "Content": {
       const derived = derive(model);
-      return h.div(
-        [h.Class(className(styles.workspace))],
-        [canvasView(model, derived, h), inspectorView(model, derived, h)],
-      );
+      return h.div
+        .pipe(applySx(styles.workspace))
+        .children(canvasView(model, derived, h), inspectorView(model, derived, h));
     }
   }
-});
+};
 
 export const statechartSummary = (model: Model): string => {
   const document = currentDocument(model);

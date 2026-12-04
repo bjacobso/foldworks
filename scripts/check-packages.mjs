@@ -6,10 +6,8 @@ import { join, resolve } from "node:path";
 const repositoryRoot = resolve(import.meta.dirname, "..");
 const packagesRoot = join(repositoryRoot, "packages");
 const sharedRuntimeVersions = {
-  "@foldkit/ui": "0.156.0",
   "@stylexjs/stylex": "0.19.0",
-  effect: "4.0.0-rc.112",
-  foldkit: "0.156.0",
+  effect: "4.2.0",
 };
 
 const run = (command, args, options = {}) =>
@@ -274,20 +272,29 @@ export default defineConfig({ plugins: [foldworksStylexTest()] });
   await writeFile(
     join(consumerDirectory, "src", "view.test.ts"),
     `import * as stylex from "@stylexjs/stylex";
-import { Button, sxAttrs } from "@foldworks/ui";
-import { Option } from "effect";
-import { inertHtml as h } from "foldkit/html";
-import { Scene } from "foldkit/test";
+import { Button, applySx } from "@foldworks/ui";
+import { Effect, Schema } from "effect";
+import { Html, HtmlServer } from "effect/ui/html";
 import { expect, it } from "vitest";
 
 const styles = stylex.create({ action: { marginInline: "auto" } });
 
-it("renders Foldworks and application StyleX in a view test", () => {
-  const html = Button.view({ label: "Save", sx: styles.action }, h);
-  if (html === null) throw new Error("Expected a button");
-  const button = Option.getOrThrow(Scene.find(html, "button"));
-  expect(Option.getOrThrow(Scene.attr(button, "class"))).toContain("action");
-  expect(sxAttrs(h, styles.action)).toHaveLength(1);
+it("renders Foldworks and application StyleX in a view test", async () => {
+  const App = Html.component({
+    name: "SmokeTest",
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: () => ({}),
+    view: (h) =>
+      h.div
+        .pipe(applySx(styles.action))
+        .children(Button.view({ label: "Save", sx: styles.action }, h)),
+  });
+  const { html } = await Effect.runPromise(HtmlServer.renderToHtml(App, {}));
+  expect(html).toContain("<button");
+  expect(html).toContain("action");
 });
 `,
   );

@@ -1,25 +1,17 @@
-import { Option } from "effect";
-import { inertHtml as h, type Html } from "foldkit/html";
-import { Scene } from "foldkit/test";
+import { Effect, Schema } from "effect";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
 
 import * as Badge from "./badge";
 import { Toggle, ToggleGroup } from "./forms";
 import * as SegmentedControl from "./segmented-control";
+import { attr, find, has, render, text } from "./view.test.helpers";
 
-const find = (html: Html, selector: string) => {
-  if (html === null) throw new Error("Expected rendered HTML");
-  const node = Option.getOrUndefined(Scene.find(html, selector));
-  if (node === undefined) throw new Error(`Expected ${selector}`);
-  return node;
-};
+const PageSchema = Schema.Literals(["identity", "employment", "review"]);
+type Page = typeof PageSchema.Type;
 
-const attr = (html: Html, selector: string, name: string) =>
-  Option.getOrUndefined(Scene.attr(find(html, selector), name));
-
-const text = (html: Html, selector: string) => Scene.textContent(find(html, selector));
-
-type Page = "identity" | "employment" | "review";
 const pages = [
   { value: "identity", label: "Identity", count: 2, countLabel: "2 hidden fields" },
   {
@@ -33,16 +25,18 @@ const pages = [
 
 describe("Toggle counts", () => {
   it("renders a filter-chip count inside the pressed button", () => {
-    const html = Toggle.view(
-      {
-        label: "Failing journeys only",
-        isPressed: false,
-        count: 0,
-        countLabel: "0 journeys",
-        onToggle: () => undefined as never,
-        slotProps: { count: { attributes: [h.DataAttribute("slot", "count")] } },
-      },
-      h,
+    const html = render((h) =>
+      Toggle.view(
+        {
+          label: "Failing journeys only",
+          isPressed: false,
+          count: 0,
+          countLabel: "0 journeys",
+          onToggle: () => undefined as never,
+          slotProps: { count: { attrs: { "data-slot": "count" } } },
+        },
+        h,
+      ),
     );
 
     expect(attr(html, "button", "aria-pressed")).toBe("false");
@@ -52,68 +46,82 @@ describe("Toggle counts", () => {
   });
 
   it("keeps the label-only toggle unchanged", () => {
-    const html = Toggle.view(
-      { label: "Bold", isPressed: true, onToggle: () => undefined as never },
-      h,
+    const html = render((h) =>
+      Toggle.view({ label: "Bold", isPressed: true, onToggle: () => undefined as never }, h),
     );
 
     expect(text(html, "button")).toBe("Bold");
-    if (html === null) throw new Error("Expected rendered toggle");
-    expect(Option.isNone(Scene.find(html, "[data-count]"))).toBe(true);
+    expect(has(html, "[data-count]")).toBe(false);
   });
 });
 
 describe("SegmentedControl adornments", () => {
   it("renders per-option counts, badges, attention, and disabled options", () => {
-    const html = SegmentedControl.view<never, Page>(
-      {
-        value: "identity",
-        ariaLabel: "Form pages",
-        onChange: () => undefined as never,
-        options: [
-          ...pages,
-          {
-            value: "review",
-            label: "Summary",
-            badge: [Badge.view({ label: "New", tone: "info" }, h)],
-          },
-        ],
-      },
-      h,
+    const html = render((h) =>
+      SegmentedControl.view<never, Page>(
+        {
+          value: "identity",
+          ariaLabel: "Form pages",
+          onChange: () => undefined as never,
+          options: [
+            ...pages,
+            {
+              value: "review",
+              label: "Summary",
+              badge: [Badge.view({ label: "New", tone: "info" }, h)],
+            },
+          ],
+        },
+        h,
+      ),
     );
 
     expect(text(html, '[data-count="2"]')).toBe("22 hidden fields");
     expect(attr(html, "[data-attention]", "aria-pressed")).toBe("false");
     expect(text(html, "[data-attention]")).toBe("EmploymentLinked field is on this page");
-    expect(attr(html, "button[disabled]", "disabled")).toBe("true");
-    expect(find(html, "button[disabled]").data?.on?.click).toBeUndefined();
+    expect(attr(html, "button[disabled]", "disabled")).toBe("");
+    expect(find(html, "button[disabled]").handlers["click"]).toBeUndefined();
     expect(text(html, '[role="group"]')).toContain("SummaryNew");
   });
 });
 
 describe("ToggleGroup adornments", () => {
   it("renders per-option counts and attention without changing selection behavior", () => {
-    type Changed = Readonly<{ _tag: "Changed"; values: ReadonlyArray<Page> }>;
-    Scene.scene(
-      {
-        update: (_model: ReadonlyArray<Page>, message: Changed) => ({ model: message.values }),
-        view: (model: ReadonlyArray<Page>, builder) =>
-          ToggleGroup.view<Changed, Page>(
-            {
-              values: model,
-              ariaLabel: "Form pages",
-              multiple: true,
-              options: pages,
-              onChange: (values): Changed => ({ _tag: "Changed", values }),
-            },
-            builder,
-          ),
-      },
-      Scene.given<ReadonlyArray<Page>>(["identity"]),
-      Scene.expect(Scene.selector("[data-attention]")).toHaveAttr("aria-pressed", "false"),
-      Scene.click(Scene.selector("[data-attention]")),
-      Scene.expect(Scene.selector("[data-attention]")).toHaveAttr("aria-pressed", "true"),
-      Scene.expect(Scene.selector("button[disabled]")).toExist(),
-    );
+    const Changed = Schema.Struct({
+      _tag: Schema.Literal("Changed"),
+      values: Schema.Array(PageSchema),
+    });
+    type Changed = typeof Changed.Type;
+
+    const Host = Html.component({
+      name: "ToggleGroupHost",
+      model: Schema.Array(PageSchema),
+      message: Changed,
+    }).make({
+      init: () => ["identity"],
+      update: (_$, message) => message.values,
+      view: (h, model) =>
+        ToggleGroup.view<Changed, Page>(
+          {
+            values: model,
+            ariaLabel: "Form pages",
+            multiple: true,
+            options: pages,
+            onChange: (values) => ({ _tag: "Changed", values }),
+          },
+          h,
+        ),
+    });
+
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Host, {});
+      s.expect(Locator.attr("data-attention"))
+        .toHaveAttribute("aria-pressed", "false")
+        .click(Locator.attr("data-attention"))
+        .expect(Locator.attr("data-attention"))
+        .toHaveAttribute("aria-pressed", "true")
+        .expect(Locator.and(Locator.tag("button"), Locator.attr("disabled")))
+        .toExist();
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 });

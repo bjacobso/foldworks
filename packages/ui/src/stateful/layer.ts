@@ -1,26 +1,33 @@
-import type { AnchorConfig, Placement } from "@foldkit/ui/anchor";
-import * as stylex from "@stylexjs/stylex";
+import type { Positioning } from "effect/ui/kit";
 
 import { catalogStyles } from "../catalog.styles";
 import { statefulStyles } from "../stateful.styles";
+import { sxProps } from "../sx";
 
-export type { AnchorConfig, Placement } from "@foldkit/ui/anchor";
+export type PositionerOptions = Positioning.PositionerOptions;
+export type AnchorConfig = Positioning.PositionerOptions;
+export type Side = Positioning.Side;
+export type Align = Positioning.Align;
+export type Placement = Positioning.Placement;
 
-export const anchor = (config: AnchorConfig = {}): AnchorConfig => ({
-  placement: config.placement ?? "bottom-start",
-  gap: config.gap ?? 6,
-  padding: config.padding ?? 8,
-  portal: config.portal ?? true,
-  ...(config.offset === undefined ? {} : { offset: config.offset }),
-  ...(config.isPlacementLocked === undefined ? {} : { isPlacementLocked: config.isPlacementLocked }),
+export const anchor = (config: PositionerOptions = {}): PositionerOptions => ({
+  ...config,
+  side: config.side ?? "bottom",
+  align: config.align ?? "start",
+  sideOffset: config.sideOffset ?? 6,
+  collisionPadding: config.collisionPadding ?? 8,
 });
 
 export const classNames = {
-  root: stylex.props(statefulStyles.layerRoot).className ?? "",
-  panel: stylex.props(statefulStyles.layerPanel, statefulStyles.transition).className ?? "",
-  backdrop: stylex.props(statefulStyles.layerBackdrop).className ?? "",
-  arrow: stylex.props(statefulStyles.layerArrow).className ?? "",
-  trigger: stylex.props(catalogStyles.toggle, catalogStyles.focusable).className ?? "",
+  root: sxProps(statefulStyles.layerRoot).className ?? "",
+  panel: sxProps(statefulStyles.layerPanel, statefulStyles.transition).className ?? "",
+  backdrop: sxProps(statefulStyles.layerBackdrop).className ?? "",
+  arrow: sxProps(statefulStyles.layerArrow).className ?? "",
+  trigger: sxProps(catalogStyles.toggle, catalogStyles.focusable).className ?? "",
 } as const;
 
-export const placement = (value: Placement): AnchorConfig => anchor({ placement: value });
+export const placement = (side: Side, align?: Align): PositionerOptions =>
+  anchor({
+    side,
+    ...(align === undefined ? {} : { align }),
+  });
