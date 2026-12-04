@@ -1,7 +1,12 @@
-import { Match } from "effect";
 import { Component, Mount, View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import * as stylex from "@stylexjs/stylex";
+
+import { view as documentAnalysisView } from "../document-analysis/view";
+import { view as docsView, catalog as docsCatalog } from "../docs/view";
+import { docsPath } from "../docs/catalog";
+import { groupPackages, packageIcon } from "../docs/packages";
+import { type LayerId, layers } from "../stack";
 
 import {
   Blocks,
@@ -13,6 +18,7 @@ import {
   FileDiff,
   House,
   ListFilter,
+  ListTree,
   ListChecks,
   Monitor,
   Moon,
@@ -27,6 +33,7 @@ import { PdfAnnotator } from "@foldworks/pdf-annotator";
 import { ArticleEditor } from "../editor/demo";
 import { Sidebar } from "@foldworks/sidebar";
 
+import { view as orchestratorView } from "../orchestrator/view";
 import { view as agentView } from "../agent/view";
 import { view as codeEditorView } from "../code-editor/view";
 import { view as codebaseView } from "../codebase/view";
@@ -39,14 +46,17 @@ import { countRows, coverageRows } from "../data-grid/coverage-rows";
 import { people } from "../data-grid/rows";
 import { view as formEditorView } from "../form-builder/view";
 import { view as homeView } from "../home/view";
+import { view as outlinerView } from "../outliner/view";
 import { view as pdfViewerView } from "../pdf-viewer/view";
 import { view as queryBuilderView } from "../query-builder/view";
 import { statechartSummary, view as statechartView } from "../statechart/view";
+import { view as themeBuilderView } from "../theme-builder/view";
 import { view as uiKitView } from "../ui-kit/view";
 import { allNodes } from "../workflow/graph";
 import {
   editorRouter,
   agentRouter,
+  orchestratorRouter,
   dataTablePath,
   dataGridPath,
   codeEditorRouter,
@@ -56,11 +66,14 @@ import {
   demoFromRoute,
   formBuilderPath,
   homeRouter,
+  outlinerRouter,
   pdfAnnotatorRouter,
   pdfViewerRouter,
+  documentAnalysisRouter,
   queryBuilderRouter,
   statechartRouter,
   uiKitRouter,
+  themeRouter,
   workflowPath,
   type Demo,
 } from "./route";
@@ -259,6 +272,200 @@ const activeAnnouncement = (model: Model): string => {
 
 const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> => {
   const demo = demoFromRoute(model.route);
+  if (model.route._tag === "Docs") {
+    const activePackage = model.route.search.package;
+    return [
+      {
+        id: "docs",
+        label: "Documentation",
+        items: [
+          {
+            id: "docs-home",
+            label: "All packages",
+            href: docsPath(),
+            icon: Blocks,
+            isActive: activePackage === undefined,
+          },
+          { id: "demo-home", label: "Demos & examples", href: homeRouter(), icon: House },
+        ],
+      },
+      ...groupPackages(docsCatalog).map((group) => ({
+        id: `docs-${group.id}`,
+        label: group.title,
+        items: group.packages.map((pkg) => ({
+          id: pkg.id,
+          label: pkg.id,
+          href: docsPath(pkg.id),
+          icon: packageIcon(pkg.id),
+          isActive: activePackage === pkg.id,
+        })),
+      })),
+    ];
+  }
+  const docsItem = (packageId: string, label: string): Sidebar.NavigationItem => ({
+    id: packageId,
+    label,
+    href: docsPath(packageId),
+    icon: packageIcon(packageId),
+  });
+  // Every entry opens the best place to see one part of the stack: a live demo
+  // where one exists, otherwise the package reference for headless behavior.
+  const itemsByLayer: Readonly<Record<LayerId, ReadonlyArray<Sidebar.NavigationItem>>> = {
+    Workbenches: [
+      {
+        id: "forma",
+        label: "Forma workbench",
+        href: "/forma/",
+        icon: ListTree,
+      },
+      {
+        id: "orchestrator",
+        label: "Outline workspace",
+        href: orchestratorRouter(),
+        icon: ListTree,
+        isActive: demo === "Orchestrator",
+      },
+      {
+        id: "agent",
+        label: "Agent playground",
+        href: agentRouter(),
+        icon: Bot,
+        isActive: demo === "Agent",
+      },
+      {
+        id: "codebase",
+        label: "Codebase workbench",
+        href: codebaseRouter(),
+        icon: FolderGit2,
+        isActive: demo === "Codebase",
+      },
+      {
+        id: "workbench",
+        label: "Workers workbench",
+        href: workbenchRouter(),
+        icon: Table2,
+        isActive: demo === "Workbench",
+      },
+    ],
+    ApplicationPrimitives: [
+      {
+        id: "editor",
+        label: "Document editor",
+        href: editorRouter(),
+        icon: FileText,
+        isActive: demo === "Editor",
+      },
+      {
+        id: "code-editor",
+        label: "Code editor",
+        href: codeEditorRouter(),
+        icon: Braces,
+        isActive: demo === "CodeEditor",
+      },
+      {
+        id: "outliner",
+        label: "Outliner",
+        href: outlinerRouter(),
+        icon: ListTree,
+        isActive: demo === "Outliner",
+      },
+      {
+        id: "data-table",
+        label: "Data table",
+        href: dataTablePath(),
+        icon: Table2,
+        isActive: demo === "DataTable",
+      },
+      {
+        id: "data-grid",
+        label: "Data grid",
+        href: dataGridPath(),
+        icon: Table2,
+        isActive: demo === "DataGrid",
+      },
+      {
+        id: "query-builder",
+        label: "Query builder",
+        href: queryBuilderRouter(),
+        icon: ListFilter,
+        isActive: demo === "QueryBuilder",
+      },
+      {
+        id: "form-builder",
+        label: "Form builder",
+        href: formBuilderPath(model.formEditor.exampleId, model.formEditor.mode),
+        icon: ListChecks,
+        isActive: demo === "FormBuilder",
+      },
+      {
+        id: "workflow",
+        label: "Workflow builder",
+        href: workflowPath(model.workflowEditor.workflow.orientation),
+        icon: WorkflowIcon,
+        isActive: demo === "Workflow",
+      },
+      {
+        id: "diff-viewer",
+        label: "Diff review",
+        href: diffViewerRouter(),
+        icon: FileDiff,
+        isActive: demo === "DiffViewer",
+      },
+      {
+        id: "document-analysis",
+        label: "Document analysis",
+        href: documentAnalysisRouter(),
+        icon: FileSearch,
+        isActive: demo === "DocumentAnalysis",
+      },
+      {
+        id: "pdf-viewer",
+        label: "PDF viewer",
+        href: pdfViewerRouter(),
+        icon: FileSearch,
+        isActive: demo === "PdfViewer",
+      },
+      {
+        id: "pdf-annotator",
+        label: "PDF annotator",
+        href: pdfAnnotatorRouter(),
+        icon: FileText,
+        isActive: demo === "PdfAnnotator",
+      },
+    ],
+    Behaviors: [
+      {
+        id: "statechart",
+        label: "Statechart editor",
+        href: statechartRouter(),
+        icon: Network,
+        isActive: demo === "Statechart",
+      },
+      docsItem("keyboard", "Keyboard commands"),
+      docsItem("history", "Undo history"),
+      docsItem("text-intelligence", "Text intelligence"),
+      docsItem("pdf", "PDF rendering"),
+    ],
+    Components: [
+      {
+        id: "ui",
+        label: "UI system",
+        href: uiKitRouter(),
+        icon: Blocks,
+        isActive: demo === "UiKit",
+      },
+    ],
+    // The builder exposes the same token layer as the theme picker.
+    Tokens: [
+      {
+        id: "theme",
+        label: "Theme builder",
+        href: themeRouter(),
+        icon: Palette,
+        isActive: demo === "Theme",
+      },
+    ],
+  };
   return [
     {
       id: "overview",
@@ -271,131 +478,18 @@ const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> 
           icon: House,
           isActive: demo === "Home",
         },
-      ],
-    },
-    {
-      id: "reference-applications",
-      label: "Reference applications",
-      items: [
         {
-          id: "agent",
-          label: "Agent playground",
-          href: agentRouter(),
-          icon: Bot,
-          isActive: demo === "Agent",
-        },
-        {
-          id: "codebase",
-          label: "Codebase workbench",
-          href: codebaseRouter(),
-          icon: FolderGit2,
-          isActive: demo === "Codebase",
-        },
-        {
-          id: "diff-viewer",
-          label: "Diff review",
-          href: diffViewerRouter(),
-          icon: FileDiff,
-          isActive: demo === "DiffViewer",
-        },
-        {
-          id: "workbench",
-          label: "Workers workbench",
-          href: workbenchRouter(),
-          icon: Table2,
-          isActive: demo === "Workbench",
-        },
-      ],
-    },
-    {
-      id: "foundation",
-      label: "Foundation",
-      items: [
-        {
-          id: "ui",
-          label: "@foldworks/ui",
-          href: uiKitRouter(),
-          icon: Blocks,
-          isActive: demo === "UiKit",
-        },
-      ],
-    },
-    {
-      id: "application-primitives",
-      label: "Application primitives",
-      items: [
-        {
-          id: "editor",
-          label: "Document editor",
-          href: editorRouter(),
+          id: "documentation",
+          label: "Documentation",
+          href: docsPath(),
           icon: FileText,
-          isActive: demo === "Editor",
-        },
-        {
-          id: "code-editor",
-          label: "Code editor",
-          href: codeEditorRouter(),
-          icon: Braces,
-          isActive: demo === "CodeEditor",
-        },
-        {
-          id: "data-table",
-          label: "Data table",
-          href: dataTablePath(),
-          icon: Table2,
-          isActive: demo === "DataTable",
-        },
-        {
-          id: "data-grid",
-          label: "Data grid",
-          href: dataGridPath(),
-          icon: Table2,
-          isActive: demo === "DataGrid",
-        },
-        {
-          id: "query-builder",
-          label: "Query builder",
-          href: queryBuilderRouter(),
-          icon: ListFilter,
-          isActive: demo === "QueryBuilder",
-        },
-        {
-          id: "form-builder",
-          label: "Form builder",
-          href: formBuilderPath(model.formEditor.exampleId, model.formEditor.mode),
-          icon: ListChecks,
-          isActive: demo === "FormBuilder",
-        },
-        {
-          id: "workflow",
-          label: "Workflow builder",
-          href: workflowPath(model.workflowEditor.workflow.orientation),
-          icon: WorkflowIcon,
-          isActive: demo === "Workflow",
-        },
-        {
-          id: "statechart",
-          label: "Statechart editor",
-          href: statechartRouter(),
-          icon: Network,
-          isActive: demo === "Statechart",
-        },
-        {
-          id: "pdf-annotator",
-          label: "PDF annotator",
-          href: pdfAnnotatorRouter(),
-          icon: FileText,
-          isActive: demo === "PdfAnnotator",
-        },
-        {
-          id: "pdf-viewer",
-          label: "PDF viewer",
-          href: pdfViewerRouter(),
-          icon: FileSearch,
-          isActive: demo === "PdfViewer",
+          isActive: demo === "Docs",
         },
       ],
     },
+    ...layers
+      .filter((layer) => itemsByLayer[layer.id].length > 0)
+      .map((layer) => ({ id: layer.id, label: layer.title, items: itemsByLayer[layer.id] })),
   ];
 };
 
@@ -447,76 +541,101 @@ const persistenceBadge = (model: Model, h: Html.H<Message>): View.Content<Messag
       ? Badge.view({ label: "Saving", dot: true }, h)
       : Badge.view({ label: "Save failed", tone: "danger", dot: true }, h);
 
+const docsDescription = (model: Model): string => {
+  if (model.route._tag !== "Docs") return "";
+  const packageId = model.route.search.package;
+  const moduleId = model.route.search.module;
+  return packageId === undefined
+    ? `${docsCatalog.length} packages · APIs · messages · state machines`
+    : `@foldworks/${packageId}${moduleId === undefined ? "" : ` › ${moduleId}`}`;
+};
+
 const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const demo = demoFromRoute(model.route);
   const title =
-    demo === "Editor"
-      ? "Document editor"
-      : demo === "Agent"
-        ? "Interactive agent"
-        : demo === "CodeEditor"
-          ? "Code editor"
-          : demo === "Codebase"
-            ? "Codebase workbench"
-            : demo === "DiffViewer"
-              ? "Code review"
-              : demo === "Workbench"
-                ? "Workers workbench"
-                : demo === "Workflow"
-                  ? "Candidate workflow"
-                  : demo === "Statechart"
-                    ? "Statechart"
-                    : demo === "DataTable"
-                      ? "People"
-                      : demo === "DataGrid"
-                        ? model.dataGridDemo.example === "Coverage"
-                          ? "Coverage matrix"
-                          : "Headcount worksheet"
-                        : demo === "FormBuilder"
-                          ? model.formEditor.document.title
-                          : demo === "QueryBuilder"
-                            ? "Employee query"
-                            : demo === "PdfAnnotator"
-                              ? "PDF annotator"
-                              : demo === "PdfViewer"
-                                ? "Onboarding packet review"
-                                : demo === "Home"
-                                  ? "Foldworks"
-                                  : "@foldworks/ui";
+    demo === "Docs"
+      ? "Documentation"
+      : demo === "Editor"
+        ? "Document editor"
+        : demo === "Agent"
+          ? "Interactive agent"
+          : demo === "CodeEditor"
+            ? "Code editor"
+            : demo === "Codebase"
+              ? "Codebase workbench"
+              : demo === "DiffViewer"
+                ? "Change request"
+                : demo === "Workbench"
+                  ? "Workers workbench"
+                  : demo === "Workflow"
+                    ? "Candidate workflow"
+                    : demo === "Statechart"
+                      ? "Statechart"
+                      : demo === "DataTable"
+                        ? "People"
+                        : demo === "DataGrid"
+                          ? model.dataGridDemo.example === "Coverage"
+                            ? "Coverage matrix"
+                            : "Headcount worksheet"
+                          : demo === "FormBuilder"
+                            ? model.formEditor.document.title
+                            : demo === "QueryBuilder"
+                              ? "Employee query"
+                              : demo === "Outliner"
+                                ? "Outliner"
+                                : demo === "Orchestrator"
+                                  ? "Outline workspace"
+                                  : demo === "PdfAnnotator"
+                                    ? "PDF annotator"
+                                    : demo === "DocumentAnalysis"
+                                      ? "Document analysis"
+                                      : demo === "PdfViewer"
+                                        ? "Onboarding packet review"
+                                        : demo === "Home"
+                                          ? "Foldworks"
+                                          : "@foldworks/ui";
   const description =
-    demo === "Editor"
-      ? "Native Effect UI editing · Markdown · Custom blocks"
-      : demo === "Agent"
-        ? "Streaming · tool calls · human approval"
-        : demo === "CodeEditor"
-          ? "Configuration · Scripts · Syntax highlighting"
-          : demo === "Codebase"
-            ? "Living documentation · source · history · Git diffs"
-            : demo === "DiffViewer"
-              ? "Split and unified diffs · line comments · review progress"
-              : demo === "Workbench"
-                ? "Inspect · Explain · Preview · Apply · History"
-                : demo === "Workflow"
-                  ? `${allNodes(model.workflowEditor.document).length} nodes · structured auto-layout`
-                  : demo === "Statechart"
-                    ? statechartSummary(model.statechart)
-                    : demo === "DataTable"
-                      ? `${contacts.length} people · resource-first CRUD table`
-                      : demo === "DataGrid"
-                        ? model.dataGridDemo.example === "Coverage"
-                          ? `${countRows(coverageRows).toLocaleString("en-US")} rows · row groups · gap highlighting`
-                          : `${people.length} rows · cell editing · spreadsheet controls`
-                        : demo === "FormBuilder"
-                          ? `${model.formEditor.document.sections.length} sections · ${model.formEditor.document.actors.length} actors`
-                          : demo === "QueryBuilder"
-                            ? "Configured attributes · recursive groups · live validation"
-                            : demo === "PdfAnnotator"
-                              ? `${model.pdfAnnotator.annotations.length} annotations · drag, resize, and export`
-                              : demo === "PdfViewer"
-                                ? "Read-only pages · overlay hotspots · crop boxes and rotation"
-                                : demo === "Home"
-                                  ? "Polished application primitives for Effect UI and StyleX"
-                                  : "61 application primitives · Effect UI behavior · StyleX";
+    demo === "Docs"
+      ? docsDescription(model)
+      : demo === "Editor"
+        ? "Native Effect UI editing · Markdown · Custom blocks"
+        : demo === "Agent"
+          ? "Streaming · tool calls · human approval"
+          : demo === "CodeEditor"
+            ? "Configuration · Scripts · Syntax highlighting"
+            : demo === "Codebase"
+              ? "Living documentation · source · history · Git diffs"
+              : demo === "DiffViewer"
+                ? "Local configuration · review · checks · merge history"
+                : demo === "Workbench"
+                  ? "Inspect · Explain · Preview · Apply · History"
+                  : demo === "Workflow"
+                    ? `${allNodes(model.workflowEditor.document).length} nodes · structured auto-layout`
+                    : demo === "Statechart"
+                      ? statechartSummary(model.statechart)
+                      : demo === "DataTable"
+                        ? `${contacts.length} people · resource-first CRUD table`
+                        : demo === "DataGrid"
+                          ? model.dataGridDemo.example === "Coverage"
+                            ? `${countRows(coverageRows).toLocaleString("en-US")} rows · row groups · gap highlighting`
+                            : `${people.length} rows · cell editing · spreadsheet controls`
+                          : demo === "FormBuilder"
+                            ? `${model.formEditor.document.sections.length} sections · ${model.formEditor.document.actors.length} actors`
+                            : demo === "QueryBuilder"
+                              ? "Configured attributes · recursive groups · live validation"
+                              : demo === "Outliner"
+                                ? "Indent · reorder · fold · hoist · drag and drop"
+                                : demo === "Orchestrator"
+                                  ? "Notes · threads · context · results"
+                                  : demo === "PdfAnnotator"
+                                    ? `${model.pdfAnnotator.annotations.length} annotations · drag, resize, and export`
+                                    : demo === "DocumentAnalysis"
+                                      ? "Source evidence · highlighted text · prose comparison · graph exploration"
+                                      : demo === "PdfViewer"
+                                        ? "Read-only pages · overlay hotspots · crop boxes and rotation"
+                                        : demo === "Home"
+                                          ? "The UI standard library for Effect UI and StyleX"
+                                          : "61 components · Effect UI behavior · StyleX";
   return Toolbar.view(
     {
       title,
@@ -542,12 +661,7 @@ const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> => {
                   : demo === "Codebase"
                     ? [toolbarBadge({ label: "Read-only fixture", tone: "info", dot: true }, h)]
                     : demo === "DiffViewer"
-                      ? [
-                          toolbarBadge(
-                            { label: "Interactive prototype", tone: "info", dot: true },
-                            h,
-                          ),
-                        ]
+                      ? [toolbarBadge({ label: "Local simulation", tone: "info", dot: true }, h)]
                       : demo === "Workbench"
                         ? [toolbarBadge({ label: "Reference workspace", dot: true }, h)]
                         : demo === "DataTable"
@@ -582,33 +696,47 @@ const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> => {
                                     h,
                                   ),
                                 ]
-                              : demo === "PdfAnnotator"
+                              : demo === "Outliner"
                                 ? [
                                     toolbarBadge(
-                                      {
-                                        label: "Effect UI drag + PDF export",
-                                        tone: "info",
-                                        dot: true,
-                                      },
+                                      { label: "Keyboard first", tone: "info", dot: true },
                                       h,
                                     ),
                                   ]
-                                : demo === "PdfViewer"
+                                : demo === "PdfAnnotator"
                                   ? [
                                       toolbarBadge(
-                                        { label: "Read-only viewer", tone: "info", dot: true },
+                                        {
+                                          label: "Effect UI drag + PDF export",
+                                          tone: "info",
+                                          dot: true,
+                                        },
                                         h,
                                       ),
                                     ]
-                                  : demo === "Home"
-                                    ? []
-                                    : [
+                                  : demo === "PdfViewer"
+                                    ? [
                                         toolbarBadge(
-                                          { label: "61 primitives", tone: "info", dot: true },
+                                          { label: "Read-only viewer", tone: "info", dot: true },
                                           h,
                                         ),
-                                        toolbarBadge({ label: "StyleX + Effect UI" }, h),
-                                      ]),
+                                      ]
+                                    : demo === "DocumentAnalysis"
+                                      ? [
+                                          toolbarBadge(
+                                            { label: "Synthetic corpus", tone: "info" },
+                                            h,
+                                          ),
+                                        ]
+                                      : demo === "Home" || demo === "Docs"
+                                        ? []
+                                        : [
+                                            toolbarBadge(
+                                              { label: "61 components", tone: "info", dot: true },
+                                              h,
+                                            ),
+                                            toolbarBadge({ label: "StyleX + Effect UI" }, h),
+                                          ]),
         iconSelect(
           Palette,
           toolbarSelectStyles.theme,
@@ -657,6 +785,28 @@ const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> => {
 
 const content = (model: Model, h: Html.H<Message>): View.Input<Message> => {
   const demo = demoFromRoute(model.route);
+  if (model.route._tag === "Docs") {
+    return submodelWithInputs(
+      "docs-content",
+      model.docs,
+      {
+        packageId: model.route.search.package ?? "",
+        moduleId: model.route.search.module ?? "",
+      },
+      docsView,
+      (message) => Message.GotDocsMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "Theme") {
+    return submodel(
+      "theme-builder-content",
+      model.themeBuilder,
+      themeBuilderView,
+      (message) => Message.GotThemeBuilderMessage({ message }),
+      h,
+    );
+  }
   if (demo === "Home") return homeView(h);
   if (demo === "Editor") {
     return submodel(
@@ -664,6 +814,15 @@ const content = (model: Model, h: Html.H<Message>): View.Input<Message> => {
       model.editor,
       ArticleEditor.view,
       (message) => Message.GotEditorMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "Orchestrator") {
+    return submodel(
+      "orchestrator-content",
+      model.orchestrator,
+      orchestratorView,
+      (message) => Message.GotOrchestratorMessage({ message }),
       h,
     );
   }
@@ -753,12 +912,30 @@ const content = (model: Model, h: Html.H<Message>): View.Input<Message> => {
       h,
     );
   }
+  if (demo === "Outliner") {
+    return submodel(
+      "outliner-content",
+      model.outlinerDemo,
+      outlinerView,
+      (message) => Message.GotOutlinerDemoMessage({ message }),
+      h,
+    );
+  }
   if (demo === "PdfAnnotator") {
     return submodel(
       "pdf-annotator-content",
       model.pdfAnnotator,
       PdfAnnotator.view,
       (message) => Message.GotPdfAnnotatorMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "DocumentAnalysis") {
+    return submodel(
+      "document-analysis-content",
+      model.documentAnalysis,
+      documentAnalysisView,
+      (message) => Message.GotDocumentAnalysisMessage({ message }),
       h,
     );
   }
@@ -780,26 +957,31 @@ const content = (model: Model, h: Html.H<Message>): View.Input<Message> => {
   );
 };
 
-export const documentTitle = (demo: Demo): string =>
-  Match.value(demo).pipe(
-    Match.when("Editor", () => "Document editor · Foldworks"),
-    Match.when("Agent", () => "Interactive agent · Foldworks"),
-    Match.when("CodeEditor", () => "Code editor · Foldworks"),
-    Match.when("Codebase", () => "Codebase workbench · Foldworks"),
-    Match.when("DiffViewer", () => "Code review · Foldworks"),
-    Match.when("Workbench", () => "Workers workbench · Foldworks"),
-    Match.when("Home", () => "Foldworks · Application primitives for Effect UI and StyleX"),
-    Match.when("DataTable", () => "Data table · Foldworks"),
-    Match.when("DataGrid", () => "Data grid · Foldworks"),
-    Match.when("FormBuilder", () => "Form builder · Foldworks"),
-    Match.when("QueryBuilder", () => "Query builder · Foldworks"),
-    Match.when("PdfAnnotator", () => "PDF annotator · Foldworks"),
-    Match.when("PdfViewer", () => "PDF viewer · Foldworks"),
-    Match.when("UiKit", () => "UI components · Foldworks"),
-    Match.when("Workflow", () => "Workflow · Foldworks"),
-    Match.when("Statechart", () => "Statechart · Foldworks"),
-    Match.exhaustive,
-  );
+const demoTitles: Readonly<Record<Demo, string>> = {
+  Docs: "Documentation · Foldworks",
+  Editor: "Document editor · Foldworks",
+  Orchestrator: "Outline workspace · Foldworks",
+  Agent: "Interactive agent · Foldworks",
+  CodeEditor: "Code editor · Foldworks",
+  Codebase: "Codebase workbench · Foldworks",
+  DiffViewer: "Change request · Foldworks",
+  Workbench: "Workers workbench · Foldworks",
+  Home: "Foldworks · The UI standard library for Effect UI and StyleX",
+  DataTable: "Data table · Foldworks",
+  DataGrid: "Data grid · Foldworks",
+  FormBuilder: "Form builder · Foldworks",
+  QueryBuilder: "Query builder · Foldworks",
+  Outliner: "Outliner · Foldworks",
+  PdfAnnotator: "PDF annotator · Foldworks",
+  DocumentAnalysis: "Document analysis · Foldworks",
+  PdfViewer: "PDF viewer · Foldworks",
+  UiKit: "UI components · Foldworks",
+  Theme: "Theme builder · Foldworks",
+  Workflow: "Workflow · Foldworks",
+  Statechart: "Statechart · Foldworks",
+};
+
+export const documentTitle = (demo: Demo): string => demoTitles[demo];
 
 export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const demo = demoFromRoute(model.route);
@@ -818,11 +1000,11 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
               icon: Blocks,
             },
             groups: navigationGroups(model),
-            header: toolbar(model, h),
+            header: demo === "Theme" ? null : toolbar(model, h),
             content: content(model, h),
             footer: {
-              title: "Application primitives",
-              description: "Seventeen Foldworks packages",
+              title: "UI standard library",
+              description: `${docsCatalog.length} Foldworks packages`,
               icon: Blocks,
             },
             ariaLabel: "Foldworks navigation",

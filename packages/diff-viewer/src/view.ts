@@ -1,6 +1,8 @@
+import type { SemanticToken } from "@foldworks/text-intelligence";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
+import { contextGaps, type DiffGap } from "./anchors";
 import {
   adjacentSelectableLine,
   normalizeSelection,
@@ -14,9 +16,19 @@ import {
   type DiffThreadMarker,
   type DiffViewMode,
 } from "./core";
+import { diffText } from "./prose";
+
+export type DiffLineRef = DiffSelection;
+export type Highlight = SemanticToken;
+export type DiffAnnotation = DiffSelectionRange &
+  Readonly<{ tone: "info" | "warning" | "danger" | "success"; label: string; message?: string }>;
 
 export type ViewConfig<Message> = Readonly<{
   file: DiffFile;
+  onExpandGap?: (gap: DiffGap) => Message;
+  lineWidgets?: (line: DiffLineRef) => View.Content<Message> | undefined;
+  annotations?: readonly DiffAnnotation[];
+  highlight?: (content: string, language: string) => readonly Highlight[];
   mode?: DiffViewMode;
   selectedRange?: DiffSelectionRange;
   threads?: readonly DiffThreadMarker[];
@@ -35,7 +47,33 @@ const tokenPattern =
 const highlighted = <Message>(
   content: string,
   h: Html.H<Message>,
+  config?: ViewConfig<Message>,
 ): readonly View.Content<Message>[] => {
+  if (config?.highlight) {
+    const result: View.Content<Message>[] = [];
+    let cursor = 0;
+    for (const token of [...config.highlight(content, config.file.language)].sort(
+      (a, b) => a.from - b.from,
+    )) {
+      if (
+        !Number.isInteger(token.from) ||
+        !Number.isInteger(token.to) ||
+        token.from < cursor ||
+        token.to <= token.from ||
+        token.to > content.length
+      )
+        continue;
+      result.push(h.span.children(content.slice(cursor, token.from)));
+      result.push(
+        h.span
+          .class(`fk-diff-viewer__token fk-diff-viewer__token--${token.kind}`)
+          .children(content.slice(token.from, token.to)),
+      );
+      cursor = token.to;
+    }
+    result.push(h.span.children(content.slice(cursor)));
+    return result;
+  }
   const result: View.Content<Message>[] = [];
   let cursor = 0;
   for (const match of content.matchAll(tokenPattern)) {
@@ -79,6 +117,9 @@ const markerCount = (
     })
     .reduce((sum, marker) => sum + marker.count, 0);
 
+export const lineGutterId = (ref: DiffLineRef): string =>
+  `diff-${encodeURIComponent(ref.path)}-${ref.side}-${ref.line}`;
+
 const gutter = <Message>(
   config: ViewConfig<Message>,
   side: DiffSide,
@@ -93,15 +134,28 @@ const gutter = <Message>(
     config.selectedRange?.path === selection.path && config.selectedRange.side === side
       ? config.selectedRange.endLine
       : line;
+  const annotations = (config.annotations ?? []).filter((a) =>
+    selectionContains(a, config.file.path, side, line),
+  );
 
   let button = h.button
+    .id(lineGutterId(selection))
+    .attr("data-annotation-tone", annotations[0]?.tone ?? "")
     .attr("type", "button")
     .class("fk-diff-viewer__gutter")
     .attr("data-selected", selected ? "true" : "false")
     .attr(
       "aria-label",
-      `${selected ? "Selected" : "Comment on"} ${side === "old" ? "old" : "new"} line ${line}`,
+      `${selected ? "Selected" : "Comment on"} ${side === "old" ? "old" : "new"} line ${line}${annotations.map((a) => `, ${a.label}`).join("")}`,
     );
+
+  const lastAnnotation = annotations.at(-1);
+  if (lastAnnotation !== undefined) {
+    button = button.attr(
+      "title",
+      `${lastAnnotation.label}${lastAnnotation.message ? `: ${lastAnnotation.message}` : ""}`,
+    );
+  }
 
   if (config.onSelectLine === undefined && config.onStartSelection === undefined) {
     button = button.attr("disabled", "");
@@ -147,10 +201,80 @@ const gutter = <Message>(
   );
 };
 
+const lineContent = <Message>(
+  config: ViewConfig<Message>,
+  line: DiffLine,
+  h: Html.H<Message>,
+  paired?: DiffLine,
+): readonly View.Content<Message>[] => {
+  if (line.kind === "context" || !paired) return highlighted(line.content, h, config);
+  const tokens = config.highlight?.(line.content, config.file.language);
+  return diffText(
+    line.kind === "deletion" ? line.content : paired.content,
+    line.kind === "addition" ? line.content : paired.content,
+  )
+    .filter((part) =>
+      line.kind === "deletion" ? part.kind !== "addition" : part.kind !== "removal",
+    )
+    .map((part) => {
+      const from = line.kind === "deletion" ? part.oldFrom : part.newFrom;
+      const fragmentConfig = tokens
+        ? {
+            ...config,
+            highlight: () =>
+              tokens
+                .filter((token) => token.to > from && token.from < from + part.text.length)
+                .map((token) => ({
+                  ...token,
+                  from: Math.max(0, token.from - from),
+                  to: Math.min(part.text.length, token.to - from),
+                })),
+          }
+        : config;
+      return part.kind === "equal"
+        ? h.span.children(...highlighted(part.text, h, fragmentConfig))
+        : part.kind === "addition"
+          ? h.ins.children(part.text)
+          : h.del.children(part.text);
+    });
+};
+
+const widgets = <Message>(
+  config: ViewConfig<Message>,
+  line: DiffLine,
+  h: Html.H<Message>,
+  side?: DiffSide,
+): readonly View.Content<Message>[] => {
+  const refs = [
+    ...(side !== "new" && line.oldLine !== null
+      ? [{ path: config.file.path, side: "old" as const, line: line.oldLine }]
+      : []),
+    ...(side !== "old" && line.newLine !== null
+      ? [{ path: config.file.path, side: "new" as const, line: line.newLine }]
+      : []),
+  ];
+  return refs.flatMap((ref): ReadonlyArray<View.Content<Message>> => {
+    const widget = config.lineWidgets?.(ref);
+    const annotations = (config.annotations ?? []).filter(
+      (a) => a.path === ref.path && a.side === ref.side && a.endLine === ref.line,
+    );
+    return [
+      ...annotations.map((a) =>
+        h.div
+          .class("fk-diff-viewer__annotation")
+          .attr("data-tone", a.tone)
+          .children(a.label, a.message ? `: ${a.message}` : null),
+      ),
+      ...(widget !== undefined ? [h.div.class("fk-diff-viewer__widget").children(widget)] : []),
+    ];
+  });
+};
+
 const unifiedLine = <Message>(
   config: ViewConfig<Message>,
   line: DiffLine,
   h: Html.H<Message>,
+  paired?: DiffLine,
 ): View.Content<Message> => {
   const side: DiffSide = line.kind === "deletion" ? "old" : "new";
   const number = side === "old" ? line.oldLine : line.newLine;
@@ -170,7 +294,7 @@ const unifiedLine = <Message>(
         .class("fk-diff-viewer__prefix")
         .attr("aria-hidden", "true")
         .children(line.kind === "addition" ? "+" : line.kind === "deletion" ? "−" : " "),
-      h.code.class("fk-diff-viewer__code").children(highlighted(line.content, h)),
+      h.code.class("fk-diff-viewer__code").children(...lineContent(config, line, h, paired)),
       number !== null && h.span.class("fk-diff-viewer__sr-only").children(`${side} line ${number}`),
     );
 };
@@ -180,6 +304,7 @@ const splitCell = <Message>(
   line: DiffLine | undefined,
   side: DiffSide,
   h: Html.H<Message>,
+  paired?: DiffLine,
 ): View.Content<Message> => {
   if (line === undefined) {
     return h.div
@@ -201,28 +326,23 @@ const splitCell = <Message>(
         .class("fk-diff-viewer__prefix")
         .attr("aria-hidden", "true")
         .children(line.kind === "addition" ? "+" : line.kind === "deletion" ? "−" : " "),
-      h.code.class("fk-diff-viewer__code").children(highlighted(line.content, h)),
+      h.code.class("fk-diff-viewer__code").children(...lineContent(config, line, h, paired)),
     );
-};
-
-const hiddenLinesBefore = (file: DiffFile, hunkIndex: number): number => {
-  const current = file.hunks[hunkIndex];
-  if (current === undefined) return 0;
-  if (hunkIndex === 0) return Math.max(0, Math.min(current.oldStart, current.newStart) - 1);
-  const previous = file.hunks[hunkIndex - 1]!;
-  return Math.max(
-    0,
-    Math.min(
-      current.oldStart - (previous.oldStart + previous.oldCount),
-      current.newStart - (previous.newStart + previous.newCount),
-    ),
-  );
 };
 
 export const view = <Message>(
   config: ViewConfig<Message>,
   h: Html.H<Message>,
 ): View.Content<Message> => {
+  const pairs = new Map<DiffLine, DiffLine>();
+  for (const hunk of config.file.hunks) {
+    for (const row of splitRows(hunk)) {
+      if (row.left?.kind === "deletion" && row.right?.kind === "addition") {
+        pairs.set(row.left, row.right);
+        pairs.set(row.right, row.left);
+      }
+    }
+  }
   const mode = config.mode ?? "Unified";
   const markers = config.threads ?? [];
 
@@ -281,14 +401,22 @@ export const view = <Message>(
       ? h.div
           .class("fk-diff-viewer__empty")
           .children("Binary file changed. Preview is not available.")
-      : config.file.hunks.flatMap((hunk, hunkIndex) => {
-          const hidden = hiddenLinesBefore(config.file, hunkIndex);
+      : config.file.hunks.flatMap((hunk) => {
+          const expandable = contextGaps(config.file).find((g) => g.beforeHunkId === hunk.id);
+          const hidden = expandable?.count ?? 0;
           const gap =
             hidden > 0
               ? [
                   h.div
                     .class("fk-diff-viewer__gap")
-                    .children(`⋯ ${hidden} unchanged ${hidden === 1 ? "line" : "lines"}`),
+                    .children(
+                      config.onExpandGap && expandable
+                        ? h.button
+                            .attr("type", "button")
+                            .on("click", config.onExpandGap(expandable))
+                            .children(`Expand ${hidden} unchanged lines`)
+                        : `⋯ ${hidden} unchanged ${hidden === 1 ? "line" : "lines"}`,
+                    ),
                 ]
               : [];
           const header = h.div
@@ -299,15 +427,32 @@ export const view = <Message>(
             );
           const content =
             mode === "Unified"
-              ? hunk.lines.map((line) => unifiedLine({ ...config, threads: markers }, line, h))
-              : splitRows(hunk).map((row) =>
+              ? hunk.lines.flatMap((line) => [
+                  unifiedLine({ ...config, threads: markers }, line, h, pairs.get(line)),
+                  ...widgets(config, line, h),
+                ])
+              : splitRows(hunk).flatMap((row) => [
                   h.div
                     .class("fk-diff-viewer__split-row")
                     .children(
-                      splitCell({ ...config, threads: markers }, row.left, "old", h),
-                      splitCell({ ...config, threads: markers }, row.right, "new", h),
+                      splitCell(
+                        { ...config, threads: markers },
+                        row.left,
+                        "old",
+                        h,
+                        row.left ? pairs.get(row.left) : undefined,
+                      ),
+                      splitCell(
+                        { ...config, threads: markers },
+                        row.right,
+                        "new",
+                        h,
+                        row.right ? pairs.get(row.right) : undefined,
+                      ),
                     ),
-                );
+                  ...(row.left ? widgets(config, row.left, h, "old") : []),
+                  ...(row.right ? widgets(config, row.right, h, "new") : []),
+                ]);
           return [...gap, header, ...content];
         }),
   );

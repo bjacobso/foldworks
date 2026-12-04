@@ -1,3 +1,4 @@
+import { Completion, isOver, offsetAtPoint } from "@foldworks/text-intelligence";
 import { Effect, Queue, Stream } from "effect";
 import { Mount } from "effect/ui";
 import {
@@ -37,9 +38,14 @@ type BrowserMessage = Extract<
       | "OpenSearch"
       | "OpenCompletion"
       | "MoveCompletion"
-      | "FailedMount";
+      | "FailedMount"
+      | "Hovered"
+      | "DismissedHover";
   }
 >;
+
+/** How long the pointer rests on text before asking about it. */
+const HOVER_DELAY = 350;
 
 /** Browser input/selection plumbing only. Effect UI renders every highlighted line and owns history. */
 export const ObserveInput = Mount.makeStream(
@@ -52,6 +58,8 @@ export const ObserveInput = Mount.makeStream(
           Effect.sync(() => {
             const input = element as NativeInput;
             const surface = input.closest<HTMLElement>(".native-editor__surface")!;
+            const editorRoot = input.closest<HTMLElement>(".native-editor") ?? surface;
+            const doc = input.ownerDocument;
             const mirror = surface.querySelector<HTMLElement>(".native-editor__mirror")!;
             const gutter = surface.querySelector<HTMLElement>(".native-editor__gutter-lines")!;
             let model = args.model;
@@ -64,7 +72,7 @@ export const ObserveInput = Mount.makeStream(
             let requestedCompletion = false;
             let lastSelection = model.selection;
             let pending = new Map<number, string>();
-            let frame = 0;
+            let layoutFrame = 0;
             let disposed = false;
             let capturedBefore = model.selection;
             const emit = (message: BrowserMessage) => {
@@ -89,8 +97,8 @@ export const ObserveInput = Mount.makeStream(
                 });
             };
             const scheduleLayout = () => {
-              cancelAnimationFrame(frame);
-              frame = requestAnimationFrame(() => {
+              cancelAnimationFrame(layoutFrame);
+              layoutFrame = requestAnimationFrame(() => {
                 layout();
                 if (!disposed)
                   emit(
@@ -159,7 +167,8 @@ export const ObserveInput = Mount.makeStream(
               const reset = session !== next.document.session;
               const acknowledged = pending.get(next.document.revision) === next.document.text;
               model = next;
-              if (next.completion.open) requestedCompletion = false;
+              // A request for suggestions is answered by the update that renders this model.
+              requestedCompletion = false;
               if (
                 reset ||
                 (changed &&
@@ -214,13 +223,17 @@ export const ObserveInput = Mount.makeStream(
               if (composing) return "Finish composing text before running this command.";
               if (model.options.readOnly && request.edits.length) return "The editor is read only.";
               try {
-                apply(request, request.kind, request.groupId, request.focus);
+                // A reveal only scrolls: the selection and focus stay where the user has them.
+                if (request.kind !== "reveal") {
+                  apply(request, request.kind, request.groupId, request.focus);
+                }
                 if (request.reveal) {
+                  const target = request.at ?? request.selection.head;
                   const row = model.options.lineWrapping
                     ? (mirror.querySelectorAll<HTMLElement>("[data-native-line]")[
-                        lineAt(model.starts, request.selection.head)
+                        lineAt(model.starts, target)
                       ]?.offsetTop ?? 0)
-                    : lineAt(model.starts, request.selection.head) * 22 + 12;
+                    : lineAt(model.starts, target) * 22 + 12;
                   if (row < input.scrollTop || row + 22 > input.scrollTop + input.clientHeight)
                     input.scrollTop = Math.max(0, row - input.clientHeight / 2);
                   layout();
@@ -286,26 +299,63 @@ export const ObserveInput = Mount.makeStream(
                 }
               }
             };
+            const hoverPopup = () => doc.getElementById(`${input.id}-hover`);
             const keydown = (event: KeyboardEvent) => {
               if (event.isComposing || composing || event.keyCode === 229) return;
               const mod = event.ctrlKey || event.metaKey;
+              const plain = !mod && !event.altKey && !event.shiftKey;
+              // Keys pick a suggestion only while the list is on screen; its line can
+              // scroll out of the rendered window.
+              const onScreen = doc.getElementById(`${input.id}-completions`) !== null;
+              const shown =
+                model.completion === null || !onScreen
+                  ? 0
+                  : Completion.visible(model.completion, text, selectionOf(input).head).length;
               if (
-                (model.completion.open || requestedCompletion) &&
-                ["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(event.key)
+                plain &&
+                ((shown > 0 &&
+                  ["ArrowDown", "ArrowUp", "Enter", "Escape", "Tab"].includes(event.key)) ||
+                  (requestedCompletion &&
+                    ["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(event.key)))
               ) {
                 event.preventDefault();
                 if (event.key === "Escape") {
                   requestedCompletion = false;
                   emit(Message.OpenCompletion({ open: false }));
-                } else if (event.key === "Enter") {
+                } else if (event.key === "Enter" || event.key === "Tab") {
                   requestedCompletion = false;
                   emit(Message.Run({ action: "complete" }));
                 } else emit(Message.MoveCompletion({ delta: event.key === "ArrowDown" ? 1 : -1 }));
                 return;
               }
+              if (hoverPopup() !== null) {
+                clearTimeout(hoverTimer);
+                if (event.key === "Escape" && plain) {
+                  event.preventDefault();
+                  emit(Message.DismissedHover());
+                  return;
+                }
+                if (
+                  model.hover?.source === "Keyboard" &&
+                  !["Shift", "Control", "Alt", "Meta"].includes(event.key)
+                )
+                  emit(Message.DismissedHover());
+              }
               if (mod && event.key.toLowerCase() === "f") {
                 event.preventDefault();
                 emit(Message.OpenSearch({ open: true }));
+                return;
+              }
+              if (event.ctrlKey && event.shiftKey && event.code === "Space") {
+                event.preventDefault();
+                emit(
+                  Message.Hovered({
+                    ...identity(),
+                    revision,
+                    offset: selectionOf(input).head,
+                    source: "Keyboard",
+                  }),
+                );
                 return;
               }
               if (event.ctrlKey && event.code === "Space") {
@@ -377,12 +427,56 @@ export const ObserveInput = Mount.makeStream(
               requestedCompletion = false;
               if (
                 (event as FocusEvent).relatedTarget instanceof Element &&
-                ((event as FocusEvent).relatedTarget as Element).closest(
-                  ".native-editor__completion",
-                )
+                ((event as FocusEvent).relatedTarget as Element).closest("[data-text-popup]")
               )
                 return;
               emit(Message.OpenCompletion({ open: false }));
+            };
+            // Hover: the pointer rests on a character of a painted line, then the host is asked about it.
+            let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+            let hoverPoint: { x: number; y: number } | undefined;
+            const offsetUnder = (x: number, y: number): number | null => {
+              for (const line of mirror.querySelectorAll<HTMLElement>("[data-native-line]")) {
+                const rect = line.getBoundingClientRect();
+                if (y < rect.top || y >= rect.bottom) continue;
+                const at = offsetAtPoint(line, x, y);
+                return at === undefined
+                  ? null
+                  : model.starts[Number(line.dataset.nativeLine)]! + at;
+              }
+              return null;
+            };
+            const settleHover = () => {
+              const point = hoverPoint;
+              const under = point === undefined ? null : doc.elementFromPoint(point.x, point.y);
+              const offset =
+                point === undefined || under !== input ? null : offsetUnder(point.x, point.y);
+              if (offset === (model.hover?.source === "Pointer" ? model.hover.offset : null))
+                return;
+              if (offset === null && model.hover === null) return;
+              emit(Message.Hovered({ ...identity(), revision, offset, source: "Pointer" }));
+            };
+            const pointermove = (event: PointerEvent) => {
+              if (event.pointerType === "touch" || event.buttons !== 0) return;
+              const target = event.target instanceof Element ? event.target : null;
+              const hovered = [...mirror.querySelectorAll(".fw-text-hovered")].flatMap(
+                (element) => [...element.getClientRects()],
+              );
+              if (
+                target?.closest("[data-text-popup]") ||
+                isOver(hovered, event.clientX, event.clientY)
+              ) {
+                clearTimeout(hoverTimer);
+                return;
+              }
+              hoverPoint = { x: event.clientX, y: event.clientY };
+              clearTimeout(hoverTimer);
+              hoverTimer = setTimeout(settleHover, HOVER_DELAY);
+            };
+            const pointerleave = () => {
+              hoverPoint = undefined;
+              clearTimeout(hoverTimer);
+              hoverTimer = setTimeout(settleHover, HOVER_DELAY);
             };
             const events: readonly [string, EventListener][] = [
               ["beforeinput", beforeInput],
@@ -398,6 +492,8 @@ export const ObserveInput = Mount.makeStream(
               ["blur", blur],
             ];
             for (const [event, handler] of events) input.addEventListener(event, handler);
+            editorRoot.addEventListener("pointermove", pointermove);
+            editorRoot.addEventListener("pointerleave", pointerleave);
             const observer = new ResizeObserver(scheduleLayout);
             observer.observe(input);
             scheduleLayout();
@@ -407,8 +503,11 @@ export const ObserveInput = Mount.makeStream(
               dispose: () => {
                 disposed = true;
                 observer.disconnect();
-                cancelAnimationFrame(frame);
+                cancelAnimationFrame(layoutFrame);
+                clearTimeout(hoverTimer);
                 for (const [event, handler] of events) input.removeEventListener(event, handler);
+                editorRoot.removeEventListener("pointermove", pointermove);
+                editorRoot.removeEventListener("pointerleave", pointerleave);
                 delete input.nativeRequest;
                 Object.defineProperty(input, "foldkitNative", {
                   configurable: true,

@@ -5,6 +5,11 @@ surface with Foldkit. This document records areas to explore. The scopes are
 proposals, not settled package APIs or implementation commitments. Promote an
 area into implementation work after testing it against a real application view.
 
+[Outline workspace](./outline-workspace.md) records a working composition and
+the primitive gaps discovered while building it. [Document analysis](./document-analysis.md)
+records the available PDF, text, graph, diff, and citation primitives for a
+document analysis workspace, with the remaining work kept separate.
+
 ## Current foundation and adjacent work
 
 The repository already includes application chrome, accessible controls,
@@ -12,7 +17,8 @@ keyboard commands, a tree, split panes, data tables and grids, document and code
 editors, diagrams, workflows, forms, queries, agent conversations, PDF annotation,
 and operational inspection views. See the [package inventory](../README.md) and
 [UI capability guide](../packages/ui/docs/capabilities.md) before adding a new
-primitive.
+primitive. [Adopting from foldkit-plus](./foldkit-plus.md) lists related code
+and ideas that could be ported from that project.
 
 As of September 2026, separate workspaces are exploring animation, themes,
 responsive split layouts and headers, navigation, read-only form controls,
@@ -45,6 +51,8 @@ ranges, diff lines, grid cells or rows, diagram nodes, and PDF regions. Include
 thread creation, replies, resolution, focus, and anchors that can become stale
 after edits. Keep transport, permissions, and persistence in the host app. The
 diff viewer already renders thread markers, but does not own thread interaction.
+[Code review and change-request primitives](./code-review.md) proposes the
+first implementation, with diff lines as the first anchor.
 
 ## Further explorations
 

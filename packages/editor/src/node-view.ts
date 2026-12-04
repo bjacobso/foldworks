@@ -27,7 +27,6 @@ export const mountBlockView = (
     update: ($, message) => $.emit(message),
     view: (h) => definition.view?.(h.props, h) ?? h.text(""),
   });
-
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
     BrowserHost.mountEffect(BlockChrome, node, mount, {

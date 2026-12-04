@@ -24,19 +24,23 @@
     "@foldworks/form-builder": "workspace:*",
     "@foldworks/generative-ui": "workspace:*",
     "@foldworks/history": "workspace:*",
+    "@foldworks/outliner": "workspace:*",
     "@foldworks/pdf": "workspace:*",
     "@foldworks/pdf-annotator": "workspace:*",
     "@foldworks/pdf-viewer": "workspace:*",
     "@foldworks/query-builder": "workspace:*",
     "@foldworks/sidebar": "workspace:*",
+    "@foldworks/text-intelligence": "workspace:*",
     "@foldworks/ui": "workspace:*",
     "@foldworks/workflow": "workspace:*",
     "@lucide/icons": "catalog:",
     "@stylexjs/stylex": "catalog:",
     "effect": "catalog:",
+    "@foldworks/review": "workspace:*",
     "pdf-lib": "catalog:"
   },
   "devDependencies": {
+    "@effect/platform-browser": "catalog:",
     "@effect/ui-devtools": "catalog:",
     "@playwright/test": "catalog:",
     "@stylexjs/unplugin": "catalog:",
@@ -45,7 +49,9 @@
     "inter-font": "catalog:",
     "playwright": "catalog:",
     "typescript": "catalog:",
+    "typescript-api": "npm:typescript@^5.9.3",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@foldworks/forma-workbench": "workspace:*"
   }
 }

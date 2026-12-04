@@ -54,7 +54,6 @@ export const init = (id: string): Model => ({
   draft: "",
   error: "",
 });
-
 export const Focus = Command.make(
   "FocusEditableText",
   { args: { id: S.String, select: S.Boolean } },

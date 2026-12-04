@@ -11,7 +11,8 @@ import {
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
-import { appendInlineStyle, applySx } from "./sx";
+import { contentStyles } from "./primitive.styles";
+import { appendInlineStyle, applySx, type StylableBuilder } from "./sx";
 
 export type ProgressTone = "default" | "success" | "warning" | "danger" | "info";
 export type ProgressSlot = "root" | "track" | "indicator" | "caption";
@@ -89,12 +90,34 @@ const progress = <Message>(
   );
 };
 
+export type LoadingSize = "xs" | "sm" | "md" | "lg";
+export type SkeletonShape = "rectangle" | "text" | "circle";
+
+export type SkeletonConfig<Message> = StyledConfig<Message> &
+  WithSlotProps<Message, "root"> &
+  Readonly<{
+    /** Omit for decorative placeholders; use Loader to label a group once. */
+    label?: string;
+    width?: string;
+    height?: string;
+    shape?: SkeletonShape;
+    isAnimated?: boolean;
+  }>;
+
 const skeleton = <Message>(
-  config: StyledConfig<Message> & Readonly<{ label?: string; width?: string; height?: string }>,
+  config: SkeletonConfig<Message>,
   h: Html.H<Message>,
 ): View.Content<Message> => {
   let root = h.div
-    .pipe(applyStyled(config, styles.skeleton))
+    .pipe(
+      applyRoot(
+        config,
+        styles.skeleton,
+        config.shape === "text" && styles.skeletonText,
+        config.shape === "circle" && styles.skeletonCircle,
+        config.isAnimated === false && styles.loadingStatic,
+      ),
+    )
     .attr("aria-hidden", `${config.label === undefined}`);
   if (config.label !== undefined) {
     root = root.attr("role", "status").attr("aria-label", config.label);
@@ -105,17 +128,105 @@ const skeleton = <Message>(
       ...(config.height === undefined ? {} : { height: config.height }),
     });
   }
-  return root;
+  return config.label === undefined
+    ? root
+    : root.children(h.span.pipe(applySx(contentStyles.visuallyHidden)).children(config.label));
 };
 
+export type SpinnerConfig<Message> = StyledConfig<Message> &
+  WithSlotProps<Message, "root"> &
+  Readonly<{
+    label?: string;
+    /** Hide from accessibility APIs when a surrounding control or Loader owns the label. */
+    decorative?: boolean;
+    size?: LoadingSize;
+    isAnimated?: boolean;
+  }>;
+
+const spinnerSizes = {
+  xs: styles.spinnerXs,
+  sm: undefined,
+  md: styles.spinnerMd,
+  lg: styles.spinnerLg,
+} as const;
+
 const spinner = <Message>(
-  config: StyledConfig<Message> & Readonly<{ label?: string }>,
+  config: SpinnerConfig<Message>,
   h: Html.H<Message>,
-): View.Content<Message> =>
-  h.span
-    .pipe(applyStyled(config, styles.spinner))
+): View.Content<Message> => {
+  const base = h.span.pipe(
+    applyRoot(
+      config,
+      styles.spinner,
+      spinnerSizes[config.size ?? "sm"],
+      config.isAnimated === false && styles.loadingStatic,
+    ),
+  );
+  if (config.decorative === true) {
+    return base.attr("aria-hidden", "true");
+  }
+  const label = config.label ?? "Loading";
+  return base
     .attr("role", "status")
-    .attr("aria-label", config.label ?? "Loading");
+    .attr("aria-label", label)
+    .children(h.span.pipe(applySx(contentStyles.visuallyHidden)).children(label));
+};
+
+export type LoaderSlot = "root" | "indicator" | "label" | "content";
+export type LoaderConfig<Message> = StyledConfig<Message> &
+  WithSlotProps<Message, LoaderSlot> &
+  Readonly<{
+    label?: string;
+    size?: LoadingSize;
+    layout?: "inline" | "block";
+    hideLabel?: boolean;
+    /** Decorative placeholders replacing the spinner. Defaults the layout to block. */
+    children?: Children<Message>;
+  }>;
+
+/** A single polite status for a spinner with text, or a composition of skeletons. */
+const loader = <Message>(
+  config: LoaderConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const label = config.label ?? "Loading";
+  const layout = config.layout ?? (config.children === undefined ? "inline" : "block");
+  const slots = config.slotProps;
+  const applyLoaderRoot = <B extends StylableBuilder<Message>>(builder: B): B =>
+    builder
+      .pipe(applyRoot(config, styles.loader, layout === "block" && styles.loaderBlock))
+      .attr("role", "status")
+      .attr("aria-label", label)
+      .attr("aria-live", "polite")
+      .attr("aria-atomic", "true") as B;
+  const children = [
+    config.children === undefined
+      ? spinner(
+          {
+            decorative: true,
+            size: config.size ?? "sm",
+            slotProps: { root: slots?.indicator ?? {} },
+          },
+          h,
+        )
+      : h.div
+          .pipe(applySlot(slots?.content, styles.loaderContent))
+          .attr("aria-hidden", "true")
+          .children(...config.children),
+    h.span
+      .pipe(
+        applySlot(
+          slots?.label,
+          styles.loaderLabel,
+          config.hideLabel === true && contentStyles.visuallyHidden,
+        ),
+      )
+      .children(label),
+  ];
+  return layout === "inline" && config.children === undefined
+    ? h.span.pipe(applyLoaderRoot).children(...children)
+    : h.div.pipe(applyLoaderRoot).children(...children);
+};
 
 export type Toast = Readonly<{
   id: string;
@@ -195,5 +306,6 @@ const message = <Message>(
 export const Progress = { view: progress } as const;
 export const Skeleton = { view: skeleton } as const;
 export const Spinner = { view: spinner } as const;
+export const Loader = { view: loader } as const;
 export const Sonner = { view: sonner } as const;
 export const StatusMessage = { view: message } as const;

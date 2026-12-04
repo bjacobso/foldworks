@@ -1,4 +1,5 @@
 import { Agent } from "@foldworks/agent";
+import { TreeDiff, type TreeDiffNode } from "@foldworks/ui";
 import type { View } from "effect/ui";
 import { type Html, Markdown, MarkdownParser } from "effect/ui/html";
 
@@ -28,6 +29,33 @@ const models: ReadonlyArray<Agent.ModelOption> = [
     provider: "Local fixture",
     description: "Deeper analysis with deliberate tool use",
   },
+];
+
+const item = (
+  id: string,
+  label: string,
+  children: ReadonlyArray<TreeDiffNode> = [],
+): TreeDiffNode => ({ id, label, children });
+
+/** The launch checklist before and after the proposed edit, by item. */
+const checklistBefore: ReadonlyArray<TreeDiffNode> = [
+  item("checklist", "Launch checklist", [
+    item("tag", "Tag the release"),
+    item("deploy", "Deploy to production"),
+    item("announce", "Announce in #releases"),
+  ]),
+];
+const checklistAfter: ReadonlyArray<TreeDiffNode> = [
+  item("checklist", "Launch checklist", [
+    item("verify", "Verify the build", [
+      item("test", "pnpm test"),
+      item("typecheck", "pnpm typecheck"),
+      item("build", "pnpm build"),
+    ]),
+    item("tag", "Tag the release"),
+    item("deploy", "Deploy to production once checks pass"),
+    item("announce", "Announce in #releases"),
+  ]),
 ];
 
 const renderMarkdown = (part: Agent.TextPart, h: Html.H<Message>): View.Content<Message> => {
@@ -78,6 +106,8 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
       failureTitle: "The simulated stream failed",
       permission: {
         note: "Simulation only — no real action will run.",
+        allowLabel: "Accept",
+        denyLabel: "Discard",
         renderDetails: (_part, builder) => [
           builder.p
             .class(className(s.permissionDetail))
@@ -85,13 +115,17 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
               "Target: ",
               builder.code.class(className(s.code)).children("docs/launch-checklist.md"),
             ),
+          TreeDiff.view(
+            { label: "Proposed checklist change", before: checklistBefore, after: checklistAfter },
+            builder,
+          ),
         ],
         resolutionText: (part) =>
           part.status === "Denied"
-            ? "Permission denied. No file was changed."
+            ? "Change discarded. No file was changed."
             : part.status === "Cancelled"
               ? "Request cancelled before execution."
-              : "Permission allowed once for this simulated call.",
+              : "Change accepted for this simulated call.",
       },
     },
     h,

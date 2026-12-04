@@ -5,6 +5,11 @@ import { PdfAnnotator } from "@foldworks/pdf-annotator";
 import { ArticleEditor } from "../editor/demo";
 import { Sidebar } from "@foldworks/sidebar";
 
+import { update as updateDocs } from "../docs/update";
+import { update as updateDocumentAnalysis } from "../document-analysis/update";
+import { Message as DocumentAnalysisMessage } from "../document-analysis/message";
+import { update as updateOrchestrator } from "../orchestrator/update";
+
 import { update as updateCodeEditor } from "../code-editor/update";
 import { update as updateWorkbench } from "../workbench/update";
 import { update as updateDataGrid } from "../data-grid/update";
@@ -19,9 +24,12 @@ import { loadExample, setMode, update as updateForm } from "../form-builder/upda
 import { Message as PdfViewerMessage } from "../pdf-viewer/message";
 import { update as updatePdfViewer } from "../pdf-viewer/update";
 import { update as updateQueryBuilder } from "../query-builder/update";
+import { update as updateOutliner } from "../outliner/update";
 import { applyTheme, ThemeName } from "../theme";
 import { Message as StatechartMessage } from "../statechart/message";
 import { update as updateStatechart } from "../statechart/update";
+import { update as updateThemeBuilder } from "../theme-builder/update";
+import { Message as ThemeBuilderMessage } from "../theme-builder/message";
 import { update as updateUiKit } from "../ui-kit/update";
 import { OutMessage as WorkflowOutMessage } from "../workflow/message";
 import { setOrientation, update as updateWorkflow } from "../workflow/update";
@@ -53,6 +61,17 @@ const mapCommands = <ChildMessage>(
           Component.isNoop(value) ? Component.noop : toParentMessage(value),
         ),
       );
+
+const ScrollDocsToTop = Command.make("ScrollDocsToTop", {}, () =>
+  Effect.sync(() => {
+    if (typeof window !== "undefined" && typeof document !== "undefined") {
+      window.requestAnimationFrame(() => {
+        document.querySelector("[data-docs-page] > *")?.scrollIntoView({ block: "start" });
+      });
+    }
+    return Component.noop;
+  }),
+);
 
 const foldChild = <ChildModel, ChildMessage, ChildOutMessage = never>(config: {
   readonly update: (
@@ -176,20 +195,44 @@ const foldStatechart = foldChild({
   toParentMessage: (message) => Message.GotStatechartMessage({ message }),
 });
 
-/** Commands to run when a route is entered, such as fitting the statechart
- *  canvas once it has a size. */
+const foldThemeBuilder = foldChild({
+  update: updateThemeBuilder,
+  read: (model) => model.themeBuilder,
+  write: (model, themeBuilder) => ({ ...model, themeBuilder }),
+  toParentMessage: (message) => Message.GotThemeBuilderMessage({ message }),
+});
+
+/** Commands to run when a route is entered, after its child state exists. */
 export const enterRoute = (model: Model): UpdateReturn =>
-  model.route._tag === "Statechart"
-    ? foldStatechart(model, StatechartMessage.ClickedFit())
-    : model.route._tag === "PdfViewer"
-      ? enterPdfViewer(model)
-      : { model };
+  model.route._tag === "Theme"
+    ? foldThemeBuilder(model, ThemeBuilderMessage.Initialize())
+    : model.route._tag === "Statechart"
+      ? foldStatechart(model, StatechartMessage.ClickedFit())
+      : model.route._tag === "PdfViewer"
+        ? enterPdfViewer(model)
+        : model.route._tag === "DocumentAnalysis"
+          ? foldDocumentAnalysis(model, DocumentAnalysisMessage.Initialize())
+          : { model };
 
 const foldCodeEditor = foldChild({
   update: updateCodeEditor,
   read: (model) => model.codeEditor,
   write: (model, codeEditor) => ({ ...model, codeEditor }),
   toParentMessage: (message) => Message.GotCodeEditorMessage({ message }),
+});
+
+const foldDocs = foldChild({
+  update: updateDocs,
+  read: (model) => model.docs,
+  write: (model, docs) => ({ ...model, docs }),
+  toParentMessage: (message) => Message.GotDocsMessage({ message }),
+});
+
+const foldOrchestrator = foldChild({
+  update: updateOrchestrator,
+  read: (model) => model.orchestrator,
+  write: (model, orchestrator) => ({ ...model, orchestrator }),
+  toParentMessage: (message) => Message.GotOrchestratorMessage({ message }),
 });
 
 const foldAgent = foldChild({
@@ -242,6 +285,13 @@ const foldQueryBuilder = foldChild({
   toParentMessage: (message) => Message.GotQueryBuilderDemoMessage({ message }),
 });
 
+const foldOutliner = foldChild({
+  update: updateOutliner,
+  read: (model) => model.outlinerDemo,
+  write: (model, outlinerDemo) => UiStruct.evolve(model, { outlinerDemo: () => outlinerDemo }),
+  toParentMessage: (message) => Message.GotOutlinerDemoMessage({ message }),
+});
+
 const foldPdfAnnotator = foldChild({
   update: PdfAnnotator.update,
   read: (model) => model.pdfAnnotator,
@@ -254,6 +304,13 @@ const foldPdfViewer = foldChild({
   read: (model) => model.pdfViewerDemo,
   write: (model, pdfViewerDemo) => UiStruct.evolve(model, { pdfViewerDemo: () => pdfViewerDemo }),
   toParentMessage: (message) => Message.GotPdfViewerDemoMessage({ message }),
+});
+
+const foldDocumentAnalysis = foldChild({
+  update: updateDocumentAnalysis,
+  read: (model) => model.documentAnalysis,
+  write: (model, documentAnalysis) => ({ ...model, documentAnalysis }),
+  toParentMessage: (message) => Message.GotDocumentAnalysisMessage({ message }),
 });
 
 // Generate the sample PDF the first time the viewer demo opens.
@@ -281,6 +338,20 @@ const foldSidebar = foldChild({
 
 const applyRoute = (model: Model, route: Model["route"]): Model => {
   let next: Model = UiStruct.evolve(model, { route: () => route });
+  if (
+    route._tag === "Docs" &&
+    (model.route._tag !== "Docs" ||
+      (model.route.search.package ?? "") !== (route.search.package ?? ""))
+  ) {
+    next = {
+      ...next,
+      docs: {
+        ...next.docs,
+        explorer: (route.search.package ?? "") === "ui" ? "editable-text" : "sidebar",
+        events: [],
+      },
+    };
+  }
   next = {
     ...next,
     dataTableDemo: setActiveContact(next.dataTableDemo, dataTablePersonFromRoute(route)),
@@ -360,8 +431,17 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     }),
     ChangedRoute: ({ route }) => {
       const next = applyRoute(model, route);
-      return next.route._tag === model.route._tag ? { model: next } : enterRoute(next);
+      if (next.route._tag !== model.route._tag || next.route._tag === "Theme") {
+        return enterRoute(next);
+      }
+      const docsPage = (r: Model["route"]) =>
+        r._tag === "Docs" ? `${r.search.package ?? ""}/${r.search.module ?? ""}` : undefined;
+      const isNewDocsPage =
+        docsPage(next.route) !== undefined && docsPage(next.route) !== docsPage(model.route);
+      return isNewDocsPage ? { model: next, commands: [ScrollDocsToTop.make()] } : { model: next };
     },
+    GotDocsMessage: ({ message }) => foldDocs(model, message),
+    GotOrchestratorMessage: ({ message }) => foldOrchestrator(model, message),
     GotAgentMessage: ({ message }) => foldAgent(model, message),
     GotWorkflowEditorMessage: ({ message: childMessage }) => foldWorkflow(model, childMessage),
     GotFormEditorMessage: ({ message: childMessage }) => foldForm(model, childMessage),
@@ -373,10 +453,13 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     GotDiffViewerDemoMessage: ({ message: childMessage }) => foldDiffViewer(model, childMessage),
     GotQueryBuilderDemoMessage: ({ message: childMessage }) =>
       foldQueryBuilder(model, childMessage),
+    GotOutlinerDemoMessage: ({ message: childMessage }) => foldOutliner(model, childMessage),
     GotPdfAnnotatorMessage: ({ message: childMessage }) => foldPdfAnnotator(model, childMessage),
+    GotDocumentAnalysisMessage: ({ message }) => foldDocumentAnalysis(model, message),
     GotPdfViewerDemoMessage: ({ message: childMessage }) => foldPdfViewer(model, childMessage),
     GotEditorMessage: ({ message }) => foldEditor(model, message),
     GotSidebarMessage: ({ message: childMessage }) => foldSidebar(model, childMessage),
+    GotThemeBuilderMessage: ({ message }) => foldThemeBuilder(model, message),
     GotUiKitMessage: ({ message: childMessage }) => foldUiKit(model, childMessage),
     GotGenerativeUiAction: ({ intent }) => ({
       model: UiStruct.evolve(model, {

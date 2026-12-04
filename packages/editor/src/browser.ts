@@ -1,6 +1,8 @@
+import { segments, offsetAtPoint, optionId, mostSevere } from "@foldworks/text-intelligence";
 import { Effect, Queue, Schema as S, Stream } from "effect";
 import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import type { TextIntelligence } from "./intelligence";
 import {
   collapsed,
   find,
@@ -57,21 +59,37 @@ const domPoint = (root: Node, offset: number): readonly [Node, number] => {
 const readRuns = (root: Node, marks: ReadonlyArray<Mark> = []): ReadonlyArray<Run> =>
   normalizeRuns(
     Array.from(root.childNodes).flatMap((node) => {
-      if (node.nodeType === 3) return [text(node.textContent ?? "", marks)];
+      if (node.nodeType === 3) {
+        const value = node.textContent ?? "";
+        if (!marks.some((mark) => mark.type === "literal")) return [text(value, marks)];
+        // Native composition can extend a literal span; new letters are ordinary text.
+        return value
+          .split(/([@#]+)/u)
+          .filter(Boolean)
+          .map((part) =>
+            text(
+              part,
+              /^[@#]+$/u.test(part) ? marks : marks.filter((mark) => mark.type !== "literal"),
+            ),
+          );
+      }
       if (!(node instanceof HTMLElement) || node.contentEditable === "false") return [];
       if (node.tagName === "BR") return node.dataset.placeholder ? [] : [text("\n", marks)];
-      const type = (
-        {
-          STRONG: "bold",
-          B: "bold",
-          EM: "italic",
-          I: "italic",
-          S: "strike",
-          DEL: "strike",
-          CODE: "code",
-          A: "link",
-        } as Record<string, Mark["type"]>
-      )[node.tagName];
+      const type =
+        node.dataset.editorLiteral === "true"
+          ? "literal"
+          : (
+              {
+                STRONG: "bold",
+                B: "bold",
+                EM: "italic",
+                I: "italic",
+                S: "strike",
+                DEL: "strike",
+                CODE: "code",
+                A: "link",
+              } as Record<string, Mark["type"]>
+            )[node.tagName];
       const value = node.getAttribute("href") ?? "";
       return readRuns(
         node,
@@ -109,6 +127,7 @@ class Surface {
     model: Model,
     private registry: Registry,
     private onMessage: (message: Message) => void,
+    private intelligence?: TextIntelligence,
   ) {
     this.model = model;
     this.render(false);
@@ -119,6 +138,7 @@ class Surface {
       if (!this.composing) this.reconcile();
     });
     listen(host, "compositionstart", () => {
+      this.send(Message.DismissedIntelligence(), false);
       const point = this.selection()?.anchor;
       if (point) {
         this.composing = true;
@@ -136,6 +156,21 @@ class Surface {
       if (selection && !equal(selection, this.model.selection))
         this.send(Message.Selected({ selection }), false);
     });
+    listen(host, "mousemove", (event: MouseEvent) => {
+      const body = (event.target as Element).closest<HTMLElement>("[data-text-id]");
+      if (!body || !this.intelligence?.hover || this.composing) return;
+      const offset = offsetAtPoint(body, event.clientX, event.clientY);
+      if (
+        offset !== undefined &&
+        (this.model.hover?.id !== body.dataset.textId || this.model.hover?.offset !== offset)
+      )
+        this.send(
+          Message.HoveredText({ id: body.dataset.textId!, offset, source: "Pointer" }),
+          false,
+        );
+    });
+    listen(host, "mouseleave", () => this.send(Message.DismissedHover(), false));
+    listen(host, "focusout", () => this.send(Message.DismissedIntelligence(), false));
     listen(host, "keydown", (event: KeyboardEvent) => this.keydown(event));
     listen(host, "click", (event: MouseEvent) => this.click(event));
     const closeOutsideActions = (event: Event) => {
@@ -222,7 +257,7 @@ class Surface {
   private send(message: Message, focus = true) {
     if (this.destroyed) return;
     // Project the same pure reducer immediately so a second native event reads current DOM/ranges.
-    const next = reduce(this.model, message, this.registry);
+    const next = reduce(this.model, message, this.registry, this.intelligence);
     this.model = next;
     this.render(focus);
     this.onMessage(message);
@@ -342,10 +377,49 @@ class Surface {
     if (
       this.composing ||
       event.isComposing ||
-      !this.model.editable ||
       (event.target as HTMLElement).closest('[contenteditable="false"]')
     )
       return;
+    const currentSelection = this.selection();
+    if (currentSelection && !equal(currentSelection, this.model.selection))
+      this.send(Message.Selected({ selection: currentSelection }), false);
+    if (event.altKey && event.key === "Enter") {
+      event.preventDefault();
+      const point = (this.selection() ?? this.model.selection).anchor;
+      this.send(
+        Message.HoveredText({ id: point.id, offset: point.offset, source: "Keyboard" }),
+        false,
+      );
+      return;
+    }
+    if (event.key === "Escape" && this.model.hover) {
+      event.preventDefault();
+      this.send(Message.DismissedHover(), false);
+      return;
+    }
+    if (!this.model.editable) return;
+    const list = this.model.completion;
+    if (list && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === "Escape") this.send(Message.DismissedIntelligence());
+        else if (event.key === "ArrowDown" || event.key === "ArrowUp")
+          this.send(Message.MovedCompletion({ delta: event.key === "ArrowDown" ? 1 : -1 }));
+        else
+          this.send(
+            Message.AcceptedCompletion({
+              index: list.index,
+              expectedRevision: this.model.revision,
+            }),
+          );
+        return;
+      }
+    }
+    if (event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && event.key === " ") {
+      event.preventDefault();
+      this.send(Message.RequestedCompletion());
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && !event.altKey) {
       const key = event.key.toLowerCase();
       if (key === "a") {
@@ -569,6 +643,14 @@ class Surface {
       this.host.setAttribute("aria-readonly", String(!this.model.editable));
       this.renderedEditable = this.model.editable;
     }
+    const list = this.model.completion;
+    const listId = `${this.model.id}-completion`;
+    const attribute = (name: string, value?: string) =>
+      value === undefined ? this.host.removeAttribute(name) : this.host.setAttribute(name, value);
+    attribute("aria-autocomplete", this.intelligence?.complete ? "list" : undefined);
+    attribute("aria-controls", list ? listId : undefined);
+    attribute("aria-expanded", this.intelligence?.complete ? String(list !== null) : undefined);
+    attribute("aria-activedescendant", list ? optionId(listId, list.index) : undefined);
     const seen = new Set(walk(this.model.document.blocks).map((node) => node.id));
     const renderNodes = (parent: HTMLElement, blocks: ReadonlyArray<Block>, top = false) => {
       const desired = new Set(blocks.map((node) => node.id));
@@ -759,6 +841,19 @@ class Surface {
         record.dom.remove();
         this.nodes.delete(id);
       }
+    if (this.intelligence?.analyze)
+      for (const [id, record] of this.nodes) {
+        const hovered = this.model.hover;
+        record.body.querySelectorAll<HTMLElement>(".fw-editor__text-token").forEach((span) => {
+          span.classList.toggle(
+            "fw-text-hovered",
+            hovered?.id === id &&
+              Number(span.dataset.from) <= hovered.offset &&
+              (hovered.offset < Number(span.dataset.to) ||
+                (hovered.source === "Keyboard" && hovered.offset === Number(span.dataset.to))),
+          );
+        });
+      }
     if (this.blockActions) this.setBlockActions(this.blockActions);
     if (focus && this.model.editable && !this.model.sourceOpen && !this.model.linkOpen)
       this.restoreSelection();
@@ -814,25 +909,51 @@ class Surface {
   private patchText(record: Rendered, node: Block) {
     if (!record.body.dataset.textId) return;
     const fragment = document.createDocumentFragment();
+    const analysis = this.intelligence?.analyze?.(node, this.model.document);
+    let offset = 0;
     for (const run of node.content) {
-      let leaf: Node = document.createTextNode(run.text);
-      for (const mark of [...run.marks].reverse()) {
-        const el = document.createElement(
-          (
-            {
-              bold: "strong",
-              italic: "em",
-              strike: "s",
-              code: "code",
-              link: "a",
-            } as const
-          )[mark.type],
-        );
-        if (mark.type === "link") el.setAttribute("href", mark.value);
-        el.append(leaf);
-        leaf = el;
+      for (const part of segments(
+        run.text,
+        { tokens: analysis?.tokens ?? [], diagnostics: analysis?.diagnostics ?? [] },
+        offset,
+      )) {
+        let leaf: Node = document.createTextNode(part.text);
+        if (part.covering.tokens.length || part.covering.diagnostics.length) {
+          const span = document.createElement("span");
+          span.className = "fw-editor__text-token";
+          const token = part.covering.tokens[0];
+          if (token) span.dataset.kind = token.kind;
+          const diagnostic = mostSevere(part.covering.diagnostics);
+          span.dataset.from = String(token?.from ?? diagnostic?.from ?? offset + part.from);
+          span.dataset.to = String(token?.to ?? diagnostic?.to ?? offset + part.to);
+          if (diagnostic) {
+            span.classList.add("fw-text-diagnostic");
+            span.dataset.severity = diagnostic.severity;
+          }
+          span.append(leaf);
+          leaf = span;
+        }
+        for (const mark of [...run.marks].reverse()) {
+          const el = document.createElement(
+            (
+              {
+                bold: "strong",
+                italic: "em",
+                strike: "s",
+                code: "code",
+                link: "a",
+                literal: "span",
+              } as const
+            )[mark.type],
+          );
+          if (mark.type === "literal") el.dataset.editorLiteral = "true";
+          if (mark.type === "link") el.setAttribute("href", mark.value);
+          el.append(leaf);
+          leaf = el;
+        }
+        fragment.append(leaf);
       }
-      fragment.append(leaf);
+      offset += run.text.length;
     }
     if (!plainText(node)) {
       const br = document.createElement("br");
@@ -862,15 +983,21 @@ export const dispatchControl = (root: Element, message: Message): boolean => {
 
 const AttachEditorSurface = Mount.makeStream(
   "FoldworksEditorSurface",
-  { args: { model: Model, registry: S.Any } },
+  { args: { model: Model, registry: S.Any, intelligence: S.Any } },
   (host: HTMLElement, args, changes) =>
     Stream.callback<Message>((queue) =>
       Effect.gen(function* () {
         const surface = yield* Effect.acquireRelease(
           Effect.sync(() => {
-            const instance = new Surface(host, args.model, args.registry as Registry, (message) => {
-              Queue.offerUnsafe(queue, message);
-            });
+            const instance = new Surface(
+              host,
+              args.model,
+              args.registry as Registry,
+              (message) => {
+                Queue.offerUnsafe(queue, message);
+              },
+              args.intelligence as TextIntelligence | undefined,
+            );
             surfaces.set(host, instance);
             return instance;
           }),
@@ -893,13 +1020,36 @@ export const contentView = (
   registry: Registry,
   h: Html.H<Message>,
   label = "Document content",
-): View.Content<Message> =>
-  h.div
+  intelligence?: TextIntelligence,
+): View.Content<Message> => {
+  const hoveredNode = model.hover && find(model.document, model.hover.id);
+  const info =
+    hoveredNode && model.hover
+      ? intelligence?.hover?.(
+          hoveredNode,
+          model.document,
+          model.hover.offset,
+          model.hover.source,
+          h,
+        )
+      : undefined;
+  const hasProblems =
+    hoveredNode && model.hover
+      ? (intelligence?.analyze?.(hoveredNode, model.document).diagnostics ?? []).some(
+          (problem) => problem.from <= model.hover!.offset && model.hover!.offset < problem.to,
+        )
+      : false;
+  let host = h.div
     .key(model.id)
     .class("fw-editor__content")
     .attr("role", "textbox")
     .attr("aria-label", label)
-    .attr("aria-multiline", "true")
+    .attr("aria-multiline", "true");
+  if (info || hasProblems) {
+    host = host.attr("aria-describedby", `${model.id}-hover`);
+  }
+  return host
     .attr("spellcheck", "true")
     .attr("tabindex", "0")
-    .onMount(AttachEditorSurface({ model, registry }));
+    .onMount(AttachEditorSurface({ model, registry, intelligence }));
+};

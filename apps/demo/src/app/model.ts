@@ -1,9 +1,18 @@
+import {
+  Model as DocumentAnalysisModel,
+  init as initDocumentAnalysis,
+} from "../document-analysis/model";
+import {
+  Model as OrchestratorModel,
+  initialModel as initialOrchestrator,
+} from "../orchestrator/model";
 import { Schema as S } from "effect";
 import { Agent } from "@foldworks/agent";
 import { PdfAnnotator } from "@foldworks/pdf-annotator";
 import { ArticleEditor, initialEditor } from "../editor/demo";
 import { Sidebar } from "@foldworks/sidebar";
 
+import { Model as DocsModel, init as initDocs } from "../docs/model";
 import { Model as WorkbenchModel, init as initWorkbench } from "../workbench/model";
 import { Model as CodeEditorModel, init as initCodeEditor } from "../code-editor/model";
 import type { Snapshot } from "../workbench/domain";
@@ -22,8 +31,13 @@ import {
   Model as QueryBuilderDemoModel,
   initialModel as initialQueryBuilder,
 } from "../query-builder/model";
+import { Model as OutlinerDemoModel, initialModel as initialOutliner } from "../outliner/model";
 import { ThemeName, ThemePreference, type ThemeState } from "../theme";
 import { Model as PdfViewerDemoModel, initialModel as initialPdfViewer } from "../pdf-viewer/model";
+import {
+  Model as ThemeBuilderModel,
+  initialModel as initialThemeBuilder,
+} from "../theme-builder/model";
 import { Model as UiKitModel, initialModel as initialUiKit } from "../ui-kit/model";
 import { Model as StatechartModel, initialModel as initialStatechart } from "../statechart/model";
 import { Model as WorkflowEditorModel, init as initWorkflowEditor } from "../workflow/model";
@@ -37,7 +51,9 @@ import {
 
 export const Model = S.Struct({
   route: AppRoute,
+  docs: DocsModel,
   agent: Agent.Model,
+  orchestrator: OrchestratorModel,
   codeEditor: CodeEditorModel,
   workbench: WorkbenchModel,
   workflowEditor: WorkflowEditorModel,
@@ -47,11 +63,14 @@ export const Model = S.Struct({
   dataTableDemo: DataTableModel,
   diffViewerDemo: DiffViewerModel,
   queryBuilderDemo: QueryBuilderDemoModel,
+  outlinerDemo: OutlinerDemoModel,
   pdfAnnotator: PdfAnnotator.Model,
   pdfViewerDemo: PdfViewerDemoModel,
+  documentAnalysis: DocumentAnalysisModel,
   editor: ArticleEditor.Model,
   sidebar: Sidebar.Model,
   uiKit: UiKitModel,
+  themeBuilder: ThemeBuilderModel,
   themeName: ThemeName,
   themePreference: ThemePreference,
   systemIsDark: S.Boolean,
@@ -70,6 +89,10 @@ export const init = (
   const { exampleId, mode } = formStateFromRoute(route);
   return {
     route,
+    docs: initDocs(
+      route._tag === "Docs" && route.search.package === "ui" ? "editable-text" : "sidebar",
+    ),
+    orchestrator: initialOrchestrator(),
     agent: Agent.init({ id: "foldworks-agent", selectedModel: "atlas-balanced" }),
     codeEditor: initCodeEditor(),
     workbench: initWorkbench(workers?.snapshot, workers?.error),
@@ -80,14 +103,17 @@ export const init = (
     dataTableDemo: initDataTable(dataTablePersonFromRoute(route)),
     diffViewerDemo: initialDiffViewer,
     queryBuilderDemo: initialQueryBuilder,
+    outlinerDemo: initialOutliner(),
     pdfAnnotator: PdfAnnotator.init({
       id: "foldworks-pdf-annotator",
       sampleUrl: "/foldworks-sample.pdf",
     }),
     pdfViewerDemo: initialPdfViewer,
+    documentAnalysis: initDocumentAnalysis(),
     editor: initialEditor(),
-    sidebar: Sidebar.init({ id: "foldworks-sidebar" }),
+    sidebar: Sidebar.init({ id: "foldworks-sidebar", defaultCollapsed: route._tag === "Theme" }),
     uiKit: initialUiKit,
+    themeBuilder: initialThemeBuilder(),
     themeName: theme.name,
     themePreference: theme.preference,
     systemIsDark: theme.systemIsDark,

@@ -12,9 +12,12 @@ import {
   LayoutGrid,
   Maximize2,
   Redo2,
+  Rewind,
   RotateCcw,
   Scan,
   Square,
+  StepBack,
+  StepForward,
   StickyNote,
   Undo2,
   Workflow,
@@ -50,6 +53,7 @@ import {
   Field as UiField,
   Icon as UiIcon,
   SegmentedControl as UiSegmentedControl,
+  Stepper as UiStepper,
 } from "@foldworks/ui";
 
 import {
@@ -66,14 +70,17 @@ import {
   type StateNode,
 } from "./machine";
 import { Message } from "./message";
-import type { Model } from "./model";
+import { REPLAY_BUTTON_ID, REPLAY_ID, type Model, type Replay } from "./model";
 import { styles } from "./styles";
 import {
   currentDocument,
   currentMachineId,
   currentScene,
   dropContainer,
+  eventName,
   labelForKind,
+  replayableRun,
+  stateNames,
   translated,
 } from "./update";
 
@@ -90,6 +97,8 @@ type Derived = Readonly<{
     | undefined;
   active: ReadonlySet<string>;
   enabled: ReadonlySet<string>;
+  /** While replaying, the transition the current step took. */
+  taken: string | undefined;
 }>;
 
 /** Derives everything the canvas renders. While dragging, the document is
@@ -116,6 +125,8 @@ const derive = (model: Model): Derived => {
   const link = Option.getOrUndefined(Diagram.maybeConnectionPreview(model.canvas));
   const target = link === undefined ? undefined : nodeAt(baseScene, link.to);
   const simulating = model.mode === "Simulate";
+  const step = model.replay?.steps[model.replay.index];
+  const configuration = step?.configuration ?? model.configuration;
   return {
     document,
     scene,
@@ -133,10 +144,12 @@ const derive = (model: Model): Derived => {
               operations.connectionRejection(document, link.source, { nodeId: target.id }) ===
                 undefined,
           },
-    active: simulating ? activeStates(document, model.configuration) : new Set(),
-    enabled: simulating
-      ? new Set(enabledTransitions(document, model.configuration).map((edge) => edge.id))
-      : new Set(),
+    active: simulating ? activeStates(document, configuration) : new Set(),
+    enabled:
+      simulating && step === undefined
+        ? new Set(enabledTransitions(document, configuration).map((edge) => edge.id))
+        : new Set(),
+    taken: step?.edgeId ?? undefined,
   };
 };
 
@@ -200,6 +213,8 @@ const edgeLayerView = (
     if (transition === undefined) return [];
     const isSelected = Diagram.isSelected(model.canvas, edge.id);
     const isEnabled = derived.enabled.has(edge.id);
+    const isTaken = derived.taken === edge.id;
+    const isDimmed = simulating && !isEnabled && !isTaken;
     const anchor = edgeAnchor(edge);
     return [
       h.path
@@ -210,10 +225,12 @@ const edgeLayerView = (
             styles.edgePath,
             isSelected && styles.edgeSelected,
             isEnabled && styles.edgeEnabled,
-            simulating && !isEnabled && styles.edgeDimmed,
+            isTaken && styles.edgeTaken,
+            isDimmed && styles.edgeDimmed,
           ),
         )
-        .attr("data-edge-id", edge.id),
+        .attr("data-edge-id", edge.id)
+        .attr("data-taken", isTaken ? "true" : "false"),
       h.path
         .key(`arrow:${edge.id}`)
         .attr("d", arrowHead(edge.points))
@@ -222,7 +239,8 @@ const edgeLayerView = (
             styles.edgeArrow,
             isSelected && styles.arrowSelected,
             isEnabled && styles.arrowEnabled,
-            simulating && !isEnabled && styles.edgeDimmed,
+            isTaken && styles.arrowEnabled,
+            isDimmed && styles.edgeDimmed,
           ),
         ),
       h.path
@@ -398,6 +416,7 @@ const labelView = (
   }
   const anchor = edgeAnchor(edge);
   const isEnabled = derived.enabled.has(edge.id);
+  const isTaken = derived.taken === edge.id;
   return h.div
     .key(`label:${edge.id}`)
     .pipe(
@@ -405,11 +424,13 @@ const labelView = (
         styles.label,
         Diagram.isSelected(model.canvas, edge.id) && styles.labelSelected,
         isEnabled && styles.labelEnabled,
+        isTaken && styles.labelTaken,
       ),
     )
     .style({ transform: `translate(${anchor.x}px, ${anchor.y}px) translate(-50%, -50%)` })
     .attr("data-transition-id", edge.id)
     .attr("data-enabled", isEnabled ? "true" : "false")
+    .attr("data-taken", isTaken ? "true" : "false")
     .pipe(
       Diagram.elementAttributes({
         model: model.canvas,
@@ -417,14 +438,16 @@ const labelView = (
         id: edge.id,
         anchor,
         isMovable: false,
-        label: `Transition ${transition.data.event}${isEnabled ? ", enabled. Press Enter to fire." : ""}`,
+        label: `Transition ${transition.data.event}${isEnabled ? ", enabled. Press Enter to fire." : isTaken ? ", taken in this step" : ""}`,
       }),
     )
     .children(
       transition.data.event,
       transition.data.guard === undefined
         ? null
-        : h.span.pipe(applySx(styles.guard)).children(`[${transition.data.guard}]`),
+        : h.span
+            .pipe(applySx(styles.guard, isTaken && styles.guardTaken))
+            .children(`[${transition.data.guard}]`),
     );
 };
 
@@ -571,7 +594,9 @@ const canvasView = (model: Model, derived: Derived, h: Html.H<Message>): View.Co
           .children(
             model.mode === "Edit"
               ? "Drag states into compound states · drag a handle to connect · Delete removes"
-              : "Click a highlighted transition to fire it",
+              : model.replay === null
+                ? "Click a highlighted transition to fire it"
+                : "Arrow keys step · Home and End jump · Esc returns to live",
           ),
       ),
   );
@@ -596,6 +621,7 @@ const simulationView = (
   const enabled = enabledTransitions(derived.document, model.configuration);
   const complete = isComplete(derived.document, model.configuration);
   const names = model.configuration.map((id) => findNode(derived.document, id)?.data.name ?? id);
+  const replayable = replayableRun(model);
   return section(
     "Simulation",
     [
@@ -627,24 +653,148 @@ const simulationView = (
             ),
           ),
       ),
-      model.log.length === 0
+      model.run.length === 0
         ? ""
         : h.ol
             .pipe(applySx(styles.log))
-            .children(...model.log.map((entry) => h.li.children(entry))),
-      UiButton.view(
-        {
-          label: "Restart",
-          icon: RotateCcw,
-          variant: "outline",
-          size: "sm",
-          onClick: Message.ClickedRestartSimulation(),
-        },
-        h,
+            .children(
+              ...model.run
+                .slice(-12)
+                .map((step) =>
+                  h.li.children(
+                    `${eventName(derived.document, step.edgeId)} → ${stateNames(derived.document, step.configuration)}`,
+                  ),
+                ),
+            ),
+      h.div.pipe(applySx(styles.actions)).children(
+        UiButton.view(
+          {
+            label: "Restart",
+            icon: RotateCcw,
+            variant: "outline",
+            size: "sm",
+            onClick: Message.ClickedRestartSimulation(),
+          },
+          h,
+        ),
+        UiButton.view(
+          {
+            label: replayable?.source === "Sample" ? "Replay sample run" : "Replay run",
+            icon: Rewind,
+            variant: "outline",
+            size: "sm",
+            isDisabled: replayable === undefined,
+            onClick: Message.ClickedReplay(),
+            attrs: { id: REPLAY_BUTTON_ID },
+          },
+          h,
+        ),
       ),
     ],
     h,
   );
+};
+
+/**
+ * Stepping through a run with `Stepper` as the playhead. The canvas shows the
+ * current step: its transition is highlighted and the states it left active
+ * are marked. The live simulation is untouched until the replay ends.
+ */
+const replayView = (
+  replay: Replay,
+  derived: Derived,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const { document } = derived;
+  const last = replay.steps.length - 1;
+  return h.section
+    .attr("id", REPLAY_ID)
+    .pipe(applySx(styles.paletteSection, styles.replay))
+    .attr("tabindex", "-1")
+    .attr("aria-label", "Replay")
+    .children(
+      h.p.pipe(applySx(styles.eyebrow)).children("Replay"),
+      h.div.pipe(applySx(styles.replayHeading)).children(
+        h.h2
+          .pipe(applySx(styles.heading))
+          .children(replay.source === "Run" ? "This run" : "Sample run"),
+        h.span
+          .pipe(applySx(styles.muted))
+          .attr("data-replay-position", "true")
+          .children(`Step ${replay.index + 1} of ${replay.steps.length}`),
+      ),
+      h.div
+        .pipe(applySx(styles.actions))
+        .attr("role", "group")
+        .attr("aria-label", "Replay controls")
+        .children(
+          UiButton.view(
+            {
+              label: "Previous",
+              icon: StepBack,
+              variant: "outline",
+              size: "sm",
+              isDisabled: replay.index === 0,
+              onClick: Message.SteppedReplay({ by: -1 }),
+            },
+            h,
+          ),
+          UiButton.view(
+            {
+              label: "Next",
+              icon: StepForward,
+              variant: "outline",
+              size: "sm",
+              isDisabled: replay.index >= last,
+              onClick: Message.SteppedReplay({ by: 1 }),
+            },
+            h,
+          ),
+          UiButton.view(
+            {
+              label: "Back to live",
+              variant: "ghost",
+              size: "sm",
+              onClick: Message.StoppedReplay(),
+            },
+            h,
+          ),
+        ),
+      UiStepper.view(
+        {
+          steps: replay.steps.map((step, index) => ({
+            id: String(index),
+            label: eventName(document, step.edgeId),
+            description: `→ ${stateNames(document, step.configuration)}`,
+          })),
+          currentStepId: String(replay.index),
+          orientation: "vertical",
+          ariaLabel: "Run steps",
+          onSelect: (id) => Message.SelectedReplayStep({ index: Number(id) }),
+        },
+        h,
+      ),
+    );
+};
+
+/** Keys that move the replay playhead while focus is in the workspace. */
+const replayKey = (replay: Replay, key: string): Message | undefined => {
+  switch (key) {
+    case "ArrowUp":
+    case "ArrowLeft":
+      return Message.SteppedReplay({ by: -1 });
+    case "ArrowDown":
+    case "ArrowRight":
+      return Message.SteppedReplay({ by: 1 });
+    case "Home":
+      return Message.SelectedReplayStep({ index: 0 });
+    case "End":
+      return Message.SelectedReplayStep({ index: replay.steps.length - 1 });
+    case "Escape":
+      return Message.StoppedReplay();
+    default:
+      return undefined;
+  }
 };
 
 const overviewView = (
@@ -925,7 +1075,14 @@ const inspectorView = (
   return h.aside
     .pipe(applySx(styles.inspector))
     .attr("aria-label", "Statechart inspector")
-    .children(model.mode === "Simulate" ? simulationView(model, derived, h) : null, detail);
+    .children(
+      model.mode !== "Simulate"
+        ? null
+        : model.replay === null
+          ? simulationView(model, derived, h)
+          : replayView(model.replay, derived, h),
+      detail,
+    );
 };
 
 // Palette and toolbar ------------------------------------------------------
@@ -1111,9 +1268,18 @@ export const view = (
       return toolbarView(model, h);
     case "Content": {
       const derived = derive(model);
-      return h.div
-        .pipe(applySx(styles.workspace))
-        .children(canvasView(model, derived, h), inspectorView(model, derived, h));
+      const replay = model.replay;
+      const workspace = h.div.pipe(applySx(styles.workspace));
+      return (
+        replay === null
+          ? workspace
+          : workspace.on(
+              "keydown",
+              ({ key, alt, ctrl, meta }) =>
+                alt || ctrl || meta ? undefined : replayKey(replay, key),
+              { preventDefault: true },
+            )
+      ).children(canvasView(model, derived, h), inspectorView(model, derived, h));
     }
   }
 };

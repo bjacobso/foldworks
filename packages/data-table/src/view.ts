@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Minus } from "@lucide/icons";
 import * as Icon from "@foldworks/ui/icon";
+import { Skeleton } from "@foldworks/ui";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
@@ -197,14 +198,19 @@ export const view = <Row, Message>(
                         h.td
                           .class("fk-data-table__selection-cell")
                           .style({ left: "0px" })
-                          .children(h.span.class("fk-data-table__skeleton-checkbox")),
+                          .children(Skeleton.view({ width: "16px", height: "16px" }, h)),
                       ]
                     : []),
                   ...columns.map((column) =>
                     h.td
                       .pipe(applyPin(column, "body"))
                       .attr("data-cell-column-id", column.definition.id)
-                      .children(h.span.class("fk-data-table__skeleton")),
+                      .children(
+                        Skeleton.view(
+                          { shape: "text", width: "min(75%, 140px)", height: "10px" },
+                          h,
+                        ),
+                      ),
                   ),
                 ),
             )

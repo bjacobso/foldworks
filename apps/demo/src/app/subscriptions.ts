@@ -2,6 +2,9 @@ import { Effect, Stream } from "effect";
 import { Router, Subscription } from "effect/ui";
 import { PdfAnnotator } from "@foldworks/pdf-annotator";
 
+import { subscriptions as documentAnalysisSubscriptions } from "../document-analysis/subscriptions";
+import { subscriptions as orchestratorSubscriptions } from "../orchestrator/subscriptions";
+
 import { subscriptions as agentSubscriptions } from "../agent/subscriptions";
 import { subscriptions as workbenchSubscriptions } from "../workbench/subscriptions";
 import { subscriptions as dataGridSubscriptions } from "../data-grid/subscriptions";
@@ -104,6 +107,9 @@ export const subscriptions = (
         Message.GotAgentMessage({ message }),
       )
     : []),
+  ...liftSubscriptions("orchestrator", orchestratorSubscriptions(model.orchestrator), (message) =>
+    Message.GotOrchestratorMessage({ message }),
+  ),
   ...liftSubscriptions("form", formSubscriptions(model.formEditor), (message) =>
     Message.GotFormEditorMessage({ message }),
   ),
@@ -123,6 +129,13 @@ export const subscriptions = (
   ...liftSubscriptions("pdfAnnotator", PdfAnnotator.subscriptions(model.pdfAnnotator), (message) =>
     Message.GotPdfAnnotatorMessage({ message }),
   ),
+  ...(model.route._tag === "DocumentAnalysis"
+    ? liftSubscriptions(
+        "documentAnalysis",
+        documentAnalysisSubscriptions(model.documentAnalysis),
+        (message) => Message.GotDocumentAnalysisMessage({ message }),
+      )
+    : []),
   systemThemeSubscription,
   historyKeyboardSubscription(model),
 ];

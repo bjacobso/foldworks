@@ -46,6 +46,10 @@ export type PermissionPresentation<ParentMessage> = Readonly<{
   ) => ReadonlyArray<View.Content<ParentMessage>>;
   note?: string;
   resolutionText?: (part: ToolPart) => string;
+  /** Names the decision, such as “Accept” for a proposed change. Defaults to “Allow once”. */
+  allowLabel?: string;
+  /** Defaults to “Deny”; “Discard” suits a proposed change. */
+  denyLabel?: string;
 }>;
 
 export type TextResponseConfig<ParentMessage> = Readonly<{
@@ -305,7 +309,7 @@ const permissionRequest = <ParentMessage>(
           h.div.pipe(applySx(s.permissionActions)).children(
             Button.view(
               {
-                label: "Allow once",
+                label: config.presentation?.allowLabel ?? "Allow once",
                 icon: CheckCircle2,
                 onClick: config.onDecision("Allow"),
               },
@@ -313,7 +317,7 @@ const permissionRequest = <ParentMessage>(
             ),
             Button.view(
               {
-                label: "Deny",
+                label: config.presentation?.denyLabel ?? "Deny",
                 icon: CircleX,
                 variant: "outline",
                 onClick: config.onDecision("Deny"),

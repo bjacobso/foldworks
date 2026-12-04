@@ -357,6 +357,7 @@ export const view = <Row, ParentMessage>(
                 }),
           );
         };
+        const cellTone = cell.column.tone?.(cellContext);
         const details = editing ? undefined : cell.column.details?.(cellContext);
         const hasCellDetails = details !== undefined && details !== "";
         const content =
@@ -398,6 +399,7 @@ export const view = <Row, ParentMessage>(
             "aria-selected": isSelected ? "true" : "false",
             tabindex: isTabStop ? "0" : "-1",
             "data-cell-column-id": cell.column.id,
+            ...(cellTone === undefined ? {} : { "data-tone": cellTone.toLowerCase() }),
             "data-pinned": tableColumn?.pinned?.toLowerCase() ?? "false",
             "data-pin-boundary": tableColumn?.isPinBoundary ? "true" : "false",
             "data-grid-cell-position": cellPosition(row.index, columnIndex),

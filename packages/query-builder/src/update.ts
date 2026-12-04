@@ -1,5 +1,5 @@
 import * as DragAndDrop from "./interaction";
-import { applyRuleReorder } from "./interaction";
+import { applyNodeReorder } from "./interaction";
 import { Message } from "./message";
 import type { Model } from "./model";
 import { nextAvailableId } from "./model";
@@ -14,7 +14,7 @@ const updateInteraction = (model: Model, interactionMessage: DragAndDrop.Message
   return DragAndDrop.OutMessage.match(result.outMessage, {
     Cancelled: (): UpdateReturn => ({ model: next }),
     Reordered: (reordered): UpdateReturn => {
-      const query = applyRuleReorder({
+      const query = applyNodeReorder({
         query: next.query,
         reordered: DragAndDrop.OutMessage.Reordered(reordered),
       });
@@ -29,6 +29,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
   Message.match(message, {
     GotInteractionMessage: ({ message: interactionMessage }): UpdateReturn =>
       updateInteraction(model, interactionMessage),
+    CompletedGhostPortal: (): UpdateReturn => ({ model }),
     AddedRule: ({ groupId, attributeId, operatorId, value }): UpdateReturn => {
       const id = `rule-${model.nextId}`;
       const query = appendNode(model.query, groupId, {

@@ -1,3 +1,5 @@
+import { Completion, HoverSource } from "@foldworks/text-intelligence";
+import type { TextIntelligence } from "./intelligence";
 import { Effect, Schema as S } from "effect";
 import { Command, UiSchema } from "effect/ui";
 import { HtmlFiles } from "effect/ui/html";
@@ -45,7 +47,15 @@ const Snapshot = S.Struct({
   explicitMarks: S.Boolean,
 });
 type Snapshot = typeof Snapshot.Type;
+export const OpenCompletion = S.Struct({
+  id: S.String,
+  revision: S.Number,
+  caret: S.Number,
+  ...Completion.List.fields,
+});
 export const Model = S.Struct({
+  completion: S.NullOr(OpenCompletion),
+  hover: S.NullOr(S.Struct({ id: S.String, offset: S.Number, source: HoverSource })),
   id: S.String,
   document: Document,
   selection: Selection,
@@ -69,6 +79,12 @@ export const Model = S.Struct({
 });
 export type Model = typeof Model.Type;
 export const Message = UiSchema.TaggedEnum({
+  RequestedCompletion: {},
+  MovedCompletion: { delta: S.Number },
+  AcceptedCompletion: { index: S.Number, expectedRevision: S.Number },
+  DismissedIntelligence: {},
+  HoveredText: { id: S.String, offset: S.Number, source: HoverSource },
+  DismissedHover: {},
   Selected: { selection: Selection },
   Input: {
     kind: S.Literals(["text", "backward", "forward", "split", "break"]),
@@ -134,6 +150,8 @@ export const init = (config: InitConfig, registry: Registry = createRegistry()):
   if (error) throw new Error(error);
   document = ensureDocument(document, registry, allocator(document, `${config.id}-empty`));
   return {
+    completion: null,
+    hover: null,
     id: config.id,
     document,
     selection: caret(leaves(document).find((node) => registry.get(node.type)?.kind === "text")!.id),
@@ -194,17 +212,17 @@ const commit = (
   };
 };
 export const activeMarks = (model: Model): ReadonlyArray<Mark> => {
-  if (model.explicitMarks) return model.storedMarks;
+  if (model.explicitMarks) return model.storedMarks.filter((mark) => mark.type !== "literal");
   const node = find(model.document, model.selection.anchor.id);
   return node
     ? (sliceRuns(
         node.content,
         Math.max(0, model.selection.anchor.offset - 1),
         Math.max(1, model.selection.anchor.offset),
-      )[0]?.marks ?? [])
+      )[0]?.marks.filter((mark) => mark.type !== "literal") ?? [])
     : [];
 };
-export const reduce = (model: Model, message: Message, registry: Registry): Model => {
+const reduceDocument = (model: Model, message: Message, registry: Registry): Model => {
   const allocate = allocator(model.document, `${model.id}-${model.revision + 1}`);
   const edit = (result: Edit, announcement?: string) =>
     commit(model, result, registry, announcement);
@@ -621,9 +639,106 @@ export const reduce = (model: Model, message: Message, registry: Registry): Mode
     case "Failed":
       return { ...model, diagnostics: [message.reason] };
     case "Files":
+    case "RequestedCompletion":
+    case "MovedCompletion":
+    case "AcceptedCompletion":
+    case "DismissedIntelligence":
+    case "HoveredText":
+    case "DismissedHover":
       return model;
   }
 };
+/** Both Effect UI and the browser projection use these same provider and transaction rules. */
+export const reduce = (
+  model: Model,
+  message: Message,
+  registry: Registry,
+  intelligence?: TextIntelligence,
+): Model => {
+  if (message._tag === "DismissedIntelligence") return { ...model, completion: null, hover: null };
+  if (message._tag === "DismissedHover")
+    return model.hover === null ? model : { ...model, hover: null };
+  if (message._tag === "HoveredText")
+    return intelligence?.hover && find(model.document, message.id)
+      ? { ...model, hover: { id: message.id, offset: message.offset, source: message.source } }
+      : model;
+  const list = model.completion;
+  if (message._tag === "MovedCompletion" || message._tag === "AcceptedCompletion") {
+    const node = list && find(model.document, list.id);
+    if (
+      !model.editable ||
+      !list ||
+      !node ||
+      list.revision !== model.revision ||
+      !collapsed(model.selection) ||
+      model.selection.anchor.id !== list.id ||
+      model.selection.anchor.offset !== list.caret
+    )
+      return { ...model, completion: null };
+    const shown = Completion.visible(list, plainText(node), list.caret);
+    if (message._tag === "MovedCompletion")
+      return {
+        ...model,
+        completion: { ...list, ...Completion.move(list, message.delta, shown.length) },
+      };
+    if (message.expectedRevision !== model.revision) return model;
+    const chosen = shown[message.index];
+    if (!chosen) return { ...model, completion: null };
+    const accepted = Completion.accept(list, plainText(node), chosen);
+    const selection = {
+      anchor: { id: node.id, offset: accepted.from },
+      focus: { id: node.id, offset: accepted.to },
+    };
+    return commit(
+      { ...model, completion: null, hover: null, group: "" },
+      replaceRange(
+        model.document,
+        selection,
+        accepted.insert,
+        activeMarks({ ...model, selection }),
+        registry,
+        allocator(model.document, `${model.id}-${model.revision + 1}`),
+      ),
+      registry,
+      `Inserted ${chosen.label}.`,
+    );
+  }
+  let next = reduceDocument(model, message, registry);
+  if (
+    next.revision !== model.revision ||
+    !equalSelection(next.selection, model.selection) ||
+    !next.editable ||
+    next.sourceOpen ||
+    next.linkOpen
+  )
+    next = { ...next, completion: null, hover: null };
+  if (
+    next.editable &&
+    !next.sourceOpen &&
+    !next.linkOpen &&
+    collapsed(next.selection) &&
+    ["Input", "Reconciled", "RequestedCompletion"].includes(message._tag)
+  ) {
+    const node = find(next.document, next.selection.anchor.id);
+    const caret = next.selection.anchor.offset;
+    const offered = node && intelligence?.complete?.(node, next.document, caret);
+    const count = offered ? Completion.visible(offered, plainText(node!), caret).length : 0;
+    if (
+      offered &&
+      offered.from >= 0 &&
+      offered.from <= offered.to &&
+      offered.to <= plainText(node!).length &&
+      count
+    )
+      next = {
+        ...next,
+        completion: { ...offered, id: node!.id, revision: next.revision, caret },
+        announcement: `${count} suggestions.`,
+      };
+  }
+  return next;
+};
+const equalSelection = (a: Selection, b: Selection) => same(a, b);
 const ReadFile = Command.make(
   "ReadEditorMarkdown",
   { args: { file: S.instanceOf(File), expectedRevision: S.Number } },
@@ -643,7 +758,7 @@ export type EditorUpdateResult = Readonly<{
 }>;
 
 export const updateWith =
-  (registry: Registry) =>
+  (registry: Registry, intelligence?: TextIntelligence) =>
   (model: Model, message: Message): EditorUpdateResult => {
     if (message._tag === "Files" && model.editable) {
       const file = message.files[0];
@@ -659,7 +774,7 @@ export const updateWith =
         },
       };
     }
-    const next = reduce(model, message, registry);
+    const next = reduce(model, message, registry, intelligence);
     return {
       model: next,
       ...(next.revision !== model.revision

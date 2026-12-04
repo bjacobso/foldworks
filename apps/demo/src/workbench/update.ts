@@ -1,10 +1,12 @@
 import { Effect, Option } from "effect";
 import { Command } from "effect/ui";
 import { DataGrid } from "@foldworks/data-grid";
+import { ValueTree } from "@foldworks/ui";
 
 import { commitProposal, Proposal } from "./domain";
 import { Message } from "./message";
-import type { Model } from "./model";
+import { initRecord, type Model } from "./model";
+import { loadMore, recordNodes } from "./record";
 
 type UpdateReturn = Readonly<{
   model: Model;
@@ -54,18 +56,40 @@ const foldGrid = (model: Model, childMessage: DataGrid.Message): UpdateReturn =>
   };
 };
 
+const foldRecord = (model: Model, childMessage: ValueTree.Message): UpdateReturn => {
+  const result = ValueTree.update(model.record, childMessage, { nodes: recordNodes(model) });
+  // The record is read where it lives; a request only widens what has loaded.
+  const loaded =
+    result.outMessage === undefined ? model.loaded : loadMore(model.loaded, result.outMessage);
+  return {
+    model: { ...model, record: result.model, loaded },
+    commands: result.commands?.map((command) =>
+      Command.map(command, (message) => Message.GotRecordMessage({ message })),
+    ),
+  };
+};
+
 export const update = (model: Model, message: Message): UpdateReturn => {
   const worker = model.snapshot.workers.find((item) => item.id === model.selectedId);
   const proposal = Option.getOrUndefined(model.proposal);
   const result: UpdateReturn = Message.match(message, {
     CompletedFocus: () => ({ model }),
     GotGridMessage: ({ message: gridMessage }) => foldGrid(model, gridMessage),
+    GotRecordMessage: ({ message: recordMessage }) => foldRecord(model, recordMessage),
     SelectedWorker: ({ id, panel }) =>
       model.applying ||
       proposal !== undefined ||
       !model.snapshot.workers.some((item) => item.id === id)
         ? { model }
-        : { model: { ...model, selectedId: id, panel, error: "" } },
+        : {
+            model: {
+              ...model,
+              ...(id === model.selectedId ? {} : initRecord()),
+              selectedId: id,
+              panel,
+              error: "",
+            },
+          },
     OpenedPanel: ({ panel }) =>
       model.applying || proposal !== undefined || !worker || panel === "Preview"
         ? { model }

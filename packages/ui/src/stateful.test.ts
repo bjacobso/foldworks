@@ -281,7 +281,6 @@ describe("styled stateful select", () => {
     { value: "people", label: "People" },
     { value: "operations", label: "Operations", isDisabled: true },
   ] as const;
-
   it("passes disabled behavior and selected label to the select engine", () =>
     Effect.gen(function* () {
       const Host = Html.component({

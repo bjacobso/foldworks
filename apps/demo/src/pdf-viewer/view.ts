@@ -161,6 +161,7 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           model: model.viewer,
           toParentMessage: (message) => Message.GotViewerMessage({ message }),
           label: "Synthetic onboarding packet",
+          selectableText: true,
           overlays: overlays(model),
           watermark: "Synthetic",
           banner:

@@ -1,3 +1,4 @@
+import { HoverSource } from "@foldworks/text-intelligence";
 import { Schema as S } from "effect";
 import { UiSchema } from "effect/ui";
 import { Selection, TextEdit } from "../document";
@@ -59,5 +60,8 @@ export const Message = UiSchema.TaggedEnum({
   ChooseCompletion: { index: S.Number },
   GoToLine: { value: S.String },
   Reveal: { selection: Selection },
+  /** The pointer rested on a character, or left the text; or the caret asked. */
+  Hovered: { ...Identity, revision: S.Number, offset: S.NullOr(S.Number), source: HoverSource },
+  DismissedHover: {},
 });
 export type Message = typeof Message.Type;

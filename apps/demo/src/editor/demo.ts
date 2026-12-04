@@ -1,3 +1,4 @@
+import { referenceIntelligence } from "./references";
 import { Editor, Message, type BlockDefinition } from "@foldworks/editor";
 
 const ProjectReference: BlockDefinition = {
@@ -36,11 +37,16 @@ const ProjectReference: BlockDefinition = {
     ),
 };
 
-export const ArticleEditor = Editor.define({ blocks: [ProjectReference] });
+export const ArticleEditor = Editor.define({
+  blocks: [ProjectReference],
+  textIntelligence: referenceIntelligence,
+});
 export const initialEditor = () =>
   ArticleEditor.init({
     id: "foldworks-document-editor",
     markdown: `# The next chapter
+
+Plan the field guide with @maya and @jonah. Keep the checklist under #field-guide. Type @ or # for suggestions, Ctrl+Space to reopen, or Alt+Enter for details.
 
 Good work starts with a little space to think. This is your document—write, rearrange, and make it yours.
 

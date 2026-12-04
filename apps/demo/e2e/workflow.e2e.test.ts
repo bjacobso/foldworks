@@ -1,3 +1,6 @@
+import { documentAnalysisScenarios } from "./document-analysis.scenarios";
+import { themeBuilderScenarios } from "./theme-builder.scenarios";
+import { docsScenarios } from "./docs.scenarios";
 import { desktopScenarios } from "./desktop.scenarios";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -17,6 +20,8 @@ import { packageDemoScreenshotScenarios } from "./package-demo.scenarios";
 import { diffViewerScenarios } from "./diff-viewer.scenarios";
 import { pdfViewerScenarios } from "./pdf-viewer.scenarios";
 import { statechartScenarios } from "./statechart.scenarios";
+import { outlinerScenarios } from "./outliner.scenarios";
+import { orchestratorScenarios } from "./orchestrator.scenarios";
 
 const appRoot = resolve(import.meta.dirname, "..");
 const screenshotDirectory = resolve(appRoot, "../../.context/demo-screenshots");
@@ -86,7 +91,13 @@ const drag = async (sourceSelector: string, targetSelector: string) => {
   return { source, target };
 };
 
-describe("structured workflow builder", () => {
+// Keep the nested group centered so its insertion targets stay in view.
+const centerQueryGroup = (groupId: string) =>
+  page
+    .locator(`[data-query-group="${groupId}"]`)
+    .evaluate((element) => element.scrollIntoView({ block: "center" }));
+
+describe("structured workflow builder", { concurrent: false }, () => {
   beforeAll(async () => {
     await mkdir(screenshotDirectory, { recursive: true });
     await build({
@@ -126,21 +137,31 @@ describe("structured workflow builder", () => {
       .poll(() => demoNavigation.getByRole("link").allTextContents())
       .toEqual([
         "Home",
+        "Documentation",
+        "Forma workbench",
+        "Outline workspace",
         "Agent playground",
         "Codebase workbench",
-        "Diff review",
         "Workers workbench",
-        "@foldworks/ui",
         "Document editor",
         "Code editor",
+        "Outliner",
         "Data table",
         "Data grid",
         "Query builder",
         "Form builder",
         "Workflow builder",
-        "Statechart editor",
-        "PDF annotator",
+        "Diff review",
+        "Document analysis",
         "PDF viewer",
+        "PDF annotator",
+        "Statechart editor",
+        "Keyboard commands",
+        "Undo history",
+        "Text intelligence",
+        "PDF rendering",
+        "UI system",
+        "Theme builder",
       ]);
     await expect.poll(() => sidebar.getByText("Foldworks", { exact: true }).count()).toBe(1);
     await expect.poll(() => sidebar.getByText("Design system", { exact: true }).count()).toBe(0);
@@ -174,7 +195,7 @@ describe("structured workflow builder", () => {
       .poll(() =>
         page
           .getByRole("heading", {
-            name: "Application primitives for ambitious teams.",
+            name: "The UI standard library, from tokens to workbenches.",
           })
           .isVisible(),
       )
@@ -358,25 +379,29 @@ describe("structured workflow builder", () => {
     await expect
       .poll(() => page.locator("[data-query-readonly=true]").textContent())
       .toContain("DepartmentisEngineering");
-    await expect.poll(() => page.getByText("Query is valid", { exact: true }).count()).toBe(1);
+    await expect
+      .poll(() => page.locator("[data-query-builder] [data-query-summary]").textContent())
+      .toContain(
+        'Department is "Engineering" and (Annual salary ≥ 150000 or Is a manager is true)',
+      );
 
     const firstRule = page.locator("[data-query-rule]").first();
-    const restingShadow = await firstRule.evaluate(
-      (element) => getComputedStyle(element).boxShadow,
-    );
     const animationName = await firstRule.evaluate(
       (element) => getComputedStyle(element).animationName,
     );
     expect(animationName).not.toBe("none");
+    const handle = firstRule.locator("[data-draggable-id]");
+    const restingOpacity = await handle.evaluate((element) => getComputedStyle(element).opacity);
+    expect(restingOpacity).toBe("0");
     await firstRule.hover();
     await page.waitForTimeout(220);
-    const hoverShadow = await firstRule.evaluate((element) => getComputedStyle(element).boxShadow);
-    expect(hoverShadow).not.toBe(restingShadow);
+    const hoverOpacity = await handle.evaluate((element) => getComputedStyle(element).opacity);
+    expect(hoverOpacity).toBe("1");
 
     const conditionButton = page
       .locator('[data-query-group="employee-filter-root"]')
-      .getByRole("button", { name: "Condition" })
-      .first();
+      .getByRole("button", { name: "Add condition" })
+      .last();
     const restingTransform = await conditionButton.evaluate(
       (element) => getComputedStyle(element).transform,
     );
@@ -399,7 +424,7 @@ describe("structured workflow builder", () => {
 
     const addedRule = page.locator("[data-query-rule]").last();
     await addedRule.getByRole("textbox", { name: "Employee name value" }).fill("Maya");
-    await expect.poll(() => page.getByText("Query is valid", { exact: true }).count()).toBe(1);
+    await expect.poll(() => page.getByText("1 issue to resolve", { exact: true }).count()).toBe(0);
     await expect
       .poll(() => page.locator("[data-query-readonly=true]").textContent())
       .toContain("Employee nameisMaya");
@@ -409,13 +434,24 @@ describe("structured workflow builder", () => {
   it("reorders query rules across groups with pointer and keyboard dragging", async () => {
     await page.goto(`${appUrl}/query-builder`, { waitUntil: "networkidle" });
 
+    await centerQueryGroup("group-2");
     const pointerTarget = '[data-droppable-id="query-target:group-2:2"]';
     const { target } = await drag('[data-draggable-id="query-rule:rule-1"]', pointerTarget);
     await expect.poll(() => page.locator('[data-query-drag-ghost="true"]').count()).toBe(1);
     await expect.poll(() => target.getAttribute("data-query-drop-active")).toBe("true");
-    expect(
-      await target.evaluate((element) => element.getBoundingClientRect().height),
-    ).toBeGreaterThanOrEqual(28);
+    const targetBox = await target.boundingBox();
+    const ghostBox = await page.locator('[data-query-drag-ghost="true"]').boundingBox();
+    expect(targetBox).not.toBeNull();
+    expect(ghostBox).not.toBeNull();
+    if (targetBox !== null && ghostBox !== null) {
+      expect(Math.abs(ghostBox.x - (targetBox.x + targetBox.width / 2))).toBeLessThan(32);
+      expect(Math.abs(ghostBox.y - (targetBox.y + targetBox.height / 2))).toBeLessThan(32);
+    }
+    // Insertion targets draw a line without reflowing the rows around them.
+    expect(await target.evaluate((element) => element.getBoundingClientRect().height)).toBe(8);
+    await expect
+      .poll(() => target.evaluate((element) => getComputedStyle(element, "::after").opacity))
+      .toBe("1");
     await screenshot("17-query-builder-dragging");
     await page.mouse.up();
 
@@ -444,6 +480,37 @@ describe("structured workflow builder", () => {
       .poll(() => nestedGroup.locator("[data-query-rule]").last().getAttribute("data-query-rule"))
       .toBe("rule-5");
     await screenshot("18-query-builder-reordered");
+  });
+
+  it("drags whole condition groups without dropping them inside themselves", async () => {
+    await page.goto(`${appUrl}/query-builder`, { waitUntil: "networkidle" });
+    await centerQueryGroup("group-2");
+
+    const { target } = await drag(
+      '[data-draggable-id="query-group:group-2"]',
+      '[data-droppable-id="query-target:employee-filter-root:0"]',
+    );
+    await expect
+      .poll(() => page.locator('[data-query-drag-ghost="true"]').textContent())
+      .toContain("2 conditions");
+    await expect.poll(() => target.getAttribute("data-query-drop-active")).toBe("true");
+    await expect
+      .poll(() => page.locator('[data-query-drop-disabled="query-target:group-2:0"]').count())
+      .toBe(1);
+    await page.mouse.up();
+
+    await expect
+      .poll(() =>
+        page
+          .locator("[data-query-rule]")
+          .evaluateAll((rules) => rules.map((rule) => rule.getAttribute("data-query-rule"))),
+      )
+      .toEqual(["rule-3", "rule-4", "rule-1", "rule-5"]);
+    await expect
+      .poll(() => page.locator("[data-query-builder] [data-query-summary]").textContent())
+      .toContain(
+        '(Annual salary ≥ 150000 or Is a manager is true) and Department is "Engineering"',
+      );
   });
 
   it("honors reduced motion in the query builder", async () => {
@@ -1156,6 +1223,9 @@ describe("structured workflow builder", () => {
 
     await page.locator('[data-form-page-id="handoff-about-you"]').getByRole("button").click();
 
+    await expect
+      .poll(() => page.locator('[data-form-field-id="handoff-name"]').isVisible())
+      .toBe(true);
     const fieldsBefore = await page.locator("[data-form-field-id]").count();
     await page.locator('[data-form-palette-field="date"]').click();
     await expect.poll(() => page.locator("[data-form-field-id]").count()).toBe(fieldsBefore + 1);
@@ -1280,7 +1350,7 @@ describe("structured workflow builder", () => {
           ?.height,
       }))
       .toEqual({ xs: 24, sm: 28, md: 32, lg: 36 });
-    const email = showcase.getByRole("textbox", { name: "Work email" });
+    const email = showcase.locator("#ui-kit-email");
     await expect.poll(() => email.getAttribute("aria-invalid")).toBe("true");
     await email.fill("maya@example.com");
     await expect.poll(() => email.getAttribute("aria-invalid")).toBeNull();
@@ -1298,7 +1368,9 @@ describe("structured workflow builder", () => {
     await showcase.getByLabel("Display name").fill("Avery Stone");
     await expect.poll(() => showcase.getByLabel("Display name").inputValue()).toBe("Avery Stone");
 
-    await showcase.getByLabel("Department", { exact: true }).selectOption("Operations");
+    await showcase
+      .getByRole("combobox", { name: "Department", exact: true })
+      .selectOption("Operations");
     await expect
       .poll(() => showcase.getByLabel("Compact department").inputValue())
       .toBe("Operations");
@@ -1337,8 +1409,12 @@ describe("structured workflow builder", () => {
         "Disclosure and layout",
         "Overlays, menus, and command",
         "Calendar and messages",
+        "Metrics and details",
+        "Release source",
+        "Field inspector",
+        "Journeys",
       ]);
-    await expect.poll(() => catalog.getByRole("progressbar").count()).toBe(1);
+    await expect.poll(() => catalog.getByRole("progressbar").count()).toBe(7);
     await expect.poll(() => catalog.getByRole("grid").count()).toBe(1);
     await expect.poll(() => catalog.getByRole("log", { name: "Messages" }).count()).toBe(1);
 
@@ -1351,10 +1427,13 @@ describe("structured workflow builder", () => {
     await catalog.getByRole("button", { name: "Popover", exact: true }).click();
     await expect.poll(() => page.locator("#catalog-popover-content").isVisible()).toBe(true);
 
-    await catalog.getByRole("button", { name: "Page 3", exact: true }).click();
+    const pagination = catalog.getByRole("navigation", { name: "Pagination", exact: true });
+    await pagination.getByRole("button", { name: "Page 3", exact: true }).click();
     await expect
       .poll(() =>
-        catalog.getByRole("button", { name: "Page 3", exact: true }).getAttribute("aria-current"),
+        pagination
+          .getByRole("button", { name: "Page 3", exact: true })
+          .getAttribute("aria-current"),
       )
       .toBe("page");
 
@@ -1560,6 +1639,7 @@ describe("structured workflow builder", () => {
     await expect.poll(() => page.locator("html").getAttribute("class")).not.toContain("dark");
   }, 60_000);
 
+  themeBuilderScenarios(() => page, appUrl);
   workbenchScenarios(() => page, appUrl, screenshot);
   dataGridEditingScenarios(() => page, appUrl, screenshot);
   dataGridCoverageScenarios(() => page, appUrl, screenshot);
@@ -1568,9 +1648,13 @@ describe("structured workflow builder", () => {
   nativeEditorScenarios(() => page, appUrl, screenshot);
   workspaceScenarios(() => page, appUrl);
   treeScenarios(() => page, appUrl);
+  docsScenarios(() => page, appUrl);
   agentScenarios(() => page, appUrl, screenshot);
   diffViewerScenarios(() => page, appUrl, screenshot);
   pdfViewerScenarios(() => page, appUrl, screenshot);
+  documentAnalysisScenarios(() => page, appUrl, screenshot);
   statechartScenarios(() => page, appUrl, screenshot);
+  outlinerScenarios(() => page, appUrl, screenshot);
+  orchestratorScenarios(() => page, appUrl, screenshot);
   packageDemoScreenshotScenarios(() => page, appUrl, screenshot);
 });

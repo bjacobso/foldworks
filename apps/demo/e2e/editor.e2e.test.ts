@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium, firefox, webkit, type Browser, type Page } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -49,7 +50,7 @@ const exported = async () => {
   return page.getByRole("textbox", { name: "Exported Markdown" }).inputValue();
 };
 
-describe("native document editor", () => {
+describe("native document editor", { concurrent: false }, () => {
   beforeAll(async () => {
     await build({
       root: appRoot,
@@ -93,6 +94,192 @@ describe("native document editor", () => {
   afterAll(async () => {
     await browser?.close();
     await server?.close();
+  });
+
+  it("ignores malformed custom-event messages and keeps native edits working", async () => {
+    await source("Before");
+    await root().evaluate((element) => {
+      for (const detail of [null, { _tag: "Input", text: 123 }]) {
+        element.dispatchEvent(new CustomEvent("foldworks-editor-message", { detail }));
+      }
+    });
+    expect(await exported()).toBe("Before\n");
+    await select(0, 6);
+    await page.keyboard.type(" after");
+    expect(await exported()).toBe("Before after\n");
+  });
+
+  it("shares mention and tag completion, retains keyboard focus, and accepts in the middle", async () => {
+    await source("Work @mystery, next");
+    await select(0, 7);
+    await page.keyboard.press("Control+Space");
+    const list = page.getByRole("listbox", { name: "Suggestions" });
+    await expect.poll(() => list.getByRole("option").count()).toBe(1);
+    const activeId = await root().getAttribute("aria-activedescendant");
+    expect(await page.locator(`[id="${activeId}"]`).getAttribute("aria-selected")).toBe("true");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("!");
+    await expect.poll(() => page.locator("[data-text-id]").textContent()).toBe("Work @maya!, next");
+    await page.keyboard.press("Control+z");
+    await expect.poll(() => page.locator("[data-text-id]").textContent()).toBe("Work @maya, next");
+    await page.keyboard.press("Control+z");
+    await expect
+      .poll(() => page.locator("[data-text-id]").textContent())
+      .toBe("Work @mystery, next");
+    await page.keyboard.press("Control+Shift+z");
+    await expect.poll(() => page.locator("[data-text-id]").textContent()).toBe("Work @maya, next");
+
+    await source("Replace me");
+    await select(0, 0, 0, 10);
+    await page.keyboard.type("@");
+    await expect.poll(() => list.getByRole("option").count()).toBe(4);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("#pr");
+    await expect.poll(() => list.getByRole("option").allTextContents()).toEqual(["#print"]);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("ready");
+    expect(await page.locator("[data-text-id]").textContent()).toBe("@jonah #print ready");
+    expect(await root().evaluate((element) => element === document.activeElement)).toBe(true);
+  });
+
+  it("dismisses suggestions and closes them when the caret or editability changes", async () => {
+    await source("Start");
+    await select(0, 5);
+    await page.keyboard.type(" @");
+    await expect.poll(() => page.getByRole("listbox").count()).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.getByRole("listbox").count()).toBe(0);
+    await page.keyboard.press("Control+Space");
+    await expect.poll(() => page.getByRole("listbox").count()).toBe(1);
+    await select(0, 0);
+    await expect.poll(() => page.getByRole("listbox").count()).toBe(0);
+    await select(0, 7);
+    await page.keyboard.press("Control+Space");
+    await page.getByRole("button", { name: "Read only", exact: true }).click();
+    await expect.poll(() => page.getByRole("listbox").count()).toBe(0);
+    await root().focus();
+    await page.keyboard.press("Control+Space");
+    await page.keyboard.type("maya");
+    expect(await page.locator("[data-text-id]").textContent()).toBe("Start @");
+  });
+
+  it("decorates and explains references while preserving Markdown syntax exclusions and escapes", async () => {
+    await source(
+      "# Heading @maya\n\n**@maya** #field-guide \\@maya \\#draft `@maya` https://host/#draft a@maya.com\n\n```\n@maya #draft\n```",
+    );
+    const mentions = page.locator('.fw-editor__text-token[data-kind="mention"]');
+    const tags = page.locator('.fw-editor__text-token[data-kind="tag"]');
+    expect(await mentions.allTextContents()).toEqual(["@maya"]);
+    expect(await tags.allTextContents()).toEqual(["#field-guide"]);
+    expect(await mentions.locator("..").evaluate((element) => element.tagName)).toBe("STRONG");
+    await mentions.hover();
+    await expect.poll(() => page.getByRole("tooltip").textContent()).toBe("Maya ChenTrail lead");
+    expect(await mentions.getAttribute("class")).toContain("fw-text-hovered");
+    await page.mouse.move(0, 0);
+    await expect.poll(() => page.getByRole("tooltip").count()).toBe(0);
+    await select(1, 5);
+    await page.keyboard.press("Alt+Enter");
+    await expect.poll(() => page.getByRole("tooltip").textContent()).toBe("Maya ChenTrail lead");
+    expect(await root().getAttribute("aria-describedby")).toBe(
+      await page.getByRole("tooltip").getAttribute("id"),
+    );
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.getByRole("tooltip").count()).toBe(0);
+    const markdown = await exported();
+    expect(markdown).toContain("**@maya**");
+    expect(markdown).toContain("\\@maya");
+    expect(markdown).toContain("\\#draft");
+    // Explicit requests in syntax excluded by the parsed document remain closed.
+    for (const [index, offset] of [
+      [0, 11],
+      [1, 26],
+      [1, 39],
+      [2, 5],
+    ] as const) {
+      await select(index, offset);
+      await page.keyboard.press("Control+Space");
+      await expect.poll(() => page.getByRole("listbox").count()).toBe(0);
+    }
+  });
+
+  it("highlights the whole reference across marked runs and retains those marks in Markdown", async () => {
+    await source("**@ma**ya is here");
+    const spans = page.locator('.fw-editor__text-token[data-kind="mention"]');
+    expect(await spans.allTextContents()).toEqual(["@ma", "ya"]);
+    await spans.first().hover();
+    await expect.poll(() => page.getByRole("tooltip").textContent()).toBe("Maya ChenTrail lead");
+    await expect.poll(() => page.locator(".fw-text-hovered").count()).toBe(2);
+    const markdown = await exported();
+    expect(markdown).toContain("**@ma**ya");
+  });
+
+  it("accepts a clicked suggestion then immediate typing, and recognizes plain-text paste", async () => {
+    await source("Paste");
+    await select(0, 5);
+    await root().evaluate((element) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", " @jo");
+      element.dispatchEvent(
+        new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }),
+      );
+    });
+    await expect
+      .poll(() => page.getByRole("listbox").getByRole("option").allTextContents())
+      .toEqual(["@jonahJonah Park"]);
+    await page.getByRole("listbox").getByRole("option").click();
+    await page.keyboard.type("ready");
+    await expect
+      .poll(() => page.locator("[data-text-id]").textContent())
+      .toBe("Paste @jonah ready");
+  });
+
+  it("suspends suggestions during composition and offers them after the committed text", async () => {
+    await source("@");
+    await select(0, 1);
+    await page.keyboard.press("Control+Space");
+    await expect.poll(() => page.getByRole("listbox").count()).toBe(1);
+    await root().evaluate((element) =>
+      element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })),
+    );
+    await expect.poll(() => page.getByRole("listbox").count()).toBe(0);
+    await root().evaluate((element) => {
+      const body = element.querySelector("[data-text-id]")!;
+      body.textContent = "@jo";
+      document.getSelection()!.setBaseAndExtent(body.firstChild!, 3, body.firstChild!, 3);
+      element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "jo" }));
+      element.dispatchEvent(
+        new InputEvent("input", { bubbles: true, inputType: "insertCompositionText", data: "jo" }),
+      );
+    });
+    await expect
+      .poll(() => page.getByRole("listbox").getByRole("option").allTextContents())
+      .toEqual(["@jonahJonah Park"]);
+    await page.keyboard.press("Enter");
+    expect(await page.locator("[data-text-id]").textContent()).toBe("@jonah ");
+  });
+
+  it("keeps shared popups within desktop, dark, and mobile viewports", async () => {
+    await mkdir(resolve(appRoot, "../../.context/references"), { recursive: true });
+    for (const variant of ["desktop", "dark", "mobile"] as const) {
+      await page.setViewportSize(
+        variant === "mobile" ? { width: 390, height: 844 } : { width: 1440, height: 1100 },
+      );
+      await page.emulateMedia({ colorScheme: variant === "dark" ? "dark" : "light" });
+      await source("Field guide @maya #trail\n\nInvite");
+      await select(1, 6);
+      await page.keyboard.type(" @");
+      await expect.poll(() => page.getByRole("listbox").isVisible()).toBe(true);
+      const bounds = await page.locator(".fw-completion").boundingBox();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(variant === "mobile" ? 390 : 1440);
+      await page.screenshot({
+        path: resolve(appRoot, `../../.context/references/editor-${variant}.png`),
+        fullPage: true,
+        animations: "disabled",
+      });
+      await page.keyboard.press("Escape");
+    }
   });
 
   it("types rapidly, splits, joins, deletes emoji, and undoes with a stable host", async () => {

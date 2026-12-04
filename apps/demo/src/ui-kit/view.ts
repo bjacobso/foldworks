@@ -36,7 +36,7 @@ import {
   Toolbar,
 } from "@foldworks/ui";
 
-import { catalogView } from "./catalog-view";
+import { catalogView, loadingFeedbackView } from "./catalog-view";
 import * as Desktop from "./desktop";
 import { financeShowcase } from "./finance-showcase";
 import { financeStyles } from "./finance-styles";
@@ -1054,6 +1054,7 @@ export const uiKitView = (model: Model, h: Html.H<Message>): View.Content<Messag
             compositionPanel(h),
             toolbarPanel(h),
             tokensPanel(h),
+            loadingFeedbackView(h),
           ),
       ),
     );

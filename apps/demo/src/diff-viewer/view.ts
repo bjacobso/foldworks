@@ -1,322 +1,492 @@
 import {
-  Check,
-  ChevronRight,
-  CircleCheck,
-  GitPullRequest,
-  MessageSquare,
-  SplitSquareHorizontal,
-  Rows3,
-} from "@lucide/icons";
-import {
   DiffViewer,
-  diffTotals,
+  diffFile,
+  ValueDiff,
+  diffValues,
+  diagnosticsToAnnotations,
+  contextGaps,
+  expandContext,
+  normalizeSelection,
   selectionLabel,
-  type DiffFile,
-  type DiffSelectionRange,
-  type DiffThreadMarker,
+  type DiffLineRef,
 } from "@foldworks/diff-viewer";
-import { Button, Icon } from "@foldworks/ui";
+import { CodeEditor } from "@foldworks/code-editor";
+import {
+  ChangedFiles,
+  CheckList,
+  MergeReadiness,
+  ChangeRequestHeader,
+  ReviewThreads,
+  ReviewSubmit,
+  ReviewerList,
+  type Suggestion,
+} from "@foldworks/review";
+import { TransactionTimeline, ChangeSetPreview } from "@foldworks/ui";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-
-import { reviewFiles } from "./fixture";
+import type { Model, ReviewThread } from "./model";
 import { Message } from "./message";
-import type { Model, ReviewComment } from "./model";
+import { author, reviewer } from "./fixture";
+import {
+  currentFile,
+  fileDiff,
+  changedFiles,
+  diagnostics,
+  checks,
+  mappedThread,
+  approved,
+  openCurrentThreads,
+  canMerge,
+  parseValue,
+  reviewHighlight,
+} from "./domain";
 
-const statusLabel = (file: DiffFile): string =>
-  file.status === "added"
-    ? "Added"
-    : file.status === "deleted"
-      ? "Deleted"
-      : file.status === "renamed"
-        ? "Renamed"
-        : "Modified";
-
-const fileItem = (model: Model, file: DiffFile, h: Html.H<Message>): View.Content<Message> => {
-  const viewed = model.viewedPaths.includes(file.path);
-  const commentCount = model.comments.filter(
-    (comment) => comment.path === file.path && !comment.resolved,
-  ).length;
-  return h.button
+const button = (
+  label: string,
+  message: Message,
+  h: Html.H<Message>,
+  disabled = false,
+): View.Content<Message> =>
+  h.button
     .attr("type", "button")
-    .class("review-demo__file")
-    .attr("data-active", model.activePath === file.path ? "true" : "false")
-    .on("click", Message.SelectedFile({ path: file.path }))
-    .attr(
-      "aria-label",
-      `${file.path}, ${statusLabel(file)}, ${file.additions} additions, ${file.deletions} deletions${viewed ? ", viewed" : ""}`,
-    )
+    .class("cr-demo__button")
+    .on("click", message)
+    .disabled(disabled)
+    .children(label);
+
+const threadView = (
+  model: Model,
+  thread: ReviewThread,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const mapping = mappedThread(model, thread);
+  return h.div
+    .attr("id", `review-thread-${thread.id}`)
+    .attr("tabindex", "-1")
     .children(
-      h.span
-        .class("review-demo__file-state")
-        .attr("data-status", file.status)
+      ReviewThreads.threadView(
+        {
+          model: model.reviewUi,
+          thread,
+          readOnly: model.status !== "open",
+          anchorState: mapping.state,
+          label: `${selectionLabel(mapping.state === "outdated" ? thread.anchor : mapping.range)} · ${thread.anchor.path.split("/").at(-1)}`,
+          toMessage: (message) => Message.GotThreadsMessage({ message }),
+          canEdit: (c) => model.status === "open" && c.author.id === model.actor,
+          canDelete: (c) => model.status === "open" && c.author.id === model.actor,
+          ...(model.actor === "author" &&
+          model.status === "open" &&
+          thread.status === "open" &&
+          !thread.comments.some((c) => c.pending)
+            ? {
+                onApplySuggestion: (suggestion: Suggestion, threadId: string) =>
+                  Message.AppliedSuggestion({ suggestion, threadId }),
+              }
+            : {}),
+        },
+        h,
+      ),
+    );
+};
+
+const lineWidgets = (
+  model: Model,
+  ref: DiffLineRef,
+  h: Html.H<Message>,
+): View.Content<Message> | undefined => {
+  const items: Array<View.Content<Message>> = model.threads.flatMap((thread) => {
+    const mapping = mappedThread(model, thread);
+    return mapping.state !== "outdated" &&
+      mapping.range.path === ref.path &&
+      mapping.range.side === ref.side &&
+      mapping.range.endLine === ref.line
+      ? [threadView(model, thread, h)]
+      : [];
+  });
+  const key = model.reviewUi.composerKey,
+    anchor = model.draftAnchors[key];
+  if (
+    key.startsWith("new:") &&
+    anchor &&
+    anchor.path === ref.path &&
+    anchor.side === ref.side &&
+    anchor.endLine === ref.line
+  )
+    items.push(
+      h.strong(selectionLabel(anchor)),
+      ReviewThreads.composerView(
+        {
+          model: model.reviewUi,
+          draftKey: key,
+          targetId: key,
+          kind: "create",
+          toMessage: (message) => Message.GotThreadsMessage({ message }),
+          ...(anchor.side === "new"
+            ? {
+                suggestionAnchor: {
+                  path: anchor.path,
+                  startLine: anchor.startLine,
+                  endLine: anchor.endLine,
+                  expected: anchor.revisionText
+                    .replace(/\n$/, "")
+                    .split("\n")
+                    .slice(anchor.startLine - 1, anchor.endLine)
+                    .join("\n"),
+                },
+              }
+            : {}),
+        },
+        h,
+      ),
+    );
+  return items.length ? h.div(...items) : undefined;
+};
+
+const canvas = (model: Model, h: Html.H<Message>): View.Content<Message> => {
+  const file = currentFile(model),
+    before = parseValue(file.baseText),
+    after = parseValue(file.text);
+  let diff = fileDiff(file);
+  const revealed = model.threads.find(
+    (t) => t.id === model.reviewUi.activeThreadId && t.anchor.path === file.path,
+  );
+  if (revealed && mappedThread(model, revealed).state !== "outdated")
+    diff = diffFile({
+      path: file.path,
+      oldText: file.baseText,
+      newText: file.text,
+      context: Math.max(file.baseText.length, file.text.length),
+    });
+  for (const id of model.expandedGaps) {
+    const gap = contextGaps(diff).find((g) => g.beforeHunkId === id);
+    if (gap) diff = expandContext(diff, { oldText: file.baseText, newText: file.text }, gap, 20);
+  }
+  return h.main.class("cr-demo__canvas").children(
+    h.section.class("cr-demo__editor").children(
+      h.div
+        .class("cr-demo__section-heading")
         .children(
-          viewed
-            ? Icon.view({ icon: Check, size: 12, strokeWidth: 2.6 }, h)
-            : statusLabel(file).slice(0, 1),
-        ),
-      h.span
-        .class("review-demo__file-copy")
-        .children(
-          h.strong(file.path.split("/").pop() ?? file.path),
+          h.h2(model.actor === "author" ? "Working configuration" : "Proposed configuration"),
           h.span(
-            file.path.includes("/")
-              ? file.path.slice(0, file.path.lastIndexOf("/"))
-              : "Repository root",
+            model.actor === "author" && model.status !== "merged"
+              ? "Editable · Effect schema"
+              : "Read only",
           ),
         ),
-      h.span
-        .class("review-demo__file-stats")
-        .children(
-          h.span.class("review-demo__plus").children(`+${file.additions}`),
-          h.span.class("review-demo__minus").children(`−${file.deletions}`),
-          ...(commentCount === 0
-            ? []
-            : [h.span.class("review-demo__comment-count").children(String(commentCount))]),
-        ),
-    );
-};
-
-const navigation = (model: Model, h: Html.H<Message>): View.Content<Message> => {
-  const totals = diffTotals(reviewFiles);
-  return h.aside
-    .class("review-demo__navigation")
-    .attr("aria-label", "Changed files")
-    .children(
-      h.div
-        .class("review-demo__nav-heading")
-        .children(
-          h.div(h.strong("Files changed"), h.span(`${reviewFiles.length}`)),
-          h.p(`${totals.additions} additions and ${totals.deletions} deletions`),
-        ),
-      h.div
-        .class("review-demo__progress-track")
-        .attr("aria-label", `${model.viewedPaths.length} of ${reviewFiles.length} files viewed`)
-        .children(
-          h.span.style({ width: `${(model.viewedPaths.length / reviewFiles.length) * 100}%` }),
-        ),
-      h.div
-        .class("review-demo__file-list")
-        .children(...reviewFiles.map((file) => fileItem(model, file, h))),
-      h.div
-        .class("review-demo__nav-footer")
-        .children(
-          h.span(`${model.viewedPaths.length} of ${reviewFiles.length} viewed`),
-          h.span("⌘⇧Enter to submit"),
-        ),
-    );
-};
-
-const modeControl = (model: Model, h: Html.H<Message>): View.Content<Message> =>
-  h.div
-    .class("review-demo__mode")
-    .attr("role", "group")
-    .attr("aria-label", "Diff layout")
-    .children(
-      h.button
-        .attr("type", "button")
-        .attr("data-active", model.mode === "Split" ? "true" : "false")
-        .on("click", Message.ChangedMode({ mode: "Split" }))
-        .attr("aria-label", "Side-by-side diff")
-        .children(Icon.view({ icon: SplitSquareHorizontal, size: 14 }, h), "Split"),
-      h.button
-        .attr("type", "button")
-        .attr("data-active", model.mode === "Unified" ? "true" : "false")
-        .on("click", Message.ChangedMode({ mode: "Unified" }))
-        .attr("aria-label", "Unified diff")
-        .children(Icon.view({ icon: Rows3, size: 14 }, h), "Unified"),
-    );
-
-const thread = (comment: ReviewComment, h: Html.H<Message>): View.Content<Message> =>
-  h.article
-    .class("review-demo__thread")
-    .attr("data-resolved", comment.resolved ? "true" : "false")
-    .children(
-      h.div.class("review-demo__thread-heading").children(
-        h.span.class("review-demo__avatar").children(
-          comment.author === "You"
-            ? "YO"
-            : comment.author
-                .split(" ")
-                .map((part) => part[0])
-                .join(""),
-        ),
-        h.div(h.strong(comment.author), h.span(selectionLabel(comment))),
-        h.span.class("review-demo__thread-status").children(comment.resolved ? "Resolved" : "Open"),
-      ),
-      h.p(comment.body),
-      h.button
-        .attr("type", "button")
-        .class("review-demo__resolve")
-        .on("click", Message.ToggledResolved({ id: comment.id }))
-        .children(comment.resolved ? "Reopen thread" : "Resolve thread"),
-    );
-
-const composer = (model: Model, h: Html.H<Message>): View.Content<Message> => {
-  if (model.selectionPath === "" || model.selectionStartLine < 1) {
-    return h.div
-      .class("review-demo__comment-empty")
-      .children(
-        Icon.view({ icon: MessageSquare, size: 18 }, h),
-        h.strong("Comment on a line"),
-        h.p("Click a line for one comment, or drag across line numbers to select a range."),
-      );
-  }
-  return h.form
-    .class("review-demo__composer")
-    .on("submit", Message.SubmittedComment())
-    .children(
-      h.div.class("review-demo__composer-heading").children(
-        h.strong(
-          selectionLabel({
-            path: model.selectionPath,
-            side: model.selectionSide,
-            startLine: model.selectionStartLine,
-            endLine: model.selectionEndLine,
-          }),
-        ),
-        h.span(model.selectionPath.split("/").pop() ?? model.selectionPath),
-      ),
-      h.textarea
-        .attr("aria-label", "Review comment")
-        .attr("placeholder", "Leave a clear, actionable comment…")
-        .value(model.draft)
-        .on("input", ({ value }) => Message.ChangedDraft({ value })),
-      h.div.class("review-demo__composer-actions").children(
-        Button.view(
-          {
-            label: "Cancel",
-            size: "xs",
-            variant: "ghost",
-            onClick: Message.CancelledComment(),
+      CodeEditor.view(
+        {
+          model: {
+            ...model.editor,
+            options: {
+              ...model.editor.options,
+              theme: model.dark ? "dark" : "light",
+              readOnly: model.actor !== "author" || model.status === "merged",
+            },
           },
-          h,
-        ),
-        Button.view(
-          {
-            label: "Add comment",
-            size: "xs",
-            onClick: Message.SubmittedComment(),
-            isDisabled: model.draft.trim() === "",
-          },
-          h,
-        ),
+          label: "Configuration source",
+          meta: file.path,
+          showToolbar: false,
+          showInspector: false,
+          toParentMessage: (message) => Message.GotEditorMessage({ message }),
+        },
+        h,
       ),
-    );
+    ),
+    h.section.class("cr-demo__diff").children(
+      h.div.class("cr-demo__section-heading").children(
+        h.h2("Review changes"),
+        h.div
+          .class("cr-demo__toolbar")
+          .attr("role", "group")
+          .attr("aria-label", "Diff layout")
+          .children(
+            button(model.semantic ? "Line diff" : "Semantic values", Message.ToggledSemantic(), h),
+            button("Unified diff", Message.ChangedMode({ mode: "Unified" }), h),
+            button("Side-by-side diff", Message.ChangedMode({ mode: "Split" }), h),
+          ),
+      ),
+      model.semantic && before !== undefined && after !== undefined
+        ? ValueDiff.view({ changes: diffValues(before, after) }, h)
+        : model.semantic
+          ? h.p("Fix syntax before comparing decoded values.")
+          : diff.hunks.length
+            ? DiffViewer.view(
+                {
+                  file: diff,
+                  highlight: reviewHighlight,
+                  mode: model.mode,
+                  ...(model.selection
+                    ? { selectedRange: normalizeSelection(model.selection) }
+                    : {}),
+                  annotations: diagnosticsToAnnotations(file.path, file.text, diagnostics(file)),
+                  threads: model.threads.flatMap((t) => {
+                    const mapping = mappedThread(model, t);
+                    return mapping.state === "outdated"
+                      ? []
+                      : [
+                          {
+                            ...mapping.range,
+                            count: t.comments.length,
+                            resolved: t.status === "resolved",
+                          },
+                        ];
+                  }),
+                  reviewed: model.viewedPaths.includes(file.path),
+                  onReviewedChange: (viewed) => Message.ChangedViewed({ path: file.path, viewed }),
+                  ...(model.status === "open"
+                    ? {
+                        onSelectLine: (ref: DiffLineRef) => Message.SelectedLine(ref),
+                        onStartSelection: (ref: DiffLineRef) => Message.StartedSelection(ref),
+                        onExtendSelection: (ref: DiffLineRef, method: "Pointer" | "Keyboard") =>
+                          Message.ExtendedSelection({ ...ref, method }),
+                        onEndSelection: () => Message.EndedSelection(),
+                        onCancelSelection: () => Message.CancelledSelection(),
+                      }
+                    : {}),
+                  lineWidgets: (ref) => lineWidgets(model, ref, h),
+                  onExpandGap: (gap) => Message.ExpandedGap({ id: gap.beforeHunkId }),
+                },
+                h,
+              )
+            : h.p
+                .class("cr-demo__empty")
+                .children(
+                  model.status === "merged"
+                    ? "Saved configuration matches the merged proposal. See the activity below."
+                    : "Edit this file to compare it with the saved configuration.",
+                ),
+    ),
+    ChangeSetPreview.view(
+      {
+        label: "Local impact preview",
+        basis:
+          "This fixture changes checkout availability and the configuration approval requirement.",
+        consequences: [
+          {
+            kind: "changed",
+            label: "Checkout rollout",
+            detail: "The local policy limits the proposed rollout to 25%.",
+          },
+        ],
+        actions: [],
+      },
+      h,
+    ),
+    TransactionTimeline.view(
+      {
+        label: "Change request activity",
+        entries: model.activity,
+        emptyText: "Open a change request to start its activity history.",
+        renderBody: (entry) =>
+          entry.kind === "review" ? h.p("Reviewer intent recorded by the local host.") : undefined,
+      },
+      h,
+    ),
+  );
 };
 
-const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
-  const activeComments = model.comments.filter((comment) => comment.path === model.activePath);
-  const openCount = model.comments.filter((comment) => !comment.resolved).length;
-  return h.aside
-    .class("review-demo__inspector")
+const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.aside
+    .class("cr-demo__inspector")
     .attr("aria-label", "Review details")
     .children(
-      h.section
-        .class("review-demo__summary")
-        .children(
-          h.div
-            .class("review-demo__summary-heading")
-            .children(
-              Icon.view({ icon: GitPullRequest, size: 17 }, h),
-              h.div(h.strong("Review summary"), h.span("PR #148 · ready for review")),
+      CheckList.view(
+        {
+          checks: checks(model),
+          onRerun: () => Message.ReranChecks(),
+          renderDetails: (check) =>
+            h.p(
+              check.id === "schema"
+                ? "Synchronous Effect schema validation of JSON source. Runs in this browser."
+                : "An illustrative local rule, evaluated in this browser. The host owns this policy.",
             ),
-          h.p("Adds line-anchored review comments and scopes Git reads for larger change sets."),
-          h.div
-            .class("review-demo__checks")
-            .children(
-              h.span(Icon.view({ icon: CircleCheck, size: 14 }, h), "3 checks passed"),
-              h.span(`${openCount} open ${openCount === 1 ? "thread" : "threads"}`),
-            ),
-        ),
-      h.section
-        .class("review-demo__comment-section")
-        .children(
-          h.div
-            .class("review-demo__section-heading")
-            .children(h.strong("Comments"), h.span(String(activeComments.length))),
-          composer(model, h),
-          ...activeComments.map((comment) => thread(comment, h)),
-        ),
-    );
-};
-
-const diffReviewView = (model: Model, h: Html.H<Message>): View.Content<Message> => {
-  const activeFile = reviewFiles.find((file) => file.path === model.activePath) ?? reviewFiles[0];
-  if (activeFile === undefined)
-    return h.div.class("review-demo").children("No diff fixture loaded.");
-  const selectedRange: DiffSelectionRange | undefined =
-    model.selectionPath === ""
-      ? undefined
-      : {
-          path: model.selectionPath,
-          side: model.selectionSide,
-          startLine: model.selectionStartLine,
-          endLine: model.selectionEndLine,
-        };
-  const markers: DiffThreadMarker[] = model.comments.map((comment) => ({
-    path: comment.path,
-    side: comment.side,
-    startLine: comment.startLine,
-    endLine: comment.endLine,
-    count: 1,
-    resolved: comment.resolved,
-  }));
-  const activeIndex = reviewFiles.findIndex((file) => file.path === activeFile.path);
-
-  return h.div
-    .class("review-demo")
-    .attr("data-diff-review-demo", "true")
-    .children(
-      h.header
-        .class("review-demo__topbar")
-        .children(
-          h.div
-            .class("review-demo__crumbs")
-            .children(
-              h.span("foldworks"),
-              Icon.view({ icon: ChevronRight, size: 12 }, h),
-              h.span("feature/inline-reviews"),
-              Icon.view({ icon: ChevronRight, size: 12 }, h),
-              h.strong("Add inline code review comments"),
-            ),
-          h.div
-            .class("review-demo__topbar-actions")
-            .children(
-              h.span
-                .class("review-demo__position")
-                .children(`${activeIndex + 1} / ${reviewFiles.length}`),
-              modeControl(model, h),
-            ),
-        ),
-      h.div.class("review-demo__workspace").children(
-        navigation(model, h),
-        h.main.class("review-demo__canvas").children(
-          h.div.class("review-demo__diff-scroll").children(
-            DiffViewer.view(
+        },
+        h,
+      ),
+      ReviewerList.view(
+        {
+          reviewers: [
+            {
+              author: reviewer,
+              required: true,
+              ownedFileCount: 2,
+              ...(model.reviews.at(-1) ? { verdict: model.reviews.at(-1)!.verdict } : {}),
+            },
+          ],
+        },
+        h,
+      ),
+      ...(model.status === "open" && model.actor === "reviewer"
+        ? [
+            ReviewSubmit.view(
               {
-                file: activeFile,
-                mode: model.mode,
-                ...(selectedRange === undefined ? {} : { selectedRange }),
-                threads: markers,
-                reviewed: model.viewedPaths.includes(activeFile.path),
-                onSelectLine: (selection) => Message.SelectedLine(selection),
-                onStartSelection: (selection) => Message.StartedSelection(selection),
-                onExtendSelection: (selection, method) =>
-                  Message.ExtendedSelection({ ...selection, method }),
-                onEndSelection: () => Message.EndedSelection(),
-                onCancelSelection: () => Message.CancelledComment(),
-                onReviewedChange: (viewed) =>
-                  Message.ToggledViewed({ path: activeFile.path, viewed }),
+                summary: model.summary,
+                verdict: model.verdict,
+                pendingCount: model.threads
+                  .flatMap((t) => t.comments)
+                  .filter((c) => c.pending && c.author.id === model.actor).length,
+                allowedVerdicts: ["comment", "approve", "request-changes"],
+                onSummaryChange: (value) => Message.ChangedSummary({ value }),
+                onVerdictChange: (verdict) => Message.ChangedVerdict({ verdict }),
+                onSubmit: Message.SubmittedReview(),
               },
               h,
             ),
-          ),
-        ),
-        inspector(model, h),
+          ]
+        : []),
+      MergeReadiness.view(
+        {
+          requirements: [
+            {
+              id: "checks",
+              label: "Local checks",
+              outcome: checks(model).every((c) => c.status === "passed") ? "met" : "unmet",
+              reason: "Both local validators must pass.",
+              children: checks(model).map((c) => ({
+                id: c.id,
+                label: c.name,
+                outcome: c.status === "passed" ? "met" : "unmet",
+                reason: c.summary ?? "",
+              })),
+            },
+            {
+              id: "approval",
+              label: "Current revision approved",
+              outcome: approved(model) ? "met" : "unmet",
+              reason: "The reviewer must approve this exact configuration revision.",
+            },
+            {
+              id: "threads",
+              label: "Current discussions resolved",
+              outcome: openCurrentThreads(model).length ? "unmet" : "met",
+              reason:
+                "Outdated discussions remain in history and do not block this illustrative policy.",
+            },
+            {
+              id: "pending",
+              label: "Pending comments published",
+              outcome: model.threads.some((t) => t.comments.some((c) => c.pending))
+                ? "unmet"
+                : "met",
+              reason: "Submit pending review comments.",
+            },
+          ],
+          canMerge: canMerge(model),
+          onMerge: Message.Merged(),
+          strategies: [{ id: "apply", label: "Apply configuration" }],
+          strategy: "apply",
+          onStrategyChange: () => Message.CompletedReveal(),
+        },
+        h,
       ),
+      ReviewThreads.listView(
+        {
+          model: model.reviewUi,
+          threads: model.threads,
+          groupBy: (t) => t.anchor.path,
+          anchorState: (t) => mappedThread(model, t).state,
+          toMessage: (message) => Message.GotThreadsMessage({ message }),
+        },
+        h,
+      ),
+      ...model.threads
+        .filter(
+          (t) =>
+            model.status === "merged" ||
+            mappedThread(model, t).state === "outdated" ||
+            !fileDiff(model.files.find((f) => f.path === t.anchor.path)!).hunks.length,
+        )
+        .map((t) => threadView(model, t, h)),
     );
-};
 
 export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
-  diffReviewView(model, h);
+  h.div
+    .class("cr-demo")
+    .attr("data-change-request-demo", "true")
+    .attr("data-dark", String(model.dark))
+    .children(
+      h.div
+        .class("cr-demo__notice")
+        .children(
+          h.strong("LOCAL SIMULATION"),
+          h.span(
+            "Synthetic configuration repository · stored in this browser · no Git provider integration",
+          ),
+        ),
+      ChangeRequestHeader.view(
+        {
+          title: "Roll out the new checkout",
+          status: model.status,
+          author,
+          baseLabel: "saved configuration",
+          headLabel: "working proposal",
+          actions: [
+            button(model.dark ? "Light appearance" : "Dark appearance", Message.ToggledDark(), h),
+            button("Reset simulation", Message.Reset(), h),
+          ],
+        },
+        h,
+      ),
+      h.div.class("cr-demo__toolbar").children(
+        h.label(
+          "Configuration file ",
+          h.select
+            .attr("aria-label", "Configuration file")
+            .value(model.activePath)
+            .on("change", ({ value }) => Message.SelectedFile({ path: value }))
+            .children(
+              ...model.files.map((file) => h.option.attr("value", file.path).children(file.path)),
+            ),
+        ),
+        h.span
+          .class("cr-demo__actor")
+          .children(`Acting as ${model.actor === "author" ? "author" : "reviewer"}`),
+        button(
+          model.actor === "author" ? "Act as reviewer" : "Act as author",
+          Message.SwitchedActor({ actor: model.actor === "author" ? "reviewer" : "author" }),
+          h,
+          model.status === "draft",
+        ),
+        ...(model.status === "draft"
+          ? [
+              button(
+                "Open change request",
+                Message.OpenedRequest(),
+                h,
+                !changedFiles(model).length || checks(model)[0]!.status !== "passed",
+              ),
+            ]
+          : []),
+      ),
+      h.p
+        .class("cr-demo__hint")
+        .children(
+          model.status === "draft"
+            ? "Edit checkout to true and rollout to 100; try a string for checkout to see schema diagnostics. Then open a change request."
+            : "Review tip: select new lines 3–4 and suggest rollout 25 with a reviewedBy field. Arrow keys extend a range; Mod+Enter saves a pending comment.",
+        ),
+      h.div.class("cr-demo__workspace").children(
+        h.aside
+          .class("cr-demo__navigation")
+          .attr("aria-label", "File navigation")
+          .children(
+            ChangedFiles.view(
+              {
+                model: model.filesUi,
+                files: changedFiles(model),
+                toMessage: (message) => Message.GotFilesMessage({ message }),
+              },
+              h,
+            ),
+            h.p(`${model.viewedPaths.length} files viewed · ${model.threads.length} discussions`),
+          ),
+        canvas(model, h),
+        inspector(model, h),
+      ),
+      h.p
+        .attr("role", "status")
+        .attr("aria-live", "polite")
+        .class("cr-demo__announcement")
+        .children(model.announcement),
+      ...(model.storageError ? [h.p.attr("role", "alert").children(model.storageError)] : []),
+    );

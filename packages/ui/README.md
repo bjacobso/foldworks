@@ -18,6 +18,12 @@ actionable Tag, NumberField, Stepper, and a shared anchored-layer policy.
 DescriptionList, Stat, Legend, and CodeBlock cover structured details, metrics,
 chart keys, and read-only source.
 
+`Skeleton`, `Spinner`, and `Loader` provide shared loading feedback. Skeletons
+support rectangle, text, and circle shapes; spinners support four sizes and a
+decorative mode. Loader pairs a spinner with a label or labels a whole skeleton
+composition once. All use theme tokens and respect reduced motion. See the
+[loading examples](docs/primitives.md#loading-feedback).
+
 For interactive tabs, modal dialogs, custom selects, command palettes, menus,
 popovers, tooltips, comboboxes, and managed toast stacks, use
 the `Stateful` namespace. These styled submodels integrate models, messages,
@@ -26,6 +32,11 @@ compatibility. Catalog coverage does not imply behavioral parity: see the
 [capability guide](docs/capabilities.md) and [stateful integration examples](docs/stateful.md).
 
 ## Setup
+
+This release is tested with Effect `4.1.1`, Foldkit and `@foldkit/ui`
+`0.170.0`, and StyleX `0.19.0`. These Foldkit releases accept Effect `~4.1.0`;
+no peer exceptions are required. See
+[dependency compatibility](https://github.com/bjacobso/foldworks#dependency-compatibility).
 
 Foldworks ships its StyleX expressions so applications can combine them with
 their own atomic styles. Configure the StyleX transform in the consuming
@@ -191,6 +202,10 @@ application needs the rule, put it in `@layer foldworks-reset`, as described
 above.
 
 ## Theme gallery
+
+[Build a theme](https://foldworks.dev/theme) by adjusting presets, colors, shape,
+typography, and elevation with a live preview. Copy the complete light and dark
+CSS, shadcn / Tailwind v4 variables, or JSON tokens into your app.
 
 In the demo, select a preset in the **Theme** menu. Shadcn is the neutral
 default with crisp monochrome surfaces; Blueprint is dense and
@@ -646,6 +661,36 @@ Start with existing primitives. Add a new primitive only after the same visual o
 inline rename, and controlled move requests for application-owned hierarchies.
 See the [tree integration guide](docs/tree.md) for data contracts and host policies.
 
+## Value tree
+
+`ValueTree` shows nested values, such as a payload, a record, or a result, as
+a keyboard-navigable tree of keys, previews, and kinds. The host supplies
+`ValueNode`s and owns loading: a node can be `expandable` before its
+`children` exist, and expanding it sends `RequestedChildren({ id })` and shows
+“Loading…” until they arrive. A node with `more` children than it has loaded
+offers “Show N more”, which sends `RequestedMore({ id, loaded })`. Values can
+therefore live behind handles in another process. For values held locally,
+`ValueTree.fromValue(value)` builds nodes for objects, arrays, Maps, Sets, and
+primitives, with path ids and cycle protection.
+
+```ts
+ValueTree.view(
+  {
+    model: model.payload,
+    nodes: payloadNodes(model),
+    label: "Payload",
+    toParentMessage: (message) => Message.Payload({ message }),
+  },
+  h,
+);
+```
+
+Fold its updates with `ValueTree.update(tree, message, { nodes })`, passing the
+same nodes as the view, and answer its `OutMessage`s by adding children. Up and
+Down move, Right opens a branch or steps into it, Left closes it or steps out,
+and Return or Space toggles. The Workers workbench demo's Record tab loads nested branches on expansion
+and pages through long lists this way.
+
 ## Workspace panes
 
 `Workspace` provides nestable horizontal and vertical splits, pointer and keyboard
@@ -665,7 +710,15 @@ reviewing proposed changes, and reading attributed history. Import them from
   optional evidence descriptions. It uses semantic nested lists rather than an
   interactive ARIA tree widget.
 - `ChangeSetPreview` accepts before/after values, added/removed/changed
-  consequences, notices, and application-owned action elements.
+  consequences, notices, and application-owned action elements. Its
+  `content` slot holds another view of the change, such as a `TreeDiff`;
+  `changes` and `consequences` can then be left out.
+- `TreeDiff` compares two versions of a tree whose nodes keep their ids, such
+  as an outline or a workflow, and shows only the region that changed. Nodes
+  are marked added, removed, moved, or edited; a reordering is reported with
+  the fewest moves, removed nodes stay where they were, and unchanged runs fold
+  into a count. `diffTrees`, `changedRegion`, and `summarizeDiff` expose the
+  same rows for hosts that render or count them themselves.
 - `TransactionTimeline` accepts attributed entries with timestamps, context,
   and value changes. Supply entries in the desired display order.
 
@@ -682,3 +735,51 @@ and browser-test screenshots.
 controlled desktop workflows. See the [architecture and integration guide](docs/desktop.md)
 and the **Desktop workspace** example in `/ui-kit`. Command definitions are
 shared through `@foldworks/keyboard`; application actions remain host-owned.
+
+## Citations
+
+`Citation` is an inline superscript or chip with a hover/focus preview and a
+source activation message. It uses the existing tooltip model and reducer:
+
+```ts
+const citation = Citation.init({ id: "citation-1", showDelay: 150 });
+
+h.submodel({
+  slotId: citation.id,
+  model: citation,
+  view: Citation.view,
+  viewInputs: Citation.styledViewInputs(
+    {
+      label: 1,
+      preview: "Employees may bid on schedules.",
+      onActivate: Message.OpenedSource({ id: "source-1" }),
+    },
+    h,
+  ),
+  toParentMessage: (message) => Message.GotCitationMessage({ message }),
+});
+```
+
+Fold `Citation.update` as a child and handle or discard its tooltip
+`Shown`/`Hidden` out-messages. Escape dismisses the preview. `variant: "chip"`
+uses baseline alignment; the default is `superscript`. Slots support the same
+attributes and StyleX overrides as other components. Previews are application
+content and have no citation storage or provenance semantics.
+
+For interactive previews, use `Citation.popoverViewInputs` with
+`Stateful.Popover.init`, `.view`, and `.update`. Its marker opens the preview;
+a separate “Open source” button inside dispatches `onActivate`, so opening the
+popover and navigating to the source remain distinct actions. Tooltip previews
+must contain non-interactive content.
+
+## Review composition extensions
+
+`Tree.view` accepts `checkedIds` and `onCheckedChange(id, checked)` for checkable
+file rows. Space toggles the active leaf, and mouse users can click its checkbox.
+`showActions: false` hides rename/move controls on read-only trees. Selection,
+expansion and focus still use the Tree submodel.
+
+`TransactionTimeline` entries accept an optional open-string `kind` (default
+`transaction`). `renderBody(entry)` adds host Html beneath the heading for
+comments, reviews, checks or other activity; existing change rows and context
+remain visible. Ordering, timestamps, filtering and persistence stay with hosts.

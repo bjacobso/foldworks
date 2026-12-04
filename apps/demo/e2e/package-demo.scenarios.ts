@@ -2,25 +2,28 @@ import type { Page } from "playwright";
 import { describe, expect, it } from "vitest";
 
 const expectedPackages = [
-  "@foldworks/keyboard",
-  "@foldworks/editor",
-  "@foldworks/ui",
-  "@foldworks/sidebar",
   "@foldworks/agent",
-  "@foldworks/code-editor",
+  "@foldworks/generative-ui",
   "@foldworks/codebase",
-  "@foldworks/diff-viewer",
+  "@foldworks/editor",
+  "@foldworks/code-editor",
+  "@foldworks/outliner",
   "@foldworks/data-table",
   "@foldworks/data-grid",
   "@foldworks/query-builder",
   "@foldworks/form-builder",
-  "@foldworks/diagram",
   "@foldworks/workflow",
-  "@foldworks/pdf",
-  "@foldworks/pdf-annotator",
+  "@foldworks/diff-viewer",
+  "@foldworks/review",
   "@foldworks/pdf-viewer",
+  "@foldworks/pdf-annotator",
+  "@foldworks/keyboard",
   "@foldworks/history",
-  "@foldworks/generative-ui",
+  "@foldworks/text-intelligence",
+  "@foldworks/diagram",
+  "@foldworks/pdf",
+  "@foldworks/ui",
+  "@foldworks/sidebar",
 ] as const;
 
 type PackageDemo = Readonly<{
@@ -43,12 +46,11 @@ export const packageDemoScreenshotScenarios = (
 
       const demos = await page
         .locator('[data-home-page="true"] a[aria-label^="@foldworks/"]')
-        .evaluateAll(
-          (links): ReadonlyArray<PackageDemo> =>
-            links.map((link) => ({
-              href: link.getAttribute("href") ?? "",
-              name: (link.getAttribute("aria-label") ?? "").split(":", 1)[0] ?? "",
-            })),
+        .evaluateAll((links): ReadonlyArray<PackageDemo> =>
+          links.map((link) => ({
+            href: link.getAttribute("href") ?? "",
+            name: (link.getAttribute("aria-label") ?? "").split(":", 1)[0] ?? "",
+          })),
         );
 
       expect(demos.map(({ name }) => name)).toEqual(expectedPackages);

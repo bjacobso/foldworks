@@ -1,8 +1,15 @@
+import {
+  Completion,
+  CompletionPopup,
+  HoverPopup,
+  diagnosticsAt,
+} from "@foldworks/text-intelligence";
 import { Effect } from "effect";
 import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { contentView, dispatchControl } from "./browser";
 import { find, plainText, type Registry } from "./document";
+import type { TextIntelligence } from "./intelligence";
 import { Message, activeMarks, type Model } from "./model";
 
 const button = (
@@ -70,13 +77,41 @@ const AttachEditorControls = Mount.make("FoldworksEditorControls", {}, (root: HT
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const listener = (event: Event) => {
+            const option = (event.target as Element).closest<HTMLElement>(
+              ".fw-completion [role=option]",
+            );
+            const revision = option?.closest<HTMLElement>("[data-editor-completion-revision]")
+              ?.dataset.editorCompletionRevision;
+            if (option && revision !== undefined) {
+              if (
+                dispatchControl(
+                  root,
+                  Message.AcceptedCompletion({
+                    index: Number(option.id.split("-").at(-1)),
+                    expectedRevision: Number(revision),
+                  }),
+                )
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+              return;
+            }
             const btn = (event.target as Element).closest<HTMLButtonElement>(
               "button[data-editor-action]",
             );
             if (!btn || btn.disabled) return;
             const message = JSON.parse(btn.dataset.editorAction!) as Message;
             if (
-              !["Insert", "Format", "Undo", "Redo", "ToggleSlash", "Indent"].includes(message._tag)
+              ![
+                "Insert",
+                "Format",
+                "Undo",
+                "Redo",
+                "ToggleSlash",
+                "Indent",
+                "AcceptedCompletion",
+              ].includes(message._tag)
             )
               return;
             if (dispatchControl(root, message)) {
@@ -95,8 +130,32 @@ const AttachEditorControls = Mount.make("FoldworksEditorControls", {}, (root: HT
 );
 
 export const viewWith =
-  (registry: Registry) =>
+  (registry: Registry, intelligence?: TextIntelligence) =>
   (model: Model, h: Html.H<Message>): View.Content<Message> => {
+    const selector = (id: string) =>
+      `[data-editor-id="${CSS.escape(model.id)}"] [data-text-id="${CSS.escape(id)}"]`;
+    const list = model.completion;
+    const completedNode = list && find(model.document, list.id);
+    const shown =
+      list && completedNode ? Completion.visible(list, plainText(completedNode), list.caret) : [];
+    const hoveredNode = model.hover && find(model.document, model.hover.id);
+    const hover =
+      model.hover && hoveredNode
+        ? intelligence?.hover?.(
+            hoveredNode,
+            model.document,
+            model.hover.offset,
+            model.hover.source,
+            h,
+          )
+        : undefined;
+    const problems =
+      model.hover && hoveredNode
+        ? diagnosticsAt(
+            intelligence?.analyze?.(hoveredNode, model.document).diagnostics ?? [],
+            model.hover.offset,
+          )
+        : [];
     const selected = find(model.document, model.selection.anchor.id);
     const query =
       model.slashOpen && selected && plainText(selected).startsWith("/")
@@ -169,7 +228,7 @@ export const viewWith =
           h.div
             .key("surface")
             .attr("hidden", model.sourceOpen ? "" : undefined)
-            .children(contentView(model, registry, h)),
+            .children(contentView(model, registry, h, "Document content", intelligence)),
           model.slashOpen &&
             h.div
               .key("slash")
@@ -211,6 +270,36 @@ export const viewWith =
               .attr("aria-label", "Exported Markdown")
               .attr("readonly", "")
               .value(model.exportText),
+          ),
+        list &&
+          shown.length > 0 &&
+          h.div.attr("data-editor-completion-revision", String(model.revision)).children(
+            CompletionPopup.view(
+              {
+                id: `${model.id}-completion`,
+                items: shown,
+                index: Math.min(list.index, shown.length - 1),
+                anchor: { selector: selector(list.id), offset: list.caret },
+                query: Completion.query(list, plainText(completedNode!), list.caret),
+                onChoose: (index) =>
+                  Message.AcceptedCompletion({ index, expectedRevision: model.revision }),
+              },
+              h,
+            ),
+          ),
+        model.hover &&
+          (hover || problems.length > 0) &&
+          HoverPopup.view(
+            {
+              id: `${model.id}-hover`,
+              anchor: {
+                selector: selector(model.hover.id),
+                offset: hover?.from ?? model.hover.offset,
+              },
+              diagnostics: problems,
+              content: hover?.content ?? null,
+            },
+            h,
           ),
         h.div
           .class("fw-editor__sr-only")

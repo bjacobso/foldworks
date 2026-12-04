@@ -1,7 +1,7 @@
 import { Schema as S } from "effect";
 
 export const Mark = S.Struct({
-  type: S.Literals(["bold", "italic", "strike", "code", "link"]),
+  type: S.Literals(["bold", "italic", "strike", "code", "link", "literal"]),
   value: S.String,
 });
 export type Mark = typeof Mark.Type;
@@ -84,9 +84,14 @@ export const normalizeRuns = (runs: ReadonlyArray<Run>): ReadonlyArray<Run> => {
   const result: Run[] = [];
   for (const run of runs) {
     if (!run.text) continue;
-    const marks = [...new Map(run.marks.map((mark) => [mark.type, mark])).values()].sort((a, b) =>
-      a.type.localeCompare(b.type),
-    );
+    const inlineCode = run.marks.some((mark) => mark.type === "code");
+    const marks = [
+      ...new Map(
+        run.marks
+          .filter((mark) => !inlineCode || mark.type !== "literal")
+          .map((mark) => [mark.type, mark]),
+      ).values(),
+    ].sort((a, b) => a.type.localeCompare(b.type));
     const previous = result.at(-1);
     if (previous && marksEqual(previous.marks, marks))
       result[result.length - 1] = {
@@ -239,6 +244,8 @@ export const validateDocument = (document: Document, registry: Registry): string
         return "List items must belong to a list.";
       for (const run of node.content)
         for (const mark of run.marks) {
+          if (mark.type === "literal" && (!/^[@#]+$/u.test(run.text) || mark.value !== ""))
+            return "Literal escape marks contain only @ or # markers.";
           if (mark.type === "link" && !safeUrl(mark.value)) return "Unsupported link protocol.";
         }
       const error = visit(node.children, node.type, depth + 1);

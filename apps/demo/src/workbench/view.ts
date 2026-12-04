@@ -13,12 +13,14 @@ import {
   Select,
   TransactionTimeline,
   ValueInspector,
+  ValueTree,
 } from "@foldworks/ui";
-import { ArrowRight, CircleHelp, History, Table2, Users } from "@lucide/icons";
+import { ArrowRight, Braces, CircleHelp, History, Table2, Users } from "@lucide/icons";
 
 import { consequences, eligible, requirements, RULE_VERSION, type Worker } from "./domain";
 import { Message } from "./message";
 import type { Model } from "./model";
+import { recordNodes } from "./record";
 import { styles as s } from "./styles";
 
 const text = (value: string, h: Html.H<Message>): View.Content<Message> =>
@@ -343,6 +345,25 @@ const history = (model: Model, worker: Worker, h: Html.H<Message>): View.Content
     },
     h,
   );
+const record = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(s.stack)).children(
+    h.h3.pipe(applySx(s.cardTitle)).children("Source record"),
+    text(
+      `${worker.name} as stored in the system of record at saved revision ${model.snapshot.revision}. Open a field to load it.`,
+      h,
+    ),
+    h.div.pipe(applySx(s.tree)).children(
+      ValueTree.view(
+        {
+          model: model.record,
+          nodes: recordNodes(model),
+          label: `${worker.name} record`,
+          toParentMessage: (message) => Message.GotRecordMessage({ message }),
+        },
+        h,
+      ),
+    ),
+  );
 
 const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const worker = model.snapshot.workers.find((item) => item.id === model.selectedId);
@@ -390,7 +411,7 @@ const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
       .attr("role", "group")
       .attr("aria-label", "Inspector views")
       .children(
-        ...(["Overview", "Explain", "History"] as const).map((panel) =>
+        ...(["Overview", "Explain", "History", "Record"] as const).map((panel) =>
           Button.view(
             {
               label: panel,
@@ -398,7 +419,9 @@ const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
                 ? { icon: History }
                 : panel === "Explain"
                   ? { icon: CircleHelp }
-                  : {}),
+                  : panel === "Record"
+                    ? { icon: Braces }
+                    : {}),
               size: "sm",
               variant: model.panel === panel ? "secondary" : "ghost",
               attrs: { "aria-pressed": String(model.panel === panel) },
@@ -420,7 +443,9 @@ const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
           ? preview(model, worker, h)
           : model.panel === "History"
             ? history(model, worker, h)
-            : overview(model, worker, h),
+            : model.panel === "Record"
+              ? record(model, worker, h)
+              : overview(model, worker, h),
   );
 };
 

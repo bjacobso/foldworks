@@ -390,6 +390,9 @@ export const view = <ParentMessage>(
     Readonly<{
       model: Model;
       label: string;
+      showActions?: boolean;
+      checkedIds?: readonly string[];
+      onCheckedChange?: (id: string, checked: boolean) => ParentMessage;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
   h: Html.H<ParentMessage>,
@@ -403,6 +406,7 @@ export const view = <ParentMessage>(
   ): ReadonlyArray<View.Content<ParentMessage>> =>
     (children.get(parentId) ?? []).map((node, index, siblings) => {
       const editing = model.editingId === node.id;
+      const isChecked = config.checkedIds?.includes(node.id) ?? false;
       let item = h.div
         .key(node.id)
         .id(domId(model.id, node.id))
@@ -412,6 +416,9 @@ export const view = <ParentMessage>(
         .attr("aria-level", String(level))
         .attr("aria-posinset", String(index + 1))
         .attr("aria-setsize", String(siblings.length));
+      if (config.checkedIds && !node.branch) {
+        item = item.attr("aria-checked", `${isChecked}`);
+      }
       if (node.branch) {
         item = item.attr("aria-expanded", `${model.expandedIds.includes(node.id)}`);
       }
@@ -419,6 +426,24 @@ export const view = <ParentMessage>(
       if (node.branch) {
         toggle = toggle.on("click", toParentMessage(Message.Toggled({ id: node.id })));
       }
+      const checkbox =
+        config.checkedIds && !node.branch
+          ? [
+              config.onCheckedChange
+                ? h.input
+                    .attr("type", "checkbox")
+                    .attr("tabindex", "-1")
+                    .checked(isChecked)
+                    .attr("aria-label", `Viewed ${node.label}`)
+                    .on("click", config.onCheckedChange(node.id, !isChecked))
+                : h.input
+                    .attr("type", "checkbox")
+                    .attr("tabindex", "-1")
+                    .checked(isChecked)
+                    .attr("aria-label", `Viewed ${node.label}`)
+                    .disabled(true),
+            ]
+          : [];
       return item.children(
         h.div
           .pipe(
@@ -443,6 +468,7 @@ export const view = <ParentMessage>(
                 h,
               ),
             ),
+            ...checkbox,
             editing
               ? EditableText.control(
                   {
@@ -479,6 +505,9 @@ export const view = <ParentMessage>(
   tree = tree.on(
     "keydown",
     ({ key, ctrl, meta, alt }) => {
+      if (key === " " && active && !active.branch && config.onCheckedChange) {
+        return config.onCheckedChange(active.id, !config.checkedIds?.includes(active.id));
+      }
       if (model.editingId || ctrl || meta) return undefined;
       if (alt) {
         const directions: Readonly<Record<string, "Up" | "Down" | "Indent" | "Outdent">> = {
@@ -512,59 +541,63 @@ export const view = <ParentMessage>(
         ? render(null, 1)
         : [h.p.pipe(applySx(styles.status)).children("No items.")]),
     ),
-    h.div
-      .pipe(applySx(styles.actions))
-      .attr("role", "group")
-      .attr("aria-label", `${config.label} actions`)
-      .children(
-        model.editingId
-          ? [
-              Button.view(
-                {
-                  label: "Save name",
-                  size: "xs",
-                  onClick: toParentMessage(Message.CommittedRename()),
-                },
-                h,
-              ),
-              Button.view(
-                {
-                  label: "Cancel rename",
-                  size: "xs",
-                  variant: "ghost",
-                  onClick: toParentMessage(Message.CancelledRename()),
-                },
-                h,
-              ),
-            ]
-          : [
-              Button.view(
-                {
-                  label: "Rename",
-                  size: "xs",
-                  variant: "ghost",
-                  isDisabled: !active?.renamable,
-                  onClick: toParentMessage(Message.StartedRename()),
-                },
-                h,
-              ),
-              ...(["Up", "Down", "Indent", "Outdent"] as const).map((direction) =>
-                Button.view(
-                  {
-                    label:
-                      direction === "Up" || direction === "Down"
-                        ? `Move ${direction.toLowerCase()}`
-                        : direction,
-                    size: "xs",
-                    variant: "ghost",
-                    isDisabled: !moveTarget(model, direction, config),
-                    onClick: toParentMessage(Message.Moved({ direction })),
-                  },
-                  h,
-                ),
-              ),
-            ],
-      ),
+    ...(config.showActions === false
+      ? []
+      : [
+          h.div
+            .pipe(applySx(styles.actions))
+            .attr("role", "group")
+            .attr("aria-label", `${config.label} actions`)
+            .children(
+              model.editingId
+                ? [
+                    Button.view(
+                      {
+                        label: "Save name",
+                        size: "xs",
+                        onClick: toParentMessage(Message.CommittedRename()),
+                      },
+                      h,
+                    ),
+                    Button.view(
+                      {
+                        label: "Cancel rename",
+                        size: "xs",
+                        variant: "ghost",
+                        onClick: toParentMessage(Message.CancelledRename()),
+                      },
+                      h,
+                    ),
+                  ]
+                : [
+                    Button.view(
+                      {
+                        label: "Rename",
+                        size: "xs",
+                        variant: "ghost",
+                        isDisabled: !active?.renamable,
+                        onClick: toParentMessage(Message.StartedRename()),
+                      },
+                      h,
+                    ),
+                    ...(["Up", "Down", "Indent", "Outdent"] as const).map((direction) =>
+                      Button.view(
+                        {
+                          label:
+                            direction === "Up" || direction === "Down"
+                              ? `Move ${direction.toLowerCase()}`
+                              : direction,
+                          size: "xs",
+                          variant: "ghost",
+                          isDisabled: !moveTarget(model, direction, config),
+                          onClick: toParentMessage(Message.Moved({ direction })),
+                        },
+                        h,
+                      ),
+                    ),
+                  ],
+            ),
+        ]),
     h.div
       .pipe(applySx(styles.status))
       .attr("aria-live", "polite")

@@ -5,6 +5,8 @@ packages:
   - packages/packages/*
 
 catalog:
+  "@effect/platform-browser": 4.2.0
+  "@effect/platform-node": 4.2.0
   "@effect/ui-devtools": 4.2.0
   "@modelcontextprotocol/ext-apps": 2.0.0
   "@playwright/test": 1.62.1
@@ -28,3 +30,6 @@ catalogs:
     effect: ^4.2.0
 
 engineStrict: true
+
+patchedDependencies:
+  alchemy@2.0.0-beta.84: patches/alchemy@2.0.0-beta.84.patch

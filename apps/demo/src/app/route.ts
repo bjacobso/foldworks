@@ -5,8 +5,10 @@ import { DataGridExample } from "../data-grid/example";
 import { FormExampleId, FormMode } from "../form-builder/model";
 
 export type Demo =
+  | "Docs"
   | "Home"
   | "Editor"
+  | "Orchestrator"
   | "Agent"
   | "CodeEditor"
   | "Codebase"
@@ -18,17 +20,27 @@ export type Demo =
   | "DataGrid"
   | "FormBuilder"
   | "QueryBuilder"
+  | "Outliner"
   | "PdfAnnotator"
   | "PdfViewer"
-  | "UiKit";
+  | "DocumentAnalysis"
+  | "UiKit"
+  | "Theme";
 
 export const WorkflowOrientation = S.Literals(["Vertical", "Horizontal"]);
 export type WorkflowOrientation = typeof WorkflowOrientation.Type;
 
 export const AppRoute = Route.union({
+  Docs: Route.make("/docs", {
+    search: {
+      package: S.optional(S.String),
+      module: S.optional(S.String),
+    },
+  }),
   Home: Route.make("/"),
   Editor: Route.make("/editor"),
   Agent: Route.make("/agent"),
+  Orchestrator: Route.make("/orchestrator"),
   CodeEditor: Route.make("/code-editor"),
   Codebase: Route.make("/codebase"),
   DiffViewer: Route.make("/diff-viewer"),
@@ -50,27 +62,37 @@ export const AppRoute = Route.union({
     },
   }),
   QueryBuilder: Route.make("/query-builder"),
+  Outliner: Route.make("/outliner"),
   PdfAnnotator: Route.make("/pdf-annotator"),
   PdfViewer: Route.make("/pdf-viewer"),
+  DocumentAnalysis: Route.make("/document-analysis"),
   UiKit: Route.make("/ui-kit"),
+  Theme: Route.make("/theme"),
   NotFound: Route.make("/*"),
 });
 export type AppRoute = typeof AppRoute.Type;
 
 export const AppNavigation = Router.navigable(AppRoute);
 
+export const docsRouter = (
+  search?: Readonly<{ package?: string | undefined; module?: string | undefined }>,
+): string => AppRoute.Docs.href(search === undefined ? {} : { search });
 export const homeRouter = (): string => AppRoute.Home.href();
 export const editorRouter = (): string => AppRoute.Editor.href();
 export const agentRouter = (): string => AppRoute.Agent.href();
+export const orchestratorRouter = (): string => AppRoute.Orchestrator.href();
 export const codeEditorRouter = (): string => AppRoute.CodeEditor.href();
 export const codebaseRouter = (): string => AppRoute.Codebase.href();
 export const diffViewerRouter = (): string => AppRoute.DiffViewer.href();
 export const workbenchRouter = (): string => AppRoute.Workbench.href();
 export const statechartRouter = (): string => AppRoute.Statechart.href();
 export const queryBuilderRouter = (): string => AppRoute.QueryBuilder.href();
+export const outlinerRouter = (): string => AppRoute.Outliner.href();
 export const pdfAnnotatorRouter = (): string => AppRoute.PdfAnnotator.href();
 export const pdfViewerRouter = (): string => AppRoute.PdfViewer.href();
+export const documentAnalysisRouter = (): string => AppRoute.DocumentAnalysis.href();
 export const uiKitRouter = (): string => AppRoute.UiKit.href();
+export const themeRouter = (): string => AppRoute.Theme.href();
 
 const toPathAndSearch = (url: string): string => {
   if (url.startsWith("/")) return url;
@@ -91,10 +113,14 @@ export const urlToAppRoute = (url: string): AppRoute => {
 
 export const demoFromRoute = (route: AppRoute): Demo => {
   switch (route._tag) {
+    case "Docs":
+      return "Docs";
     case "Home":
       return "Home";
     case "Editor":
       return "Editor";
+    case "Orchestrator":
+      return "Orchestrator";
     case "Agent":
       return "Agent";
     case "CodeEditor":
@@ -113,10 +139,16 @@ export const demoFromRoute = (route: AppRoute): Demo => {
       return "FormBuilder";
     case "QueryBuilder":
       return "QueryBuilder";
+    case "Outliner":
+      return "Outliner";
     case "PdfAnnotator":
       return "PdfAnnotator";
+    case "DocumentAnalysis":
+      return "DocumentAnalysis";
     case "PdfViewer":
       return "PdfViewer";
+    case "Theme":
+      return "Theme";
     case "UiKit":
       return "UiKit";
     case "Workflow":

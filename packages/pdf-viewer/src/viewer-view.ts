@@ -13,7 +13,15 @@ import {
   ZoomOut,
 } from "@lucide/icons";
 import { Button, Empty, Icon, Skeleton } from "@foldworks/ui";
-import { overlayPosition, pageSurface, type PdfRect } from "@foldworks/pdf";
+import {
+  overlayPosition,
+  pageSurface,
+  type PdfRect,
+  type PdfTextRegion,
+  type PdfTextSelection,
+} from "@foldworks/pdf";
+
+import { RenderVisiblePages } from "./render-session";
 
 import { Message } from "./viewer-message";
 import {
@@ -50,10 +58,25 @@ export type PdfOverlay<ParentMessage> = Readonly<{
   title?: string;
 }>;
 
+/** A passage may span lines and pages. The first rectangle owns its one keyboard control. */
+export type PdfHighlight<ParentMessage> = Readonly<{
+  key: string;
+  regions: ReadonlyArray<PdfTextRegion>;
+  label: string;
+  tone?: PdfOverlayTone;
+  isSelected?: boolean;
+  onClick?: ParentMessage;
+  title?: string;
+}>;
+
 export type ViewConfig<ParentMessage> = Readonly<{
   model: Model;
   toParentMessage: (message: Message) => ParentMessage;
   overlays?: ReadonlyArray<PdfOverlay<ParentMessage>>;
+  highlights?: ReadonlyArray<PdfHighlight<ParentMessage>>;
+  /** Mount PDF.js' native transparent, selectable text layer. Defaults to false. */
+  selectableText?: boolean;
+  onSelectText?: (selection: PdfTextSelection) => ParentMessage;
   /** Rendered between the toolbar and the pages, e.g. a "Synthetic preview" alert. */
   banner?: View.Input<ParentMessage>;
   /** Text stamped faintly across every page. Decorative; pair it with a banner for screen readers. */
@@ -215,6 +238,63 @@ const overlayView = <ParentMessage>(
         .on("click", overlay.onClick);
 };
 
+const highlightView = <ParentMessage>(
+  page: ViewerPage,
+  highlight: PdfHighlight<ParentMessage>,
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
+  const first = highlight.regions.find((region) => region.rects.length > 0);
+  let primary = first?.pageIndex === page.pageIndex;
+  return h.span
+    .key(`highlight-${highlight.key}`)
+    .class("fk-pdf-viewer__highlight-group")
+    .children(
+      ...highlight.regions
+        .filter((region) => region.pageIndex === page.pageIndex)
+        .flatMap((region) =>
+          region.rects.map((rect, index): View.Content<ParentMessage> => {
+            const isPrimary = primary;
+            primary = false;
+            const commonAttrs = {
+              "data-pdf-overlay-key": highlight.key,
+              "data-tone": highlight.tone ?? "warning",
+              "data-selected": highlight.isSelected === true ? "true" : "false",
+              title: highlight.title ?? highlight.label,
+              ...(isPrimary
+                ? { "aria-label": highlight.label }
+                : { "aria-hidden": "true" as const }),
+            };
+            const position = overlayPosition(page, rect);
+
+            if (isPrimary && highlight.onClick !== undefined) {
+              return h.button
+                .class("fk-pdf-viewer__overlay fk-pdf-viewer__highlight")
+                .style(position)
+                .attrs({
+                  ...commonAttrs,
+                  type: "button" as const,
+                  "aria-pressed": highlight.isSelected === true ? "true" : "false",
+                })
+                .on("click", highlight.onClick);
+            }
+            let span = h.span
+              .class("fk-pdf-viewer__overlay fk-pdf-viewer__highlight")
+              .style(position)
+              .attrs({
+                ...commonAttrs,
+                "data-highlight-rect": String(index),
+                ...(isPrimary ? { role: "img" } : {}),
+                ...(highlight.onClick === undefined ? {} : { "data-clickable": "true" }),
+              });
+            if (highlight.onClick !== undefined) {
+              span = span.on("click", highlight.onClick);
+            }
+            return span;
+          }),
+        ),
+    );
+};
+
 const pageView = <ParentMessage>(
   config: ViewConfig<ParentMessage>,
   name: string,
@@ -261,6 +341,14 @@ const pageView = <ParentMessage>(
                 .attr("aria-hidden", "true")
                 .children(config.watermark),
             ]),
+        ...(config.selectableText === true
+          ? [h.div.class("fk-pdf-viewer__text-layer").attr("data-pdf-text-layer", "true")]
+          : []),
+        ...(config.highlights ?? [])
+          .filter((highlight) =>
+            highlight.regions.some((region) => region.pageIndex === page.pageIndex),
+          )
+          .map((highlight) => highlightView(page, highlight, h)),
         ...(overlays.length === 0
           ? []
           : [
@@ -456,8 +544,25 @@ const contentView = <ParentMessage>(
       const document = model.document;
       const overlays = config.overlays ?? [];
       return h.div
-        .key(`document-${model.revision}`)
+        .key(
+          `document-${model.revision}-${model.renderScale}-${model.maxCachedPages}-${config.selectableText === true}`,
+        )
         .class("fk-pdf-viewer__pages")
+        .onMount(
+          Mount.map(
+            RenderVisiblePages({
+              revision: model.revision,
+              bytesBase64: document.bytesBase64,
+              scale: model.renderScale,
+              maxCachedPages: model.maxCachedPages,
+              selectableText: config.selectableText === true,
+            }),
+            (message) =>
+              message._tag === "SelectedText" && config.onSelectText !== undefined
+                ? config.onSelectText(message.selection)
+                : config.toParentMessage(message),
+          ),
+        )
         .children(
           ...document.pages.map((page) =>
             pageView(
@@ -481,7 +586,10 @@ export const view = <ParentMessage>(
   const isBusy =
     config.model.document._tag === "Loading" ||
     (config.model.document._tag === "Ready" &&
-      config.model.document.pages.some((page) => page.image._tag === "Pending"));
+      config.model.document.pages.some(
+        (page) =>
+          config.model.visiblePageIndexes.includes(page.pageIndex) && page.image._tag === "Pending",
+      ));
 
   return h.section
     .class("fk-pdf-viewer")

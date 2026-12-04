@@ -1,9 +1,22 @@
+import {
+  Completion,
+  CompletionPopup,
+  HoverPopup,
+  diagnosticsAt,
+  mostSevere,
+  optionId,
+  segments,
+  type Diagnostic,
+  type SemanticToken,
+  type TextRange,
+} from "@foldworks/text-intelligence";
 import { Mount, type View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import type { Highlight } from "../contracts";
 import type { Model } from "./model";
 import { Message, type Action } from "./message";
 import { ObserveInput } from "./mount";
-import { completions, findMatches } from "./operations";
+import { findMatches } from "./operations";
 import { lineAt, type Line } from "./tokenize";
 
 export const visibleLines = (model: Model): Readonly<{ from: number; to: number }> =>
@@ -26,50 +39,94 @@ export type ViewConfig<ParentMessage> = import("../contracts").ViewConfig<
   ParentMessage
 >;
 
+type Layers = Readonly<{
+  semantic: readonly SemanticToken[];
+  issues: readonly Diagnostic[];
+  matches: readonly TextRange[];
+  highlights: readonly Highlight[];
+  hovered: readonly TextRange[];
+}>;
+
+const touching = <Range extends TextRange>(
+  ranges: readonly Range[],
+  from: number,
+  to: number,
+): readonly Range[] => ranges.filter((range) => range.to >= from && range.from <= to);
+
+/** One line as styled pieces: lexical and host token kinds, problems, matches, highlights, and the hovered range. */
 const paintedLine = <ParentMessage>(
   line: Line,
   start: number,
-  issues: readonly { from: number; to: number; severity: string }[],
-  matches: readonly { from: number; to: number }[],
+  layers: Layers,
   h: Html.H<ParentMessage>,
 ): readonly View.Content<ParentMessage>[] => {
-  const ends = new Set([0, line.text.length]);
-  for (const token of line.tokens) {
-    ends.add(token.from);
-    ends.add(token.to);
-  }
-  for (const range of [...issues, ...matches]) {
-    if (range.to >= start && range.from <= start + line.text.length) {
-      ends.add(Math.max(0, range.from - start));
-      ends.add(Math.min(line.text.length, range.to - start));
-    }
-  }
-  const positions = [...ends].sort((a, b) => a - b);
-  const spans: View.Content<ParentMessage>[] = [];
-  positions.forEach((from, index) => {
-    if (issues.some((issue) => issue.from === issue.to && issue.from === start + from)) {
-      spans.push(h.span.class("native-token--point-issue").children("\u200b"));
-    }
-    if (index === positions.length - 1) return;
-    const to = positions[index + 1]!;
-    const token = line.tokens.find((token) => token.from <= from && token.to > from);
-    const issue = issues.find((issue) => issue.from < start + to && issue.to > start + from);
-    const match = matches.some((match) => match.from < start + to && match.to > start + from);
+  const end = start + line.text.length;
+  const issues = touching(layers.issues, start, end);
+  const pieces = segments(
+    line.text,
+    {
+      lexical: line.tokens.map((token) => ({
+        from: start + token.from,
+        to: start + token.to,
+        kind: token.kind,
+      })),
+      semantic: touching(layers.semantic, start, end),
+      issues,
+      matches: touching(layers.matches, start, end),
+      highlights: touching(layers.highlights, start, end),
+      hovered: touching(layers.hovered, start, end),
+    },
+    start,
+  );
+  // An empty range marks a point, such as a missing token, with a caret-sized mark.
+  const point = (at: number): readonly View.Content<ParentMessage>[] =>
+    issues.some((issue) => issue.from === issue.to && issue.from === at)
+      ? [
+          h.span
+            .class("native-token--point-issue")
+            .attr("data-text-skip", "true")
+            .children("\u200b"),
+        ]
+      : [];
+  const spans = pieces.flatMap((piece): readonly View.Content<ParentMessage>[] => {
+    const semantic = piece.covering.semantic.at(-1);
+    const issue = mostSevere(piece.covering.issues);
+    const highlight = piece.covering.highlights[0];
     const classes = [
-      `native-token--${token?.kind ?? "plain"}`,
-      ...(issue ? ["native-token--issue", `native-token--${issue.severity}`] : []),
-      ...(match ? ["native-token--match"] : []),
+      `native-token--${piece.covering.lexical[0]?.kind ?? "plain"}`,
+      ...(semantic === undefined ? [] : ["native-token--semantic"]),
+      ...(issue === undefined ? [] : ["native-token--issue", `native-token--${issue.severity}`]),
+      ...(piece.covering.matches.length > 0 ? ["native-token--match"] : []),
+      ...(highlight === undefined ? [] : ["native-token--highlight"]),
+      ...(piece.covering.hovered.length > 0 ? ["fw-text-hovered"] : []),
     ];
-    spans.push(h.span.class(classes.join(" ")).children(line.text.slice(from, to)));
+    let el = h.span.class(classes.join(" "));
+    if (semantic !== undefined) {
+      el = el.attr("data-kind", semantic.kind);
+    }
+    if (highlight?.kind !== undefined) {
+      el = el.attr("data-highlight", highlight.kind);
+    }
+    return [...point(start + piece.from), el.children(piece.text)];
   });
-  if (!line.text.length) spans.push(h.span.children("\u200b"));
-  return spans;
+  return [
+    ...spans,
+    ...point(end),
+    ...(line.text.length ? [] : [h.span.attr("data-text-skip", "true").children("\u200b")]),
+  ];
 };
 
+const quoted = (value: string): string => `"${value.replace(/["\\]/g, "\\$&")}"`;
+
+const languageLabel = (languageId: string): string =>
+  ({ json: "JSON", yaml: "YAML", typescript: "TypeScript", text: "Plain text" })[languageId] ??
+  languageId;
+
 export const view = <ParentMessage>(
-  { model, label, toParentMessage, showInspector = true }: ViewConfig<ParentMessage>,
+  config: ViewConfig<ParentMessage>,
   h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> => {
+  const { model, label, toParentMessage, meta, showToolbar = true, showInspector = true } = config;
   const { from, to } = visibleLines(model);
   const activeLine = lineAt(model.starts, model.selection.head);
   const issues = model.diagnostics.flatMap((batch) =>
@@ -78,9 +135,43 @@ export const view = <ParentMessage>(
   const matches = model.search.open
     ? findMatches(model.document.text, model.search.query, model.search.caseSensitive)
     : [];
-  const choices = model.completion.open
-    ? completions(model.document.text, model.selection)
-    : { from: 0, items: [] };
+  const text = model.document.text;
+  const caret = model.selection.head;
+  const suggestions =
+    model.completion === null ? [] : Completion.visible(model.completion, text, caret);
+  const visibleRow = (offset: number): number | undefined => {
+    const row = lineAt(model.starts, offset);
+    return row >= from && row < to ? row : undefined;
+  };
+  const anchorAt = (offset: number, row: number) => ({
+    selector: `[data-native-editor=${quoted(model.id)}] [data-native-line="${row}"]`,
+    offset: offset - model.starts[row]!,
+  });
+  const completionRow = model.completion === null ? undefined : visibleRow(model.completion.from);
+  const showsCompletion = suggestions.length > 0 && completionRow !== undefined;
+  const hoverAnswer =
+    model.hover === null
+      ? null
+      : (config.hover?.({
+          offset: model.hover.offset,
+          document: model.document,
+          source: model.hover.source,
+        }) ?? null);
+  const hoverIssues = model.hover === null ? [] : diagnosticsAt(issues, model.hover.offset);
+  // Nothing to say is no popup, even for a range the host claimed.
+  const hoverRange =
+    hoverAnswer?.content === null && hoverIssues.length === 0
+      ? undefined
+      : (hoverAnswer ?? mostSevere(hoverIssues));
+  const hoverRow = hoverRange === undefined ? undefined : visibleRow(hoverRange.from);
+  const highlights = config.highlights ?? [];
+  const layers: Layers = {
+    semantic: model.tokens,
+    issues,
+    matches: model.search.open ? matches : [],
+    highlights,
+    hovered: hoverRange === undefined || hoverRange.to <= hoverRange.from ? [] : [hoverRange],
+  };
   const button = (text: string, message: Message, disabled = false): View.Content<ParentMessage> =>
     h.button
       .attr("type", "button")
@@ -90,22 +181,48 @@ export const view = <ParentMessage>(
       .children(text);
   const action = (text: string, act: Action, disabled = false) =>
     button(text, Message.Run({ action: act }), disabled);
+  const headerMeta =
+    meta === undefined
+      ? `${languageLabel(model.document.languageId)}${model.options.readOnly ? " · Read only" : ""}`
+      : meta;
+  const goToLine = (): View.Content<ParentMessage> =>
+    h.div.class("native-editor__go-to-line").children(
+      "Line ",
+      h.input
+        .attr("type", "number")
+        .attr("min", "1")
+        .attr("max", String(model.lines.length))
+        .attr("aria-label", `${label} go to line`)
+        .value(model.goToLine)
+        .on("input", ({ value }) => toParentMessage(Message.GoToLine({ value }))),
+      action("Go", "goToLine"),
+    );
 
   let textarea = h.textarea
     .attr("id", model.id)
     .class("native-editor__input")
     .attr("aria-label", label)
-    .attr("aria-describedby", `${model.id}-help`)
+    .attr(
+      "aria-describedby",
+      `${model.id}-help${hoverRow === undefined ? "" : ` ${model.id}-hover`}`,
+    )
     .attr("spellcheck", "false")
     .attr("autocapitalize", "off")
     .attr("autocomplete", "off")
     .attr("wrap", model.options.lineWrapping ? "soft" : "off")
     .attr("readonly", model.options.readOnly ? "" : undefined);
 
-  if (model.completion.open && choices.items.length) {
+  if (showsCompletion) {
     textarea = textarea
+      .attr("aria-autocomplete", "list")
       .attr("aria-controls", `${model.id}-completions`)
-      .attr("aria-activedescendant", `${model.id}-choice-${model.completion.index}`);
+      .attr(
+        "aria-activedescendant",
+        optionId(
+          `${model.id}-completions`,
+          Math.min(model.completion!.index, suggestions.length - 1),
+        ),
+      );
   }
 
   textarea = textarea.onMount(ObserveInput({ model }).pipe(Mount.map(toParentMessage)));
@@ -121,34 +238,28 @@ export const view = <ParentMessage>(
         .class("native-editor__heading")
         .children(
           h.strong.children(label),
-          h.span.children(
-            `${model.document.languageId} · Effect UI native${model.options.readOnly ? " · Read only" : ""}`,
-          ),
+          headerMeta === null ? null : h.span.children(headerMeta),
         ),
-      h.div
-        .class("native-editor__tools")
-        .attr("role", "group")
-        .attr("aria-label", `${label} tools`)
-        .children(
-          action("Undo", "undo", !model.past.length || model.options.readOnly),
-          action("Redo", "redo", !model.future.length || model.options.readOnly),
-          action("Indent", "indent", model.options.readOnly),
-          action("Outdent", "outdent", model.options.readOnly),
-          action(
-            "Toggle comment",
-            "comment",
-            model.options.readOnly || model.document.languageId === "json",
+      showToolbar &&
+        h.div
+          .class("native-editor__tools")
+          .attr("role", "group")
+          .attr("aria-label", `${label} tools`)
+          .children(
+            ...(model.options.readOnly
+              ? [button("Find", Message.OpenSearch({ open: !model.search.open })), goToLine()]
+              : [
+                  action("Undo", "undo", !model.past.length),
+                  action("Redo", "redo", !model.future.length),
+                  action("Indent", "indent"),
+                  action("Outdent", "outdent"),
+                  action("Toggle comment", "comment", model.document.languageId === "json"),
+                  action("Duplicate", "duplicate"),
+                  button("Find / replace", Message.OpenSearch({ open: !model.search.open })),
+                  button("Suggest", Message.OpenCompletion({ open: model.completion === null })),
+                  model.document.languageId === "json" ? action("Format JSON", "format") : null,
+                ]),
           ),
-          action("Duplicate", "duplicate", model.options.readOnly),
-          button("Find / replace", Message.OpenSearch({ open: !model.search.open })),
-          button(
-            "Suggest",
-            Message.OpenCompletion({ open: !model.completion.open }),
-            model.options.readOnly,
-          ),
-          model.document.languageId === "json" &&
-            action("Format JSON", "format", model.options.readOnly),
-        ),
       model.search.open &&
         h.div
           .key(`${model.id}-search`)
@@ -163,25 +274,26 @@ export const view = <ParentMessage>(
               .attr("placeholder", "Find text")
               .value(model.search.query)
               .on("input", ({ value }) => toParentMessage(Message.SearchQuery({ query: value }))),
-            h.input
-              .attr("type", "text")
-              .attr("aria-label", `${label} replace with`)
-              .attr("placeholder", "Replace with")
-              .value(model.search.replacement)
-              .on("input", ({ value }) =>
-                toParentMessage(Message.SearchReplacement({ replacement: value })),
-              ),
+            !model.options.readOnly &&
+              h.input
+                .attr("type", "text")
+                .attr("aria-label", `${label} replace with`)
+                .attr("placeholder", "Replace with")
+                .value(model.search.replacement)
+                .on("input", ({ value }) =>
+                  toParentMessage(Message.SearchReplacement({ replacement: value })),
+                ),
+            h.span
+              .attr("aria-live", "polite")
+              .children(`${matches.length}${matches.length === 1000 ? "+" : ""} matches`),
             button(
               model.search.caseSensitive ? "Match case: on" : "Match case: off",
               Message.ToggleCase(),
             ),
             action("Previous", "findPrevious"),
             action("Next", "findNext"),
-            action("Replace", "replace", model.options.readOnly),
-            action("Replace all", "replaceAll", model.options.readOnly),
-            h.span
-              .attr("aria-live", "polite")
-              .children(`${matches.length}${matches.length === 1000 ? "+" : ""} matches`),
+            !model.options.readOnly && action("Replace", "replace"),
+            !model.options.readOnly && action("Replace all", "replaceAll"),
             button("Close search", Message.OpenSearch({ open: false })),
           ),
       h.div
@@ -223,47 +335,52 @@ export const view = <ParentMessage>(
                 h.div.style({ height: `${from * 22}px` }),
                 ...model.lines.slice(from, to).map((line, index) => {
                   const row = from + index;
-                  return h.div
+                  const lineStart = model.starts[row]!;
+                  const highlight = touching(
+                    highlights,
+                    lineStart,
+                    lineStart + line.text.length,
+                  )[0];
+                  let lineEl = h.div
                     .attr("data-native-line", String(row))
                     .class(
                       "native-editor__line",
                       row === activeLine && "native-editor__line--active",
-                    )
-                    .children(
-                      paintedLine(
-                        line,
-                        model.starts[row]!,
-                        issues,
-                        model.search.open ? matches : [],
-                        h,
-                      ),
+                      highlight !== undefined && "native-editor__line--highlighted",
                     );
+                  if (highlight?.kind !== undefined) {
+                    lineEl = lineEl.attr("data-highlight", highlight.kind);
+                  }
+                  return lineEl.children(...paintedLine(line, lineStart, layers, h));
                 }),
               ),
             textarea,
           ),
         ),
-      model.completion.open &&
-        h.div
-          .key(`${model.id}-completion`)
-          .class("native-editor__completion")
-          .children(
-            h.span.children("Suggestions · Ctrl+Space · arrows + Enter"),
-            h.ul
-              .attr("id", `${model.id}-completions`)
-              .attr("role", "listbox")
-              .attr("aria-label", `${label} suggestions`)
-              .children(
-                choices.items.map((choice, index) =>
-                  h.li
-                    .attr("id", `${model.id}-choice-${index}`)
-                    .attr("role", "option")
-                    .attr("aria-selected", index === model.completion.index ? "true" : "false")
-                    .children(button(choice, Message.ChooseCompletion({ index }))),
-                ),
-              ),
-            !choices.items.length && h.span.children("No matching words."),
-          ),
+      showsCompletion &&
+        CompletionPopup.view(
+          {
+            id: `${model.id}-completions`,
+            items: suggestions,
+            index: Math.min(model.completion!.index, suggestions.length - 1),
+            query: Completion.query(model.completion!, text, caret),
+            label: `${label} suggestions`,
+            anchor: anchorAt(model.completion!.from, completionRow!),
+            onChoose: (index) => toParentMessage(Message.ChooseCompletion({ index })),
+          },
+          h,
+        ),
+      hoverRange !== undefined &&
+        hoverRow !== undefined &&
+        HoverPopup.view(
+          {
+            id: `${model.id}-hover`,
+            anchor: anchorAt(hoverRange.from, hoverRow),
+            diagnostics: hoverIssues,
+            content: hoverAnswer?.content ?? null,
+          },
+          h,
+        ),
       h.div
         .key(`${model.id}-status`)
         .class("native-editor__status")
@@ -273,23 +390,14 @@ export const view = <ParentMessage>(
           ),
           h.span
             .attr("id", `${model.id}-help`)
+            .class("native-editor__help")
             .children(
               model.options.readOnly ? "Read only" : "Tab moves focus · Ctrl/Cmd + ] indents",
             ),
+          (!showToolbar || !model.options.readOnly) && goToLine(),
           h.span
             .attr("aria-live", "polite")
             .children(model.composing ? "Composing…" : `${issues.length} problems`),
-          h.label.children(
-            "Line ",
-            h.input
-              .attr("type", "number")
-              .attr("min", "1")
-              .attr("max", String(model.lines.length))
-              .attr("aria-label", `${label} go to line`)
-              .value(model.goToLine)
-              .on("input", ({ value }) => toParentMessage(Message.GoToLine({ value }))),
-            action("Go", "goToLine"),
-          ),
         ),
       issues.length > 0 &&
         h.ul

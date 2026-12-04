@@ -13,6 +13,7 @@ export * as Workspace from "./workspace";
 export * as SplitView from "./split-view";
 export * as AppHeader from "./app-header";
 export * as Tree from "./tree";
+export * as ValueTree from "./value-tree";
 export * as Panel from "./panel";
 export * as SegmentedControl from "./segmented-control";
 export * as Select from "./select";
@@ -26,6 +27,18 @@ export {
   ValueInspector,
 } from "./operational";
 export type { Consequence, ExplanationNode, TimelineEntry, ValueChange } from "./operational";
+export {
+  TreeDiff,
+  changedRegion,
+  diffTrees,
+  summarizeDiff,
+  type TreeDiffConfig,
+  type TreeDiffElidedRow,
+  type TreeDiffNode,
+  type TreeDiffNodeRow,
+  type TreeDiffRow,
+  type TreeDiffStatus,
+} from "./tree-diff";
 export { Accordion, Collapsible } from "./collections";
 export { Heading, Link, Text, VisuallyHidden } from "./content";
 export {
@@ -80,8 +93,18 @@ export type {
   ToggleGroupSlot,
   ToggleSlot,
 } from "./forms";
-export { Progress, Skeleton, Sonner, Spinner, StatusMessage } from "./feedback";
-export type { ProgressConfig, ProgressSlot, ProgressTone } from "./feedback";
+export { Loader, Progress, Skeleton, Sonner, Spinner, StatusMessage } from "./feedback";
+export type {
+  LoaderConfig,
+  LoaderSlot,
+  LoadingSize,
+  ProgressConfig,
+  ProgressSlot,
+  ProgressTone,
+  SkeletonConfig,
+  SkeletonShape,
+  SpinnerConfig,
+} from "./feedback";
 export { NumberField } from "./number-field";
 export { Stepper } from "./stepper";
 export { Tag } from "./tag";
@@ -145,3 +168,4 @@ export * as TokenField from "./token-field";
 export * as PanelStack from "./panel-stack";
 export * as ReadOnlyValue from "./read-only-value";
 export * as DateInput from "./date-input";
+export * as Citation from "./citation";

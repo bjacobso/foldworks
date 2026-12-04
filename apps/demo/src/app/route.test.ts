@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  docsRouter,
   agentRouter,
+  orchestratorRouter,
   dataTablePath,
   editorRouter,
   dataGridExampleFromRoute,
@@ -14,10 +16,12 @@ import {
   formStateFromRoute,
   homeRouter,
   queryBuilderRouter,
+  outlinerRouter,
   pdfAnnotatorRouter,
   pdfViewerRouter,
   statechartRouter,
   uiKitRouter,
+  themeRouter,
   urlToAppRoute,
   workflowOrientationFromRoute,
   workflowPath,
@@ -26,10 +30,25 @@ import {
 const parseUrl = (url: string) => urlToAppRoute(url);
 
 describe("demo routes", () => {
+  it("routes documentation and preserves package/module deep links", () => {
+    const path = docsRouter({ package: "ui", module: "stateful/dialog" });
+    expect(path).toBe("/docs?package=ui&module=stateful%2Fdialog");
+    expect(demoFromRoute(parseUrl("https://demo.test/docs"))).toBe("Docs");
+    expect(parseUrl(`https://demo.test${path}`)).toMatchObject({
+      _tag: "Docs",
+      search: {
+        package: "ui",
+        module: "stateful/dialog",
+      },
+    });
+  });
+
   it("builds stable paths for each demo", () => {
     expect(homeRouter()).toBe("/");
     expect(editorRouter()).toBe("/editor");
     expect(demoFromRoute(parseUrl("https://demo.test/editor"))).toBe("Editor");
+    expect(orchestratorRouter()).toBe("/orchestrator");
+    expect(demoFromRoute(parseUrl("https://demo.test/orchestrator"))).toBe("Orchestrator");
     expect(agentRouter()).toBe("/agent");
     expect(demoFromRoute(parseUrl("https://demo.test/agent"))).toBe("Agent");
     expect(workbenchRouter()).toBe("/workbench");
@@ -48,6 +67,8 @@ describe("demo routes", () => {
       "Coverage",
     );
     expect(dataGridExampleFromRoute(parseUrl("https://demo.test/data-grid"))).toBe("Worksheet");
+    expect(outlinerRouter()).toBe("/outliner");
+    expect(demoFromRoute(parseUrl("https://demo.test/outliner"))).toBe("Outliner");
     expect(codeEditorRouter()).toBe("/code-editor");
     expect(demoFromRoute(parseUrl("https://demo.test/code-editor"))).toBe("CodeEditor");
     expect(codebaseRouter()).toBe("/codebase");
@@ -56,6 +77,8 @@ describe("demo routes", () => {
       "/form-builder?example=Complex&mode=Preview",
     );
     expect(uiKitRouter()).toBe("/ui-kit");
+    expect(themeRouter()).toBe("/theme");
+    expect(demoFromRoute(parseUrl("https://demo.test/theme#theme=state"))).toBe("Theme");
     expect(queryBuilderRouter()).toBe("/query-builder");
     expect(pdfAnnotatorRouter()).toBe("/pdf-annotator");
     expect(pdfViewerRouter()).toBe("/pdf-viewer");

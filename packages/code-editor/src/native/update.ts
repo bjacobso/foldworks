@@ -1,17 +1,26 @@
+import { Completion } from "@foldworks/text-intelligence";
 import { Effect, Schema as S } from "effect";
 import { Command } from "effect/ui";
-import type { EditorUpdateResult } from "../contracts";
-import { applyEdits, normalizeText, validSelection, Selection, TextEdit } from "../document";
+import { documentVersion, type EditorUpdateResult } from "../contracts";
+import {
+  applyEdits,
+  normalizeText,
+  validOffset,
+  validSelection,
+  Selection,
+  TextEdit,
+} from "../document";
 import { jsonDiagnostics, validDiagnostics } from "../diagnostics";
 import { Message, Identity, OutMessage, type Action } from "./message";
 import { init, type Model } from "./model";
 import { historyPlan, record } from "./history";
 import {
-  completions,
   difference,
   editingPlan,
   findMatches,
   mapSelection,
+  mapTokens,
+  wordCompletions,
   type EditingAction,
 } from "./operations";
 import { lineStarts, tokenize } from "./tokenize";
@@ -25,6 +34,8 @@ export const Request = S.Struct({
   groupId: S.Number,
   focus: S.Boolean,
   reveal: S.Boolean,
+  /** Reveals this offset instead of the selection's head. */
+  at: S.optional(S.Number),
 });
 export type Request = typeof Request.Type;
 export type NativeInput = HTMLTextAreaElement & {
@@ -68,6 +79,10 @@ const reject = (model: Model, reason: string): Result => ({
 });
 const matches = (model: Model, event: { session: number; lease: string }) =>
   event.session === model.document.session && event.lease === model.lease;
+const sameVersion = (model: Model, expected: { uri: string; session: number; revision: number }) =>
+  expected.uri === model.document.uri &&
+  expected.session === model.document.session &&
+  expected.revision === model.document.revision;
 
 const request = (model: Model, values: Partial<Request> = {}): Result => ({
   model,
@@ -92,9 +107,13 @@ const request = (model: Model, values: Partial<Request> = {}): Result => ({
 
 const validate = (model: Model): Model => {
   const { uri, revision, session, languageId } = model.document;
+  const others = model.diagnostics.filter(
+    (batch) => batch.source !== "json" && batch.revision === revision && batch.session === session,
+  );
   return {
     ...model,
     diagnostics: [
+      ...others,
       {
         uri,
         revision,
@@ -135,14 +154,15 @@ const run = (model: Model, action: Action): Result => {
     return request(model, { selection: { anchor: offset, head: offset } });
   }
   if (action === "complete") {
-    const choices = completions(text, selection);
-    const choice = choices.items[model.completion.index];
-    if (!choice) return { model: { ...model, completion: { open: false, index: 0 } } };
+    const list = model.completion;
+    const choice = list === null ? undefined : Completion.active(list, text, selection.head);
+    if (list === null || !choice) return { model: { ...model, completion: null } };
+    const accepted = Completion.accept(list, text, choice);
     return request(
-      { ...model, completion: { open: false, index: 0 } },
+      { ...model, completion: null },
       {
-        edits: [{ from: choices.from, to: selection.head, insert: choice }],
-        selection: { anchor: choices.from + choice.length, head: choices.from + choice.length },
+        edits: [{ from: accepted.from, to: accepted.to, insert: accepted.insert }],
+        selection: { anchor: accepted.caret, head: accepted.caret },
         kind: "complete",
       },
     );
@@ -236,6 +256,16 @@ export const update = (model: Model, message: Message): Result =>
           );
         const document = { ...model.document, text, revision: model.document.revision + 1 };
         const lines = tokenize(text, document.languageId, model.lines);
+        // Typing narrows open suggestions; anything else, such as undo, puts them away.
+        const typing = event.kind !== "undo" && event.kind !== "redo" && event.kind !== "complete";
+        const tracked =
+          model.completion === null || !typing
+            ? undefined
+            : Completion.track(model.completion, model.document.text, text, event.selection.head);
+        const completion =
+          tracked !== undefined && Completion.visible(tracked, text, event.selection.head).length
+            ? tracked
+            : null;
         return {
           model: validate({
             ...model,
@@ -246,7 +276,9 @@ export const update = (model: Model, message: Message): Result =>
             selection: event.selection,
             diagnostics: [],
             error: "",
-            completion: { ...model.completion, index: 0 },
+            completion,
+            hover: null,
+            tokens: mapTokens(model.tokens, event.edits),
           }),
           outMessage: OutMessage.ChangedDocument({
             document,
@@ -267,8 +299,15 @@ export const update = (model: Model, message: Message): Result =>
         !validSelection(model.document.text, event.selection)
       )
         return { model };
+      const completion =
+        model.completion !== null &&
+        Completion.contains(model.completion, event.selection.head) &&
+        event.selection.anchor === event.selection.head
+          ? model.completion
+          : null;
+      const hover = model.hover?.source === "Keyboard" ? null : model.hover;
       return {
-        model: { ...model, selection: event.selection },
+        model: { ...model, selection: event.selection, completion, hover },
         outMessage: OutMessage.ChangedSelection({ selection: event.selection }),
       };
     },
@@ -279,7 +318,7 @@ export const update = (model: Model, message: Message): Result =>
     }),
     Composition: (event) => ({
       model: matches(model, event)
-        ? { ...model, composing: event.active, completion: { open: false, index: 0 } }
+        ? { ...model, composing: event.active, completion: null }
         : model,
     }),
     Run: ({ action }) => run(model, action),
@@ -307,11 +346,67 @@ export const update = (model: Model, message: Message): Result =>
             const text = applyEdits(model.document.text, operation.edits);
             const selection = operation.selection ?? mapSelection(model.selection, operation.edits);
             if (!validSelection(text, selection)) return reject(model, "Invalid editor selection.");
-            return request(model, { edits: operation.edits, selection, kind: "external" });
+            // A host's edit leaves focus and scrolling where the user has them.
+            return request(model, {
+              edits: operation.edits,
+              selection,
+              kind: "external",
+              focus: false,
+              reveal: false,
+            });
           } catch (error) {
             return reject(model, String(error));
           }
         }
+        case "ShowCompletions": {
+          const { text } = model.document;
+          const caret = model.selection.head;
+          if (
+            !sameVersion(model, operation.expected) ||
+            !validOffset(text, operation.from) ||
+            !validOffset(text, operation.to) ||
+            operation.from > operation.to ||
+            caret < operation.from ||
+            caret > operation.to
+          )
+            return { model };
+          const list = Completion.open(operation.from, operation.to, operation.items);
+          return {
+            model: {
+              ...model,
+              completion: Completion.visible(list, text, caret).length ? list : null,
+            },
+          };
+        }
+        case "SetSemanticTokens": {
+          const { uri, session, revision, text } = { ...model.document };
+          if (
+            operation.uri !== uri ||
+            operation.session !== session ||
+            operation.revision !== revision
+          )
+            return { model };
+          if (
+            !operation.tokens.every(
+              (token) =>
+                validOffset(text, token.from) &&
+                validOffset(text, token.to) &&
+                token.from <= token.to,
+            )
+          )
+            return reject(model, "Invalid semantic token range.");
+          return {
+            model: { ...model, tokens: [...operation.tokens].sort((a, b) => a.from - b.from) },
+          };
+        }
+        case "Reveal":
+          if (!sameVersion(model, operation.expected))
+            return reject(model, "The document changed. Reveal against the current revision.");
+          return request(model, {
+            kind: "reveal",
+            focus: false,
+            at: Math.max(0, Math.min(operation.range.from, model.document.text.length)),
+          });
         case "Select":
           if (
             operation.expected.uri !== model.document.uri ||
@@ -352,7 +447,14 @@ export const update = (model: Model, message: Message): Result =>
       const lines = tokenize(model.document.text, languageId);
       const document = { ...model.document, languageId };
       return {
-        model: validate({ ...model, document, lines, starts: lineStarts(lines), diagnostics: [] }),
+        model: validate({
+          ...model,
+          document,
+          lines,
+          starts: lineStarts(lines),
+          diagnostics: [],
+          tokens: [],
+        }),
         outMessage: OutMessage.ChangedDocument({ document, origin: "external" }),
       };
     },
@@ -392,23 +494,50 @@ export const update = (model: Model, message: Message): Result =>
       model: { ...model, search: { ...model.search, caseSensitive: !model.search.caseSensitive } },
     }),
     OpenCompletion: ({ open }) => {
-      const next = { ...model, completion: { open, index: 0 } };
-      return open ? request(next, { reveal: false }) : { model: next };
-    },
-    MoveCompletion: ({ delta }) => {
-      const count = completions(model.document.text, model.selection).items.length;
+      if (!open) return { model: { ...model, completion: null } };
+      const offset = model.selection.head;
+      const words =
+        (model.options.suggestions ?? "words") === "words"
+          ? wordCompletions(model.document.text, offset)
+          : null;
       return {
-        model: {
-          ...model,
-          completion: {
-            open: true,
-            index: count ? (model.completion.index + delta + count) % count : 0,
-          },
-        },
+        ...request({ ...model, completion: words ?? model.completion }, { reveal: false }),
+        outMessage: OutMessage.RequestedCompletion({
+          version: documentVersion(model.document),
+          offset,
+        }),
       };
     },
+    MoveCompletion: ({ delta }) => {
+      if (model.completion === null) return { model };
+      const count = Completion.visible(
+        model.completion,
+        model.document.text,
+        model.selection.head,
+      ).length;
+      return { model: { ...model, completion: Completion.move(model.completion, delta, count) } };
+    },
     ChooseCompletion: ({ index }) =>
-      run({ ...model, completion: { open: true, index } }, "complete"),
+      model.completion === null
+        ? { model }
+        : run({ ...model, completion: { ...model.completion, index } }, "complete"),
+    Hovered: (event) => {
+      if (!matches(model, event) || event.revision !== model.document.revision) return { model };
+      if (event.offset === null && model.hover?.source === "Keyboard") return { model };
+      const hover =
+        event.offset === null || !validOffset(model.document.text, event.offset)
+          ? null
+          : { offset: event.offset, source: event.source };
+      return {
+        model: { ...model, hover },
+        outMessage: OutMessage.Hovered({
+          version: documentVersion(model.document),
+          offset: hover?.offset ?? null,
+          source: event.source,
+        }),
+      };
+    },
+    DismissedHover: () => ({ model: model.hover === null ? model : { ...model, hover: null } }),
     GoToLine: ({ value }) => ({ model: { ...model, goToLine: value } }),
     Reveal: ({ selection }) => request(model, { selection }),
   });

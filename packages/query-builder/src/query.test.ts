@@ -9,7 +9,10 @@ import * as DragAndDrop from "./interaction";
 import { Message } from "./message";
 import { init } from "./model";
 import {
+  applyNodeReorder,
   applyRuleReorder,
+  groupIdFromItemId,
+  groupItemId,
   ruleIdFromItemId,
   ruleItemId,
   ruleLocationFromTargetId,
@@ -19,10 +22,12 @@ import {
   appendNode,
   defineAttributes,
   findNode,
+  moveNode,
   moveRule,
   removeNode,
   type QueryGroup,
 } from "./query";
+import { summaryText } from "./summary";
 import { update } from "./update";
 import { validate } from "./validation";
 import { readOnlyView } from "./view";
@@ -125,6 +130,53 @@ describe("query operations", () => {
       "rule-c",
     ]);
     expect(findNode(moved!, "rule-a")).toBe(validQuery.children[0]);
+  });
+
+  it("moves whole groups between parents and refuses cycles", () => {
+    const nestedQuery: QueryGroup = {
+      ...validQuery,
+      children: [
+        ...validQuery.children,
+        { _tag: "Group", id: "group-b", combinator: "All", children: [] },
+      ],
+    };
+    const moved = moveNode(nestedQuery, "group-b", { groupId: "group-a", index: 0 });
+    const movedNested = moved === undefined ? undefined : findNode(moved, "group-a");
+
+    expect(moved?.children.map(({ id }) => id)).toEqual(["rule-a", "group-a"]);
+    expect(movedNested?._tag === "Group" ? movedNested.children.map(({ id }) => id) : []).toEqual([
+      "group-b",
+      "rule-b",
+      "rule-c",
+    ]);
+    expect(
+      moveNode(nestedQuery, "group-a", { groupId: "root", index: 0 })?.children.map(({ id }) => id),
+    ).toEqual(["group-a", "rule-a", "group-b"]);
+    expect(moveNode(nestedQuery, "group-a", { groupId: "group-a", index: 0 })).toBeUndefined();
+    expect(
+      moved === undefined
+        ? "missing"
+        : moveNode(moved, "group-a", { groupId: "group-b", index: 0 }),
+    ).toBeUndefined();
+    expect(moveNode(nestedQuery, "root", { groupId: "group-a", index: 0 })).toBeUndefined();
+    expect(moveRule(nestedQuery, "group-b", { groupId: "group-a", index: 0 })).toBeUndefined();
+  });
+
+  it("commits group drags through the shared reorder helper", () => {
+    const reordered = applyNodeReorder({
+      query: validQuery,
+      reordered: DragAndDrop.OutMessage.Reordered({
+        itemId: groupItemId("group-a"),
+        fromContainerId: ruleTargetId({ groupId: "root", index: 1 }),
+        fromIndex: 0,
+        toContainerId: ruleTargetId({ groupId: "root", index: 0 }),
+        toIndex: 0,
+      }),
+    });
+
+    expect(reordered?.children.map(({ id }) => id)).toEqual(["group-a", "rule-a"]);
+    expect(groupIdFromItemId(groupItemId("actor:group"))).toBe("actor:group");
+    expect(groupIdFromItemId(ruleItemId("rule-a"))).toBeUndefined();
   });
 
   it("round-trips drag ids containing colons and rejects malformed targets", () => {
@@ -337,10 +389,31 @@ describe("QueryBuilder submodel", () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(Summary, {});
       s.expect(Locator.attr("data-query-readonly", "true")).toHaveText(
-        /Name\s*contains\s*Acme\s*and\s*Headcount\s*>\s*50\s*or\s*Status\s*is\s*Active/,
+        /Applies when Name contains "Acme" and \(Headcount > 50 or Status is "Active"\)\./,
       );
+      s.expect(Locator.attr("data-query-readonly", "true")).toHaveText(/Name\s*contains\s*Acme/);
+      s.expect(Locator.tag("details")).toHaveCount(1);
       s.expect(Locator.tag("input")).toBeAbsent();
       s.expect(Locator.tag("button")).toBeAbsent();
     }).pipe(Effect.scoped, Effect.runSync);
+  });
+
+  it("describes queries as one plain-language sentence", () => {
+    expect(summaryText(validQuery, attributes, "This policy applies when")).toBe(
+      'This policy applies when Name contains "Acme" and (Headcount > 50 or Status is "Active").',
+    );
+    expect(
+      summaryText(
+        {
+          ...validQuery,
+          children: [
+            { _tag: "Rule", id: "rule-d", attributeId: "name", operatorId: "is_empty", value: "" },
+            { _tag: "Group", id: "group-b", combinator: "All", children: [] },
+          ],
+        },
+        attributes,
+      ),
+    ).toBe("Applies when Name is empty.");
+    expect(summaryText({ ...validQuery, children: [] }, attributes)).toBeUndefined();
   });
 });
