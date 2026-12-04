@@ -35,7 +35,6 @@ export const view = <Message>(
     props: {
       open: config.isOpen,
       ...(config.isDisabled === undefined ? {} : { disabled: config.isDisabled }),
-      keepMounted: "css",
     },
     onEmit: {
       Toggled: ({ open }) => config.onToggle(open),

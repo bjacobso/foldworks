@@ -211,15 +211,15 @@ export const renderParts = <Message, R = never>(
       ),
   );
 
+  if (config.trigger === undefined) {
+    return portal === undefined ? h.text("") : portal.pipe(applyRoot(config));
+  }
+
   return h.div.pipe(applyRoot(config)).children(
-    ...(config.trigger === undefined
-      ? []
-      : [
-          parts
-            .trigger(h.button)
-            .pipe(applySlot(config.slotProps?.trigger, styles.toggle, styles.focusable))
-            .children(...config.trigger),
-        ]),
+    parts
+      .trigger(h.button)
+      .pipe(applySlot(config.slotProps?.trigger, styles.toggle, styles.focusable))
+      .children(...config.trigger),
     portal,
   );
 };
