@@ -1244,6 +1244,7 @@ const overlaysAndMenus = (model: Model, h: Html.H<Message>): View.Content<Messag
         {
           key: "catalog-command",
           query: model.statefulCommandQuery,
+          placeholder: "Type a command or search...",
           ariaLabel: "Workspace commands",
           onSearchChange: (query) => Message.ChangedStatefulCommandQuery({ query }),
           onSelect: (value) => Message.SelectedCommand({ value }),

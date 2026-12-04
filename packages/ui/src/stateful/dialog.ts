@@ -150,66 +150,78 @@ export const renderParts = <Message, R = never>(
     descriptionEl = descriptionEl.attr("hidden", "");
   }
 
-  const portal = parts.portal(h.div)?.children(
-    parts
-      .backdrop(h.div)
-      ?.pipe(applySlot(config.slotProps?.backdrop, statefulStyles.backdrop, animationStyles.fade)),
-    parts
-      .viewport(h.div)
-      .pipe(applySlot(config.slotProps?.layout, statefulStyles.dialogLayout))
-      .style({
-        justifyContent:
-          config.placement === "left"
-            ? "flex-start"
-            : config.placement === "right"
-              ? "flex-end"
-              : "center",
-        alignItems: config.placement === "bottom" ? "flex-end" : "center",
-      })
-      .children(
-        popup.children(
-          h.header.pipe(applySlot(config.slotProps?.header, styles.dialogHeader)).children(
-            h.div.pipe(applySx(statefulStyles.dialogHeading)).children(
-              parts
-                .title(h.h2)
-                .pipe(applySlot(config.slotProps?.title, styles.title))
-                .children(...titleContent(config.title)),
-              ...(config.headerActions === undefined
-                ? []
-                : [
-                    h.div
-                      .pipe(
-                        applySlot(
-                          config.slotProps?.headerActions,
-                          statefulStyles.dialogHeaderActions,
-                        ),
-                      )
-                      .children(...config.headerActions(contentParts, h)),
-                  ]),
-            ),
-            descriptionEl.children(
-              ...(config.description === undefined ? [] : [config.description]),
-            ),
-          ),
-          h.div
-            .attr("data-dividers", config.dividers === true ? "true" : "false")
-            .pipe(
-              applySlot(
-                config.slotProps?.content,
-                config.dividers === true && statefulStyles.dialogDividedContent,
-              ),
-            )
-            .children(...config.content(contentParts, h)),
-          ...(config.footer === undefined
-            ? []
-            : [
-                h.footer
-                  .pipe(applySlot(config.slotProps?.footer, styles.dialogFooter))
-                  .children(...config.footer(contentParts, h)),
-              ]),
+  const portal = parts
+    .portal(
+      h.div.style({
+        border: "none",
+        padding: "0",
+        margin: "0",
+        background: "transparent",
+        overflow: "visible",
+      }),
+    )
+    ?.children(
+      parts
+        .backdrop(h.div)
+        ?.pipe(
+          applySlot(config.slotProps?.backdrop, statefulStyles.backdrop, animationStyles.fade),
         ),
-      ),
-  );
+      parts
+        .viewport(h.div)
+        .pipe(applySlot(config.slotProps?.layout, statefulStyles.dialogLayout))
+        .style({
+          justifyContent:
+            config.placement === "left"
+              ? "flex-start"
+              : config.placement === "right"
+                ? "flex-end"
+                : "center",
+          alignItems: config.placement === "bottom" ? "flex-end" : "center",
+        })
+        .children(
+          popup.children(
+            h.header.pipe(applySlot(config.slotProps?.header, styles.dialogHeader)).children(
+              h.div.pipe(applySx(statefulStyles.dialogHeading)).children(
+                parts
+                  .title(h.h2)
+                  .pipe(applySlot(config.slotProps?.title, styles.title))
+                  .children(...titleContent(config.title)),
+                ...(config.headerActions === undefined
+                  ? []
+                  : [
+                      h.div
+                        .pipe(
+                          applySlot(
+                            config.slotProps?.headerActions,
+                            statefulStyles.dialogHeaderActions,
+                          ),
+                        )
+                        .children(...config.headerActions(contentParts, h)),
+                    ]),
+              ),
+              descriptionEl.children(
+                ...(config.description === undefined ? [] : [config.description]),
+              ),
+            ),
+            h.div
+              .attr("data-dividers", config.dividers === true ? "true" : "false")
+              .pipe(
+                applySlot(
+                  config.slotProps?.content,
+                  config.dividers === true && statefulStyles.dialogDividedContent,
+                ),
+              )
+              .children(...config.content(contentParts, h)),
+            ...(config.footer === undefined
+              ? []
+              : [
+                  h.footer
+                    .pipe(applySlot(config.slotProps?.footer, styles.dialogFooter))
+                    .children(...config.footer(contentParts, h)),
+                ]),
+          ),
+        ),
+    );
 
   if (config.trigger === undefined) {
     return portal === undefined ? h.text("") : portal.pipe(applyRoot(config));
