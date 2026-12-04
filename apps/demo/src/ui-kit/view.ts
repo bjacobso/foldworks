@@ -345,7 +345,7 @@ const iconsPanel = (h: Html.H<Message>): View.Content<Message> =>
   Panel.view(
     {
       title: "Icon",
-      description: "Tree-shakeable Lucide data rendered as declarative SVG.",
+      description: "Tree-shakeable Lucide data rendered as declarative Foldkit SVG.",
       children: [
         Layout.row(
           {
@@ -745,7 +745,7 @@ const choiceControlsPanel = (model: Model, h: Html.H<Message>): View.Content<Mes
     {
       title: "Choice and disclosure",
       description:
-        "Accessible behavior with consistent labels, supporting copy, and state styling.",
+        "Accessible Foldkit behavior with consistent labels, supporting copy, and state styling.",
       children: [
         Fieldset.view(
           {
@@ -826,7 +826,7 @@ const choiceControlsPanel = (model: Model, h: Html.H<Message>): View.Content<Mes
             isOpen: model.isDetailsOpen,
             onToggle: (isOpen) => Message.ToggledDetails({ isOpen }),
             children: [
-              "Effect UI owns keyboard behavior and ARIA. The wrapper contributes tokens, layout, and visual states.",
+              "Foldkit owns keyboard behavior and ARIA. The wrapper contributes tokens, layout, and visual states.",
             ],
           },
           h,
@@ -962,7 +962,7 @@ const tokensPanel = (h: Html.H<Message>): View.Content<Message> => {
     Panel.view(
       {
         title: "Semantic tokens",
-        description: "Shadcn-compatible OKLCH roles feed the UI and application-level tokens.",
+        description: "Shadcn-compatible OKLCH roles feed the Foldkit and application-level tokens.",
         children: [
           h.div
             .pipe(applySx(styles.tokenGrid))
@@ -1014,7 +1014,7 @@ export const uiKitView = (model: Model, h: Html.H<Message>): View.Content<Messag
           {
             title: "Interaction support",
             description:
-              "The stateful menu, popover, tooltip, comboboxes, toasts, tabs, dialog, select, and command palette below use styled Effect UI headless components.",
+              "The stateful menu, popover, tooltip, comboboxes, toasts, tabs, dialog, select, and command palette below use styled Foldkit submodels.",
             children: [
               h.p.children(
                 "Other catalog examples have different behavior limits. Check the capability guide when choosing a component.",

@@ -90,14 +90,20 @@ const mapHandler = <A, B>(handler: View.Handler<A, any>, f: (a: A) => B): View.H
       }
     : f(handler);
 
-const mapNode = <A, B>(node: View.Node<A>, f: (a: A) => B): View.Node<B> => {
+const mapNode = <A, B>(node: View.Node<A, any>, f: (a: A) => B): View.Node<B> => {
   if (node._tag === "Child") {
+    const childView = node.view;
     return {
       ...node,
       onEmit: (event: unknown) => {
         const result = node.onEmit(event);
         return result === undefined ? undefined : f(result);
       },
+      ...(childView === undefined
+        ? {}
+        : {
+            view: (parts: unknown) => mapNode(View.toNode(childView(parts)), f),
+          }),
     } as unknown as View.Node<B>;
   }
   if (node._tag !== "Element") return node as unknown as View.Node<B>;

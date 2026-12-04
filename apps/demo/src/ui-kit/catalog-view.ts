@@ -306,7 +306,7 @@ const statefulFoundations = (model: Model, h: Html.H<Message>): View.Content<Mes
         {
           tone: "muted",
           children: [
-            "These examples run headless Effect UI state machines for keyboard navigation, focus return, dismissal, collision-aware anchoring, and timed lifecycle behavior.",
+            "These examples run Foldkit state machines for keyboard navigation, focus return, dismissal, collision-aware anchoring, and timed lifecycle behavior.",
           ],
         },
         h,
@@ -993,7 +993,7 @@ const disclosureAndLayout = (model: Model, h: Html.H<Message>): View.Content<Mes
               label: "Is it accessible?",
               isOpen: model.isDetailsOpen,
               onToggle: (isOpen) => Message.ToggledDetails({ isOpen }),
-              children: ["Yes. Keyboard and ARIA behavior comes from Effect UI."],
+              children: ["Yes. Keyboard and ARIA behavior comes from Foldkit."],
             },
             {
               id: "catalog-accordion-two",
@@ -1275,7 +1275,7 @@ const overlaysAndMenus = (model: Model, h: Html.H<Message>): View.Content<Messag
           placeholder: "Select framework",
           onChange: (value) => Message.ChangedCommandQuery({ value }),
           options: [
-            { value: "Effect UI", label: "Effect UI" },
+            { value: "Foldkit", label: "Foldkit" },
             { value: "React", label: "React" },
           ],
         },
