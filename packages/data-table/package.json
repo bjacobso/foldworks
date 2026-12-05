@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/data-table",
   "version": "0.1.0",
-  "description": "A controlled, accessible resource table primitive for Foldkit applications.",
+  "description": "A controlled, accessible resource table primitive for Effect UI applications.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -23,7 +23,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "data-table",
     "table",
     "crud",

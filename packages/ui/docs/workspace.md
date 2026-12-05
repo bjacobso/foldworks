@@ -6,8 +6,7 @@ focus recovery, and scroll boundaries; applications own content and persistence.
 
 ```ts
 import { Workspace } from "@foldworks/ui";
-import { Option } from "effect";
-import { Update } from "foldkit";
+import { Command } from "effect/ui";
 
 // Include Workspace.Model in the parent schema and Workspace.Message in its union.
 const workspace = Workspace.init({
@@ -20,20 +19,26 @@ const workspace = Workspace.init({
   side: "Start",
 });
 
-const foldWorkspace = Update.foldChild({
-  update: Workspace.update,
-  read: (model: Model) => Option.some(model.workspace),
-  write: (model, workspace) => ({ ...model, workspace }),
-  toParentMessage: (message) => Message.Workspace({ message }),
-});
+const foldWorkspace = (model: Model, message: Workspace.Message) => {
+  const result = Workspace.update(model.workspace, message);
+  return {
+    model: { ...model, workspace: result.model },
+    commands: result.commands?.map((command) =>
+      Command.map(command, (child) => Message.Workspace({ message: child })),
+    ),
+  };
+};
 // In the parent's update: Workspace: ({ message }) => foldWorkspace(model, message)
 
-Workspace.view({
-  model: model.workspace,
-  toParentMessage: (message) => Message.Workspace({ message }),
-  primary: { label: "Files", children: [fileTree] },
-  secondary: { label: "Document", children: [editor], scroll: "Contained" },
-}, h);
+Workspace.view(
+  {
+    model: model.workspace,
+    toParentMessage: (message) => Message.Workspace({ message }),
+    primary: { label: "Files", children: [fileTree] },
+    secondary: { label: "Document", children: [editor], scroll: "Contained" },
+  },
+  h,
+);
 ```
 
 The parent must provide a bounded height and allow the workspace to shrink
@@ -75,7 +80,7 @@ Set `collapsible: false` for an always-open primary pane.
 Separators expose their label, controlled pane, orientation, current pixel size,
 and limits to assistive technology. The keyboard model follows the
 [WAI-ARIA window splitter pattern](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/).
-Forward commands from `Workspace.update` through `Update.foldChild`; dropping them
+Forward commands from `Workspace.update` using `Command.map`; dropping them
 breaks focus recovery. No parent subscriptions are required. Scoped mount effects
 clean up pointer listeners and observers on unmount.
 

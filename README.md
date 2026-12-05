@@ -1,6 +1,6 @@
 # Foldworks
 
-The UI standard library for Foldkit and StyleX, from design tokens to complete
+The UI standard library for Effect UI (`effect/ui`) and StyleX, from design tokens to complete
 workbenches.
 
 Foldworks is pre-1.0; APIs are evolving.
@@ -16,7 +16,7 @@ review, PDF annotation, and agent conversations.
 Every layer is built only from the layers beneath it and follows the same
 contract:
 
-- **Your state.** Every primitive is a Foldkit model, message, and update. A
+- **Your state.** Every primitive is an Effect UI model, message, and update. A
   data grid is as controlled, testable, and replayable as a checkbox.
 - **Your tokens.** Semantic CSS variables and StyleX reach every layer. Change
   the theme and the diff viewer, outliner, and PDF annotator change with the
@@ -47,7 +47,7 @@ contract:
 ### Behaviors
 
 - [`@foldworks/keyboard`](./packages/keyboard): typed, scoped command
-  definitions and platform-aware shortcuts with Foldkit lifecycles.
+  definitions and platform-aware shortcuts with Effect UI lifecycles.
 - [`@foldworks/history`](./packages/history): immutable undo/redo history for
   application-owned documents.
 - [`@foldworks/text-intelligence`](./packages/text-intelligence): reusable
@@ -63,8 +63,8 @@ contract:
 ### Application primitives
 
 - [`@foldworks/editor`](./packages/editor): a native rich-text editor with
-  Markdown import/export, draggable blocks, and application-defined Foldkit views.
-- [`@foldworks/code-editor`](./packages/code-editor): a native Foldkit editor
+  Markdown import/export, draggable blocks, and application-defined Effect UI views.
+- [`@foldworks/code-editor`](./packages/code-editor): a native Effect UI editor
   with highlighting, undo/redo, find/replace, diagnostics, and shared
   implementation contracts. See the [architecture](./packages/code-editor/NATIVE.md).
 - [`@foldworks/outliner`](./packages/outliner): a keyboard-first outliner
@@ -97,7 +97,7 @@ contract:
   runtime and chat UI with streaming text, tool states, permission checkpoints,
   and retry.
 - [`@foldworks/generative-ui`](./packages/generative-ui): an Effect
-  Schema-first contract for agent-generated component graphs, a safe Foldkit
+  Schema-first contract for agent-generated component graphs, a safe Effect UI
   renderer, Effect AI structured generation, and an MCP Apps tool bridge.
   Because every layer has a typed contract, agents can compose the library too.
 - [`@foldworks/codebase`](./packages/codebase): a live, read-only web
@@ -135,7 +135,7 @@ for available primitives for checking extracted values against their source docu
 
 ## WorldVM
 
-Foldworks is an independent project, and its packages are useful in any Foldkit
+Foldworks is an independent project, and its packages are useful in any Effect UI
 application. It is also the UI layer planned for the developer tools of
 [WorldVM](https://worldvm.com), a TypeScript runtime and standard library for
 software that models the world, reasons about it, and acts on it. No Foldworks
@@ -145,28 +145,26 @@ pieces they need can become Foldworks primitives. See
 
 ## Dependency compatibility
 
-Published packages declare Effect, Foldkit, `@foldkit/ui`, and StyleX as peers
-when they use them. Applications can supply compatible versions of these shared
-runtimes; each package's peer ranges state what it supports. The named `peers`
-catalog holds those ranges, while the default catalog and lockfile keep exact
-versions for builds and tests. The tested combination is Effect and its platform,
-SQL, and Vitest companions `4.1.1`, Foldkit, `@foldkit/ui`, and
-`@foldkit/devtools` `0.170.0`, `@foldkit/markdown` `0.15.0`, and
-`@foldkit/vite-plugin` `0.29.0`.
+Published packages declare Effect (`effect/ui`, `effect/ui/html`,
+`effect/ui/kit`) and StyleX as peers when they use them. Applications can supply
+compatible versions of these shared runtimes; each package's peer ranges state
+what it supports. The named `peers` catalog holds those ranges (`effect: ^4.2.0`
+and `@stylexjs/stylex: ^0.19.0`), while the default catalog and lockfile keep
+exact versions for builds and tests. The tested combination is Effect and its
+platform, UI devtools, and Vitest companions `4.2.0`.
 
-These Foldkit releases declare Effect `~4.1.0` peers, which accept `4.1.1`.
 Alchemy, its Cloudflare provider, and its frontend adapter use `2.0.0-beta.84`;
 their Effect `^4.0.5` ranges accept the tested runtime. The Cloudflare provider
 is imported from `@alchemy.run/cloudflare`.
 
 Alchemy beta.84 still imports the removed `effect/Crypto` API. The scoped
 `patches/alchemy@2.0.0-beta.84.patch` migrates OAuth state and PKCE generation
-to Effect 4.1's `SecureRandom` and `Digest` WebCrypto layers, preserves
+to Effect 4.2's `SecureRandom` and `Digest` WebCrypto layers, preserves
 `OAuthCryptoError` failures, and removes the obsolete service from declarations.
 Remove the patch when Alchemy ships compatible crypto APIs. Offline tests verify
 the deployment entrypoint, random state, the S256 challenge, crypto failures,
 Cloudflare state-store loading, and stage-specific output paths without contacting
-a provider. They use `@effect/vitest@4.1.1` with Vitest `5.0.3`.
+a provider. They use `@effect/vitest@4.2.0` with Vitest `5.1.2`.
 
 The Cloudflare runtime brings `capnp-es@0.0.16`, which declares a TypeScript
 `^5.7.3 || ^6.0.0` peer. pnpm reports a warning with this repository's
@@ -175,9 +173,7 @@ checks and offline tests cover the APIs used here; this does not establish
 compatibility with every `capnp-es` API.
 
 No Effect peer exceptions are required; the clean-consumer check in
-`scripts/check-packages.mjs` installs without peer overrides. The
-declaration-only Foldkit attribute patch is still carried for TypeScript
-performance; see the [upstream log](./docs/foldkit-upstream.md).
+`scripts/check-packages.mjs` installs without peer overrides.
 
 Applications consuming StyleX components must also configure
 the StyleX transform and its cascade layers; see the
@@ -304,13 +300,13 @@ The demo is deployed to Cloudflare Workers with
 
 The `Deploy` GitHub Actions workflow deploys the exact revision validated by
 `CI` after every successful push or merge to `main`. It runs
-`pnpm exec alchemy deploy --stage prod --yes`, then verifies the homepage and
-`/forma/`. Only `prod` binds `foldworks.dev` and `www.foldworks.dev`; the Worker's
+`pnpm exec alchemy deploy --stage prod --yes`, then verifies the homepage.
+Only `prod` binds `foldworks.dev` and `www.foldworks.dev`; the Worker's
 generated `workers.dev` URL is retained.
 
 The `Preview` workflow deploys each same-repository pull request to
 `pr-<number>` on open, synchronize, or reopen. A single PR comment links to the
-`workers.dev` preview and its `/forma/` workbench, using the URL read from
+`workers.dev` preview, using the URL read from
 Alchemy's stack output. Closing or merging the PR runs `alchemy destroy` for
 that stage and marks the comment as destroyed. Per-stage concurrency serializes
 deployments and cleanup. Fork pull requests never receive a deployment.
@@ -356,7 +352,3 @@ the [design and adapter contract](./docs/mentions-and-tags.md) for host lookup,
 syntax exclusions, stable identity, and persistence.
 
 [Document analysis demo](https://foldworks.dev/document-analysis) composes PDF passage highlights and text selection, transcript ranges, prose diffs, citation previews, and a read-only relationship graph using synthetic documents.
-
-The private [Forma workbench app](./apps/forma-workbench/) composes the Forma
-language host with Foldworks surfaces at [foldworks.dev/forma/](https://foldworks.dev/forma/).
-Run `pnpm dev:forma` to develop it locally.

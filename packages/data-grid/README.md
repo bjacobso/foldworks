@@ -4,7 +4,7 @@ An Excel-like data surface for cell selection, clipboard workflows, and inline
 editing. For a traditional resource list with semantic table markup, links,
 sorting, and bulk row selection, use [`@foldworks/data-table`](../data-table).
 
-A typed, Foldkit-native data grid with a headless table core.
+A typed, Effect UI-native data grid with a headless table core.
 
 The first slice supports:
 
@@ -337,11 +337,11 @@ dispatch the supplied commit/cancel messages.
 }
 ```
 
-Handle it through `Update.foldChild({ ..., foldOutMessage })`. The handler
-receives the model with `pendingSubmission` already set and should issue an
-application-owned save command. Existing read-only integrations also need a
-`foldOutMessage` handler; they can return the parent model unchanged because
-editing is disabled by default. The grid performs no network or storage work.
+Handle `result.outMessage` in the parent update and map `result.commands` with
+`Command.map`. The handler receives the model with `pendingSubmission` already set
+and should issue an application-owned save command. Read-only integrations can
+ignore `result.outMessage` because editing is disabled by default. The grid performs
+no network or storage work.
 
 When the command completes, update the application's rows with accepted
 values **in the same parent update** that folds this message into the grid:

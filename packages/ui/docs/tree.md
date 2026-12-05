@@ -16,46 +16,59 @@ rendering or traversal so data does not silently disappear.
 import { Tree } from "@foldworks/ui";
 
 const nodes: ReadonlyArray<Tree.Node> = [
-  { id: "src", label: "src", parentId: null,
-    branch: true, renamable: true, movable: true },
-  { id: "main", label: "main.ts", parentId: "src",
-    branch: false, renamable: true, movable: true },
+  { id: "src", label: "src", parentId: null, branch: true, renamable: true, movable: true },
+  { id: "main", label: "main.ts", parentId: "src", branch: false, renamable: true, movable: true },
 ];
 
 const tree = Tree.init({ id: "file-tree", expandedIds: ["src"], selectedId: "main" });
 
-Tree.view({
-  model: tree,
-  nodes,
-  label: "Files",
-  toParentMessage: message => Message.Tree({ message }),
-}, h);
+Tree.view(
+  {
+    model: tree,
+    nodes,
+    label: "Files",
+    toParentMessage: (message) => Message.Tree({ message }),
+  },
+  h,
+);
 ```
 
 Include `Tree.Model` in the parent schema and `Tree.Message` in its message union.
-Forward commands and outgoing requests using `Update.foldChild`. Pass the same
-current nodes and movement policy to both `view` and `update`:
+Call `Tree.update`, handle its `outMessage`, and map its commands with `Command.map`.
+Pass the same current nodes and movement policy to both `view` and `update`:
 
 ```ts
-const foldTree = (model: Model, message: Tree.Message) => Update.foldChild({
-  update: (tree: Tree.Model, event: Tree.Message) =>
-    Tree.update(tree, event, { nodes: model.nodes }),
-  read: (parent: Model) => Option.some(parent.tree),
-  write: (parent, tree) => ({ ...parent, tree }),
-  toParentMessage: message => Message.Tree({ message }),
-  foldOutMessage: (event: Tree.OutMessage) => (parent: Model) => {
-    switch (event._tag) {
-      case "Selected": return { model: { ...parent, openedId: event.id } };
-      case "Renamed": return { model: { ...parent,
-        nodes: parent.nodes.map(node => node.id === event.id ? { ...node, label: event.label } : node),
-      } };
-      case "Moved": return { model: { ...parent, nodes: Tree.moveNodes(parent.nodes, event) } };
+const foldTree = (model: Model, message: Tree.Message) => {
+  const result = Tree.update(model.tree, message, { nodes: model.nodes });
+  let nextModel: Model = { ...model, tree: result.model };
+  if (result.outMessage) {
+    switch (result.outMessage._tag) {
+      case "Selected":
+        nextModel = { ...nextModel, openedId: result.outMessage.id };
+        break;
+      case "Renamed":
+        nextModel = {
+          ...nextModel,
+          nodes: nextModel.nodes.map((node) =>
+            node.id === result.outMessage!.id ? { ...node, label: result.outMessage!.label } : node,
+          ),
+        };
+        break;
+      case "Moved":
+        nextModel = { ...nextModel, nodes: Tree.moveNodes(nextModel.nodes, result.outMessage) };
+        break;
     }
-  },
-})(model, message);
+  }
+  return {
+    model: nextModel,
+    commands: result.commands?.map((command) =>
+      Command.map(command, (child) => Message.Tree({ message: child })),
+    ),
+  };
+};
 ```
 
-Import `Update` from `foldkit` and `Option` from `effect` in the parent. Hosts own
+Import `Command` from `effect/ui` in the parent. Hosts own
 validation, authorization, persistence, and undo. Requests do not change node data
 until the host accepts them. The form demo applies them through its existing
 document operations and history; file titles and folders in the code demo are

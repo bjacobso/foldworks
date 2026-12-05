@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/text-intelligence",
   "version": "0.0.0",
-  "description": "A shared vocabulary for hover, completion, semantic highlighting, and diagnostics on Foldkit text surfaces.",
+  "description": "A shared vocabulary for hover, completion, semantic highlighting, and diagnostics on Effect UI text surfaces.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -23,7 +23,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "completion",
     "hover",
     "diagnostics",

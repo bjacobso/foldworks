@@ -197,9 +197,6 @@ importers:
       '@effect/ui-devtools':
         specifier: 'catalog:'
         version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(effect@4.2.0)
-      '@foldworks/forma-workbench':
-        specifier: workspace:*
-        version: link:../forma-workbench
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.62.1
@@ -224,64 +221,6 @@ importers:
       typescript-api:
         specifier: npm:typescript@^5.9.3
         version: typescript@5.9.3
-      vite:
-        specifier: 'catalog:'
-        version: 8.2.2(@types/node@24.13.3)(esbuild@0.28.2)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@24.13.3)(vite@8.2.2(@types/node@24.13.3)(esbuild@0.28.2)(yaml@2.9.1))
-
-  apps/forma-workbench:
-    dependencies:
-      '@effect/platform-browser':
-        specifier: 'catalog:'
-        version: 4.2.0(effect@4.2.0)
-      '@foldworks/agent':
-        specifier: workspace:*
-        version: link:../../packages/agent
-      '@foldworks/code-editor':
-        specifier: workspace:*
-        version: link:../../packages/code-editor
-      '@foldworks/history':
-        specifier: workspace:*
-        version: link:../../packages/history
-      '@foldworks/outliner':
-        specifier: workspace:*
-        version: link:../../packages/outliner
-      '@foldworks/text-intelligence':
-        specifier: workspace:*
-        version: link:../../packages/text-intelligence
-      '@foldworks/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      '@formalang/host':
-        specifier: file:vendor/formalang-host-61a546a.tgz
-        version: file:apps/forma-workbench/vendor/formalang-host-61a546a.tgz
-      '@formalang/ts':
-        specifier: file:vendor/formalang-ts-61a546a.tgz
-        version: file:apps/forma-workbench/vendor/formalang-ts-61a546a.tgz
-      '@lucide/icons':
-        specifier: 'catalog:'
-        version: 1.40.0
-      '@stylexjs/stylex':
-        specifier: 'catalog:'
-        version: 0.19.0
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.0
-    devDependencies:
-      '@playwright/test':
-        specifier: 'catalog:'
-        version: 1.62.1
-      '@stylexjs/unplugin':
-        specifier: 'catalog:'
-        version: 0.19.0(unplugin@2.3.11)
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
       vite:
         specifier: 'catalog:'
         version: 8.2.2(@types/node@24.13.3)(esbuild@0.28.2)(yaml@2.9.1)
@@ -1431,15 +1370,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@formalang/host@file:apps/forma-workbench/vendor/formalang-host-61a546a.tgz':
-    resolution: {integrity: sha512-obbbguNPRU2x7IxWmmmqTWFKlE6uDhpNS+E+QYThaSQarGWaXDjEQ6g/AV5TrgSweLyo0DfOXR+7xghO6XhjLg==, tarball: file:apps/forma-workbench/vendor/formalang-host-61a546a.tgz}
-    version: 0.3.0
-    hasBin: true
-
-  '@formalang/ts@file:apps/forma-workbench/vendor/formalang-ts-61a546a.tgz':
-    resolution: {integrity: sha512-/rVulkJdWFbaNqxtq7DJQVfqxWdA4mXgLMmImMdR6i4DoBDwhtTwu0mu0rcj3xrz1tlRgopWBRbEuJ8X8IIZlA==, tarball: file:apps/forma-workbench/vendor/formalang-ts-61a546a.tgz}
-    version: 0.3.0
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2793,9 +2723,6 @@ packages:
   diff@8.0.4:
     resolution: {integrity: sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==}
     engines: {node: '>=0.3.1'}
-
-  effect@4.1.1:
-    resolution: {integrity: sha512-XYu65BrcmNqu5i7PPvP4dqL+R5ma37zIsfuSPjcn78mog+6e5PkilNg7Xo+pBpjXJYlWEIpH4j91tMrfW05CMw==}
 
   effect@4.2.0:
     resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
@@ -4394,15 +4321,6 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@formalang/host@file:apps/forma-workbench/vendor/formalang-host-61a546a.tgz':
-    dependencies:
-      '@formalang/ts': file:apps/forma-workbench/vendor/formalang-ts-61a546a.tgz
-      effect: 4.1.1
-
-  '@formalang/ts@file:apps/forma-workbench/vendor/formalang-ts-61a546a.tgz':
-    dependencies:
-      effect: 4.1.1
-
   '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.6':
@@ -5369,8 +5287,6 @@ snapshots:
 
   diff@8.0.4:
     optional: true
-
-  effect@4.1.1: {}
 
   effect@4.2.0: {}
 

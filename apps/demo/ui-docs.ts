@@ -15,7 +15,7 @@ const documents = new Map([
 ]);
 const index = `# Foldworks
 
-> Pre-1.0 application primitives for Foldkit and StyleX. Install a package with \`pnpm add @foldworks/ui\` and supply its peer dependencies and StyleX transform as described in Setup and themes; try the shipped examples at https://foldworks.dev.
+> Pre-1.0 application primitives for Effect UI and StyleX. Install a package with \`pnpm add @foldworks/ui\` and supply its peer dependencies and StyleX transform as described in Setup and themes; try the shipped examples at https://foldworks.dev.
 
 Foldworks includes editors, tables, grids, outlines, diagrams, workflows, PDF surfaces, application chrome, and agent UI. APIs are evolving. The demo's agent and outline orchestration flows are local simulations, with no provider calls or tool side effects.
 
@@ -33,7 +33,7 @@ Foldworks includes editors, tables, grids, outlines, diagrams, workflows, PDF su
 - [Desktop primitives and architecture](https://foldworks.dev/docs/ui/desktop.md): Keyboard commands, application compositions, and package boundaries.
 
 Use Stateful components for managed interactions and root primitives for controlled presentation.
-Forward child updates and commands with Update.foldChild. Check capabilities before assuming behavioral parity.
+Forward child updates and map their commands with Command.map. Check capabilities before assuming behavioral parity.
 `;
 
 const readDocument = async (path: string, source: string): Promise<string> => {

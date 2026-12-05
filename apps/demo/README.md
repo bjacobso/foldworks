@@ -1,12 +1,12 @@
 # Foldworks demo
 
-A browser-only demo app built with Foldkit, StyleX, and Vite. The homepage
+A browser-only demo app built with Effect UI, StyleX, and Vite. The homepage
 introduces the Foldworks package family, shows a live component composition,
 and explains the boundary between UI components and application primitives.
 Use the sidebar to move between every package showcase, including the interactive
 local change-request reference at `/diff-viewer`.
 
-Foldkit's bidirectional router owns navigational state. The project overview
+Effect UI's bidirectional router owns navigational state. The project overview
 lives at `/`; demos live at `/ui-kit`, `/editor`, `/codebase`, `/data-table`, `/data-grid`, `/query-builder`,
 `/form-builder`, `/workflow`, `/pdf-annotator`, `/agent`, `/outliner`, `/code-editor`,
 `/workbench`, and `/statechart`. Workflow orientation and the
@@ -38,7 +38,7 @@ Reusable flow operations, layout, and drag interaction live in the private
 available node types, their factories, dimensions, palette metadata, and views.
 
 The private `@foldworks/data-grid` workspace package provides a typed,
-headless table model and a Foldkit DOM view. The demo supplies 120 rows, column
+headless table model and an Effect UI DOM view. The demo supplies 120 rows, column
 configuration, and custom employee and status cell renderers.
 
 The `@foldworks/data-table` demo is deliberately resource-first: one compact
@@ -55,7 +55,7 @@ Features include:
 - a dotted placeholder for the complete source subtree and highlighted
   destination control;
 - animated rebalancing after insertions, moves, resizing, and deletion;
-- a Foldkit dialog sheet for node settings;
+- an Effect UI dialog sheet for node settings;
 - keyboard drag and drop with accessible announcements.
 - undo/redo for node changes and structural edits;
 - autosave plus validated workflow JSON import/export.
@@ -88,7 +88,7 @@ The form builder demonstrates a section-first, multi-actor document model:
 
 The UI component showcase demonstrates every `@foldworks/ui` primitive:
 
-- declarative, theme-aware Lucide icons rendered through Foldkit;
+- declarative, theme-aware Lucide icons rendered through Effect UI;
 - all button intents, sizes, and disabled states;
 - badges across neutral, success, warning, danger, and information tones;
 - inputs, textareas, native selects, compact density, and disabled controls;

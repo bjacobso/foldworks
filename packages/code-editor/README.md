@@ -1,9 +1,9 @@
 # @foldworks/code-editor
 
-A native Foldkit code editor with syntax highlighting, model-owned undo history,
+A native Effect UI code editor with syntax highlighting, model-owned undo history,
 find/replace, suggestions, hover information, and versioned diagnostics. A host's
 language service can supply highlighting, hover, and completions. The browser
-textarea handles text input and selection; Foldkit owns the editor state and
+textarea handles text input and selection; Effect UI owns the editor state and
 highlighted UI.
 
 ```sh
@@ -36,21 +36,22 @@ CodeEditor.view(
 ```
 
 Add `CodeEditor.Model` to the parent model schema and `CodeEditor.Message` to its
-message union. Fold child updates using Foldkit's normal pattern:
+message union. Forward child updates and map returned commands with `Command.map`:
 
 ```ts
-const foldEditor = Update.foldChild({
-  update: CodeEditor.update,
-  read: (model: Model) => Option.some(model.editor),
-  write: (model, editor) => ({ ...model, editor }),
-  toParentMessage: (message) => Message.Editor({ message }),
-  foldOutMessage: (event: CodeEditor.OutMessage) => (model: Model) => {
-    // ChangedDocument: persist/validate event.document according to app policy.
-    // ChangedSelection: track event.selection if needed.
-    // RejectedOperation: display or handle event.reason.
-    return { model };
-  },
-});
+const foldEditor = (model: Model, message: CodeEditor.Message) => {
+  const result = CodeEditor.update(model.editor, message);
+  // Inspect result.outMessage:
+  // ChangedDocument: persist/validate event.document according to app policy.
+  // ChangedSelection: track event.selection if needed.
+  // RejectedOperation: display or handle event.reason.
+  return {
+    model: { ...model, editor: result.model },
+    commands: result.commands?.map((command) =>
+      Command.map(command, (child) => Message.Editor({ message: child })),
+    ),
+  };
+};
 ```
 
 No custom element registration or parent subscription is required. Mount streams
@@ -143,7 +144,7 @@ const editor = ConfigurationEditor.init({
   text: "name: Demo\nenabled: true\nretries: 3\n",
 });
 
-// Use ConfigurationEditor.update in Update.foldChild; keep CodeEditor.Model/Message.
+// Use ConfigurationEditor.update in your parent update; keep CodeEditor.Model/Message.
 // You can also validate a document directly, independently of any editor:
 const diagnostics = validate(Configuration, editor.document);
 ```
@@ -165,7 +166,7 @@ must be strings. The wrapper owns the `json` and `yaml` diagnostic sources and
 preserves other sources when applying results. Editing and saving remain available
 even when the document is invalid.
 
-The schema stays in the composition closure, outside the serializable Foldkit
+The schema stays in the composition closure, outside the serializable Effect UI
 model. This helper accepts synchronous decoders without required Effect services;
 asynchronous checks belong in a host command or worker that returns versioned
 diagnostics. Parsing and decoding currently scan the complete document per edit.
@@ -242,10 +243,10 @@ CodeEditor.view(
 `CodeEditor.implementation` is the native implementation of
 `EditorImplementation<State, Message>`. The interface provides:
 
-- `Model` and `Message` schemas for composing the parent Foldkit application.
+- `Model` and `Message` schemas for composing the parent Effect UI application.
 - `init(config)` to create implementation state.
 - `execute(operation)` to encode a shared host operation as an implementation message.
-- `update(model, message)` to return Foldkit state, commands, and shared events.
+- `update(model, message)` to return Effect UI state, commands, and shared events.
 - `view(config, h)` to render and own the implementation's browser lifecycle.
 - `snapshot(model)` to expose document, selection, options, diagnostics, and status.
 
@@ -254,7 +255,7 @@ It imports no native renderer. The native implementation satisfies this interfac
 in code, and the demo uses the shared operations for document loading and options.
 
 A future implementation supplies its own model/message schemas and these methods.
-Choose it when composing the parent Foldkit model and update. Concrete history,
+Choose it when composing the parent Effect UI model and update. Concrete history,
 lexer caches, and mount state stay implementation-specific; applications should use
 snapshots and operations at integration boundaries. This is a typed composition
 point, not a runtime engine registry or a promise to transfer history between engines.

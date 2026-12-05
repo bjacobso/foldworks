@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/keyboard",
   "version": "0.2.0",
-  "description": "Typed keyboard command definitions and scoped Foldkit event streams.",
+  "description": "Typed keyboard command definitions and scoped Effect UI event streams.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -22,7 +22,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "keyboard",
     "shortcuts",
     "commands"

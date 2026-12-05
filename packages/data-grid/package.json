@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/data-grid",
   "version": "0.2.0",
-  "description": "A controlled, accessible data grid primitive for Foldkit applications.",
+  "description": "A controlled, accessible data grid primitive for Effect UI applications.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -23,7 +23,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "data-grid",
     "table",
     "accessibility",

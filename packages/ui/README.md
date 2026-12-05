@@ -1,13 +1,13 @@
 # @foldworks/ui
 
-Opinionated application chrome for Foldkit, built with StyleX and the accessible behavior from `@foldkit/ui`.
+Opinionated application chrome for Effect UI, built with StyleX and the accessible behavior from `effect/ui/kit`.
 
 The package owns semantic tokens, focus treatment, control density, and reusable visual primitives. Product concepts and feature behavior stay in their application or feature package.
 
 The root export covers all 61 components in the current shadcn UI catalog,
-translated to Foldkit's controlled `view(config, h)` convention. That includes
+translated to Effect UI's controlled `view(config, h)` convention. That includes
 forms, feedback, data display, navigation, menus, overlays, layout primitives,
-calendar and chart views, and the attachment/message family. Existing Foldkit
+calendar and chart views, and the attachment/message family. Existing `effect/ui/kit`
 headless behavior remains the foundation for buttons, inputs, checkboxes,
 switches, fieldsets, and disclosures; other controls use native browser
 semantics and parent-owned state.
@@ -33,9 +33,8 @@ compatibility. Catalog coverage does not imply behavioral parity: see the
 
 ## Setup
 
-This release is tested with Effect `4.1.1`, Foldkit and `@foldkit/ui`
-`0.170.0`, and StyleX `0.19.0`. These Foldkit releases accept Effect `~4.1.0`;
-no peer exceptions are required. See
+This release is tested with Effect `4.2.0` (`effect/ui`, `effect/ui/html`,
+`effect/ui/kit`) and StyleX `0.19.0`. No peer exceptions are required. See
 [dependency compatibility](https://github.com/bjacobso/foldworks#dependency-compatibility).
 
 Foldworks ships its StyleX expressions so applications can combine them with
@@ -219,7 +218,7 @@ workbench, and workflow builder using the same controls.
 The Fluent 2 palette maps values from Microsoft's
 [`@fluentui/tokens` web themes](https://github.com/microsoft/fluentui/tree/master/packages/tokens/src/themes/web)
 to Foldworks semantic roles. The CSS theme does not load Fluent React or its
-runtime; it keeps the Foldkit components and their existing behavior. Fluent
+runtime; it keeps the Effect UI components and their existing behavior. Fluent
 spacing and typography scales are not yet fully themeable because several
 component recipes still use fixed StyleX values.
 
@@ -261,7 +260,7 @@ remain 24, 28, 32, and 36px respectively. Keep application font resets out of
 unlayered CSS so they do not override component typography; see
 [Control typography](#control-typography-and-the-reset).
 
-Primitives follow Foldkit's `view(config, h)` convention:
+Primitives follow Effect UI's `view(config, h)` convention:
 
 ```ts
 import { Send } from "@lucide/icons";
@@ -348,19 +347,29 @@ Alert.view({ title: "Saved", description: "Your changes are live." }, h);
 Progress.view({ value: 72, ariaLabel: "Upload progress" }, h);
 ```
 
-Styled stateful families are available under `Stateful`. Embed them with
-`h.submodel` and forward child updates through `Update.foldChild`:
+Styled stateful families are available under `Stateful`. Pass controlled state
+and parent message callbacks directly to `Stateful.*.view(config, h)`:
 
 ```ts
 import { Stateful } from "@foldworks/ui";
 
-const AccountTabs = Stateful.Tabs.create<"overview" | "settings">();
-const tabsModel = Stateful.Tabs.init({ id: "account-tabs" });
+Stateful.Tabs.view(
+  {
+    ariaLabel: "Account views",
+    value: model.selected,
+    tabs: [
+      { value: "overview", label: "Overview", content: ["Account overview"] },
+      { value: "settings", label: "Settings", content: ["Account settings"] },
+    ],
+    onSelect: (value) => Message.SelectedTab({ value }),
+  },
+  h,
+);
 ```
 
 The [integration guide](docs/stateful.md) includes complete tabs wiring and
 Dialog, Select, and Command usage. Dialog and Select support optional transitions
-that respect reduced motion. Select uses Foldkit's custom Listbox engine;
+that respect reduced motion. Select uses `effect/ui/kit`'s custom Listbox engine;
 `Select.control` and `NativeSelect.view` remain native browser controls.
 For conditional fields and animated presence, see the [animation guide](docs/animation.md).
 
@@ -399,17 +408,15 @@ Input.view({ value: model.name, onInput: Message.TypedName, onChange: Message.Co
 `ReadOnlyValue` is exported separately for composite answers while the
 `presentation` prop keeps existing control APIs and form layouts intact.
 
-Unstyled Foldkit engines are available under `Headless`. Use that
-surface when an application needs the complete state machine, including focus
-management, keyboard navigation, floating-element anchoring, commands, and
-subscriptions:
+Unstyled `effect/ui/kit` primitives are re-exported under `Headless`. Use that
+surface when an application needs the unstyled interactive primitives directly,
+including focus management, keyboard navigation, floating-element anchoring, and
+lifecycle behavior:
 
 ```ts
 import { Headless } from "@foldworks/ui";
 
-const model = Headless.Dialog.init({ id: "edit-profile", isAnimated: true });
-const update = Headless.Dialog.update;
-const view = Headless.Dialog.view;
+Headless.Dialog.view({ open: model.open, onClose: () => Message.Closed() }, h);
 ```
 
 Responsive layout uses mobile-first values. A scalar applies at every width;
@@ -473,7 +480,7 @@ Documentation is also published on the demo site at `/llms.txt`,
 `/docs/ui/setup.md`, `/docs/ui/stateful.md`, `/docs/ui/capabilities.md`, and
 `/docs/ui/primitives.md`.
 
-`Icon.view` converts Lucide's framework-neutral icon data into Foldkit SVG
+`Icon.view` converts Lucide's framework-neutral icon data into Effect UI SVG
 nodes. Static icon imports remain tree-shakeable, decorative icons are hidden
 from assistive technology by default, and a `label` makes a standalone icon an
 accessible image. Buttons render their icons decoratively and keep their
@@ -566,7 +573,7 @@ Card.view(
     slotProps: {
       header: { sx: styles.compactHeader },
       content: {
-        attributes: [h.DataAttribute("review-region", "content")],
+        attrs: { "data-review-region": "content" },
         sx: styles.reviewContent,
       },
     },
@@ -575,7 +582,7 @@ Card.view(
 );
 ```
 
-Slot attributes augment the attributes required by Foldkit's behavior and
+Slot attributes augment the attributes required by `effect/ui/kit`'s behavior and
 accessibility engines. A repeated slot such as a tab `trigger` applies to every
 instance. `sx` is the only StyleX override property; the former `style` alias is
 no longer accepted.
@@ -609,35 +616,44 @@ which styles a view applied:
 
 ```ts
 // status.ts
-import { sxAttrs } from "@foldworks/ui";
+import { applySx } from "@foldworks/ui";
 import { colors, radii, space } from "@foldworks/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import type { HtmlBuilder } from "foldkit/html";
+import type { Html } from "effect/ui/html";
 
 const styles = stylex.create({
   pill: { borderRadius: radii.full, paddingInline: space.sm },
   failing: { backgroundColor: colors.dangerSurface, color: colors.danger },
 });
 
-export const status = <Message>(failing: boolean, h: HtmlBuilder<Message>) =>
-  h.span(
-    [...sxAttrs(h, styles.pill, failing && styles.failing)],
-    [failing ? "Failing" : "Passing"],
-  );
+export const status = <Message>(failing: boolean, h: Html.H<Message>) =>
+  h.span
+    .pipe(applySx(styles.pill, failing && styles.failing))
+    .children(failing ? "Failing" : "Passing");
 
 // status.test.ts
-import { Option } from "effect";
-import { inertHtml as h } from "foldkit/html";
-import { Scene } from "foldkit/test";
-import { expect, it } from "vitest";
+import { Effect, Schema } from "effect";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { it } from "vitest";
 
 import { status } from "./status";
 
-it("marks failing journeys", () => {
-  const html = status(true, h);
-  if (html === null) throw new Error("Expected a status pill");
-  expect(Scene.attr(html, "class")).toEqual(Option.some("pill failing"));
-});
+it("marks failing journeys", () =>
+  Effect.gen(function* () {
+    const Host = Html.component({
+      name: "StatusHost",
+      model: Schema.Void,
+      message: Schema.Never,
+    }).make({
+      init: () => undefined,
+      update: ($) => $.model,
+      view: (h) => status(true, h),
+    });
+    const scene = yield* HtmlScene.make(Host, {});
+    yield* scene.expect(Locator.text("Failing")).toHaveAttribute("class", "pill failing");
+  }).pipe(Effect.scoped, Effect.runPromise));
 ```
 
 Dynamic styles also use their key as the class name, and their primitive values
@@ -647,9 +663,9 @@ test. The demo's Playwright visual tests do this.
 
 ## Boundaries
 
-- `@foldkit/ui` owns headless behavior and accessibility.
+- `effect/ui/kit` owns headless behavior and accessibility.
 - This package owns reusable visual language and composition.
-- `@lucide/icons` supplies framework-neutral icon data; Foldkit owns the rendered SVG.
+- `@lucide/icons` supplies framework-neutral icon data; Effect UI owns the rendered SVG.
 - Feature packages own workflow, grid, and form semantics.
 - Applications map domain states onto generic variants such as `success`, `warning`, and `danger`.
 
@@ -695,8 +711,8 @@ and pages through long lists this way.
 
 `Workspace` provides nestable horizontal and vertical splits, pointer and keyboard
 resizing, collapsible panes, focus recovery, and explicit scroll regions. Add its
-serializable model to the parent and forward its updates and commands with
-`Update.foldChild`. See the [workspace integration guide](docs/workspace.md).
+serializable model to the parent, call `Workspace.update`, and map its commands with
+`Command.map`. See the [workspace integration guide](docs/workspace.md).
 
 ## Operational compositions
 
@@ -739,35 +755,30 @@ shared through `@foldworks/keyboard`; application actions remain host-owned.
 ## Citations
 
 `Citation` is an inline superscript or chip with a hover/focus preview and a
-source activation message. It uses the existing tooltip model and reducer:
+source activation message. It builds on `Stateful.Tooltip` and `Stateful.Popover`:
 
 ```ts
-const citation = Citation.init({ id: "citation-1", showDelay: 150 });
-
-h.submodel({
-  slotId: citation.id,
-  model: citation,
-  view: Citation.view,
-  viewInputs: Citation.styledViewInputs(
-    {
-      label: 1,
-      preview: "Employees may bid on schedules.",
-      onActivate: Message.OpenedSource({ id: "source-1" }),
-    },
-    h,
-  ),
-  toParentMessage: (message) => Message.GotCitationMessage({ message }),
-});
+Citation.view(
+  {
+    open: model.open,
+    delay: 150,
+    label: 1,
+    preview: "Employees may bid on schedules.",
+    onActivate: Message.OpenedSource({ id: "source-1" }),
+    onOpen: () => Message.OpenedCitation(),
+    onClose: () => Message.ClosedCitation(),
+  },
+  h,
+);
 ```
 
-Fold `Citation.update` as a child and handle or discard its tooltip
-`Shown`/`Hidden` out-messages. Escape dismisses the preview. `variant: "chip"`
-uses baseline alignment; the default is `superscript`. Slots support the same
-attributes and StyleX overrides as other components. Previews are application
-content and have no citation storage or provenance semantics.
+Escape dismisses the preview. `variant: "chip"` uses baseline alignment; the
+default is `superscript`. Slots support the same attributes and StyleX overrides
+as other components. Previews are application content and have no citation
+storage or provenance semantics.
 
-For interactive previews, use `Citation.popoverViewInputs` with
-`Stateful.Popover.init`, `.view`, and `.update`. Its marker opens the preview;
+For interactive previews, use `Citation.popoverView` with the same controlled
+`open`, `onOpen`, `onClose`, and `onActivate` props. Its marker opens the preview;
 a separate “Open source” button inside dispatches `onActivate`, so opening the
 popover and navigating to the source remain distinct actions. Tooltip previews
 must contain non-interactive content.

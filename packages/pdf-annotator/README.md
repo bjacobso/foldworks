@@ -1,6 +1,6 @@
 # @foldworks/pdf-annotator
 
-A Foldkit-native PDF annotation authoring tool with controlled state, portable
+A native Effect UI PDF annotation authoring tool with controlled state, portable
 JSON, AcroForm inspection and writing, custom annotation metadata, and
 zoom-independent PDF geometry. It composes the shared page surface and renderer
 from `@foldworks/pdf`.

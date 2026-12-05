@@ -1,6 +1,6 @@
 # @foldworks/agent
 
-A provider-neutral agent conversation runtime and set of Foldkit UI components.
+A provider-neutral agent conversation runtime and set of Effect UI components.
 
 The package owns a serializable transcript and run model, normalized streaming
 events, ordered event reduction, tool input/result states, permission checkpoints,
@@ -90,8 +90,8 @@ permission: {
 Every part is also exported for custom layouts: `Agent.SessionBar`,
 `Agent.Transcript`, `Agent.ConversationTurn`, `Agent.TextResponse`,
 `Agent.ToolCall`, `Agent.PermissionRequest`, `Agent.ReasoningPanel`,
-`Agent.MessageActions`, `Agent.EmptyState`, and `Agent.Composer`. Each component accepts a typed config and a Foldkit
-`HtmlBuilder`; state-changing components either accept `toParentMessage` or a
+`Agent.MessageActions`, `Agent.EmptyState`, and `Agent.Composer`. Each component accepts a typed config and an Effect UI
+`Html.H<Message>`; state-changing components either accept `toParentMessage` or a
 focused callback.
 
 Assistant turns expose copy and latest-response regeneration actions by default.
@@ -106,7 +106,7 @@ user turns with previous-message context, and measures `currentTurnId`,
 search, or permalink navigation and `JumpedLatest` to resume live following.
 
 Add `Agent.Model` to the parent model schema and `Agent.Message` to its message
-union. Fold updates through `Update.foldChild` as usual. A host subscription can
+union. Call `Agent.update` and map its returned commands with `Command.map`. A host subscription can
 watch `model.runState`: `Streaming` provides the run ID, continuation segment,
 and last accepted sequence, while `Agent.latestUserPrompt(model)` supplies the
 prompt. Map provider-specific stream parts into `Agent.StreamEvent` envelopes and

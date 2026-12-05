@@ -153,7 +153,7 @@ source with optional line numbers, scrolling, copy state, and a pure syntax
 highlighter. The `highlight` export from `@foldworks/code-editor` implements
 its highlighter contract for supported languages; other languages stay plain.
 The application handles `copy.onCopy` and can use `CodeBlock.writeClipboard`
-inside a Foldkit command.
+inside an Effect UI command.
 
 ## Dense lists and tables
 
@@ -211,8 +211,12 @@ Tooltip.view(
     trigger: ["Save"],
     label: "Save the current draft",
     placement: "bottom",
-    renderTrigger: (attributes, children, h) =>
-      h.button([...attributes, h.Type("button"), h.OnClick(Message.Saved())], children),
+    renderTrigger: (attrs, children, h) =>
+      h.button
+        .attrs(attrs)
+        .type("button")
+        .onClick(Message.Saved())
+        .children(...children),
   },
   h,
 );
@@ -227,7 +231,7 @@ collision. Tooltip labels are non-interactive text; use a popover for controls.
 `Stateful.Layer` centralizes the portal-first anchor defaults used by Menu,
 Popover, Tooltip, and Combobox: bottom-start placement, viewport collision
 padding, a six-pixel gap, and portaling to the containing root. Override any
-anchor field per instance. The underlying Foldkit engines own positioning,
+anchor field per instance. The underlying `effect/ui/kit` engines own positioning,
 dismissal, focus, keyboard behavior, and animation lifecycle.
 
 See [stateful integration](./stateful.md) for wiring examples.

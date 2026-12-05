@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/sidebar",
   "version": "0.2.0",
-  "description": "Responsive controlled application chrome and navigation for Foldkit and StyleX.",
+  "description": "Responsive controlled application chrome and navigation for Effect UI and StyleX.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -21,7 +21,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "sidebar",
     "navigation",
     "application-shell",

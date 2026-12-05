@@ -6,7 +6,7 @@ and its normal production build/deployment. Package and module links use
 
 The site uses Foldworks Sidebar, Badge, Button, CodeBlock, Input, Select, and
 Icon components, plus Foldworks Diagram documents, layout, and edge routing.
-README content renders through `@foldkit/markdown`. Existing themes apply to
+README content renders through `Markdown` from `effect/ui/html`. Existing themes apply to
 the entire site.
 
 ## Automatic reference

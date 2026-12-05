@@ -1,6 +1,6 @@
 # Working on Foldworks
 
-Foldworks is a pre-1.0 collection of application primitives for Foldkit and
+Foldworks is a pre-1.0 collection of application primitives for Effect UI and
 StyleX. Match the existing package patterns and keep changes focused.
 
 ## Setup and checks
@@ -21,7 +21,6 @@ validation is available locally through `pnpm release:check`.
 ## Repository layout
 
 - `packages/`: public `@foldworks/*` primitives, source, unit tests, and README guides.
-- `apps/forma-workbench/`: private Forma workbench app, tests, and pinned language tarballs.
 - `apps/demo/`: Vite reference applications and browser tests.
 - `apps/demo/docs/`: source discovery and the generated package/module catalog.
 - `apps/demo/ui-docs.ts`: Markdown guide routes and the generated `/llms.txt` asset.
@@ -32,7 +31,7 @@ validation is available locally through `pnpm release:check`.
 
 ## Conventions
 
-Use TypeScript, Effect schemas, Foldkit models/messages/reducers, and StyleX as
+Use TypeScript, Effect schemas, Effect UI models/messages/reducers, and StyleX as
 the surrounding code does. Keep shared runtime peer ranges in the `peers`
 catalog and development versions in the default catalog. Package builds run
 through Turborepo and `scripts/build-package.mjs`; use the existing scripts.

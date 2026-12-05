@@ -1,6 +1,6 @@
 # @foldworks/generative-ui
 
-Schema-first generative UI contracts and a safe Foldkit renderer. Agents produce
+Schema-first generative UI contracts and a safe Effect UI renderer. Agents produce
 data, not code: an Effect Schema validates a flat component graph, and a
 registry maps the allowed component names onto real Foldworks views.
 
@@ -94,7 +94,7 @@ iframe handshake, host theme and safe-area context, and strict decoding of
 the host as user messages; the iframe never executes domain actions itself.
 
 The demo builds `apps/demo/dist/mcp-app.html` as a self-contained iframe bundle
-with its JavaScript and CSS inlined. Its Foldkit runtime communicates with the
+with its JavaScript and CSS inlined. Its Effect UI runtime communicates with the
 MCP bridge through Schema-typed ports.
 
 Keeping the HTML resource separate is deliberate: the JSON protocol remains
