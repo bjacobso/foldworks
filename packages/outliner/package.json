@@ -1,6 +1,6 @@
 {
   "name": "@foldworks/outliner",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A keyboard-first Effect UI outliner with natural indenting, reordering, collapsing, hoisting, and drag and drop.",
   "license": "MIT",
   "author": "Ben Jacobson",
