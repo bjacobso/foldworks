@@ -44,6 +44,10 @@
       "types": "./dist/icon.d.ts",
       "import": "./dist/icon.js"
     },
+    "./ssr": {
+      "types": "./dist/ssr.d.ts",
+      "import": "./dist/ssr.js"
+    },
     "./tokens.stylex": {
       "types": "./dist/tokens.stylex.d.ts",
       "import": "./dist/tokens.stylex.js"
