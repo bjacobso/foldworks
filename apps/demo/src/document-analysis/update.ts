@@ -1,57 +1,59 @@
 import { Effect, Option } from "effect";
-import { Command, Update } from "foldkit";
+import { Command } from "effect/ui";
 import { PdfViewer } from "@foldworks/pdf-viewer";
 import * as Graph from "@foldworks/diagram/graph";
-import { Citation } from "@foldworks/ui";
 import { graphDocument, sample } from "./fixture";
 import { Message } from "./message";
 import type { Model } from "./model";
 
-type UpdateReturn = Update.Return<Model, Message>;
-const GenerateSample = Command.define("GenerateDocumentAnalysisSample", {
-  messages: [Message.GotSample, Message.FailedSample],
-  execute: sample.pipe(
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
+
+const GenerateSample = Command.make("GenerateDocumentAnalysisSample", {}, () =>
+  sample.pipe(
     Effect.map(Message.GotSample),
     Effect.catchCause((cause) => Effect.succeed(Message.FailedSample({ reason: String(cause) }))),
   ),
-});
-const viewer = Update.foldChild({
-  update: PdfViewer.update,
-  read: (model: Model) => Option.some(model.viewer),
-  write: (model, viewer) => ({ ...model, viewer }),
-  toParentMessage: (message) => Message.GotViewerMessage({ message }),
-});
-const graph = Update.foldChild({
-  update: (model: Graph.Model, message: Graph.Message) =>
-    Graph.update(model, message, graphDocument),
-  read: (model: Model) => Option.some(model.graph),
-  write: (model, graph) => ({ ...model, graph }),
-  toParentMessage: (message) => Message.GotGraphMessage({ message }),
-  foldOutMessage:
-    (outMessage) =>
-    (model): UpdateReturn => ({
-      model: {
-        ...model,
-        announcement:
-          outMessage._tag === "ClearedSelection"
-            ? "Cleared selection"
-            : `${outMessage._tag}: ${outMessage.id}`,
-      },
-    }),
-});
-const citation = Update.foldChild({
-  update: Citation.update,
-  read: (model: Model) => Option.some(model.citation),
-  write: (model, citation) => ({ ...model, citation }),
-  toParentMessage: (message) => Message.GotCitationMessage({ message }),
-  foldOutMessage:
-    () =>
-    (model): UpdateReturn => ({ model }),
-});
+);
+
+const viewer = (model: Model, message: PdfViewer.Message): UpdateReturn => {
+  const result = PdfViewer.update(model.viewer, message);
+  return {
+    model: { ...model, viewer: result.model },
+    commands: (result.commands ?? []).map((command) =>
+      Command.map(command, (childMessage) => Message.GotViewerMessage({ message: childMessage })),
+    ),
+  };
+};
+
+const graph = (model: Model, message: Graph.Message): UpdateReturn => {
+  const result = Graph.update(model.graph, message, graphDocument);
+  const nextModel: Model = {
+    ...model,
+    graph: result.model,
+    announcement:
+      result.outMessage === undefined
+        ? model.announcement
+        : result.outMessage._tag === "ClearedSelection"
+          ? "Cleared selection"
+          : `${result.outMessage._tag}: ${result.outMessage.id}`,
+  };
+  return {
+    model: nextModel,
+    commands: (result.commands ?? []).map((command) =>
+      Command.map(command, (childMessage) => Message.GotGraphMessage({ message: childMessage })),
+    ),
+  };
+};
+
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     Initialize: () =>
-      model.viewer.document._tag === "Empty" ? { model, commands: [GenerateSample()] } : { model },
+      model.viewer.document._tag === "Empty"
+        ? { model, commands: [GenerateSample.make()] }
+        : { model },
     GotSample: ({ bytesBase64, regions }) => {
       const opened = viewer(
         { ...model, regions },
@@ -66,7 +68,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     FailedSample: ({ reason }) => ({ model: { ...model, error: reason } }),
     GotViewerMessage: ({ message }) => viewer(model, message),
     GotGraphMessage: ({ message }) => graph(model, message),
-    GotCitationMessage: ({ message }) => citation(model, message),
+    ChangedCitationOpen: ({ open }) => ({ model: { ...model, citationOpen: open } }),
     OpenedQuote: () => viewer({ ...model, selectedKey: "quote" }, PdfViewer.scrollTo("quote")),
     SelectedRange: ({ key }) => ({
       model: { ...model, selectedKey: key, announcement: `Selected ${key}` },

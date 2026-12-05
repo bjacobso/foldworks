@@ -1,4 +1,5 @@
-import type { Attribute, Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { userSpaceToPageFraction, type PdfPageGeometry } from "./page-geometry";
 import type { PdfRect } from "./rect";
@@ -28,34 +29,37 @@ export type PageSurfaceConfig<Message> = Readonly<{
   displayWidth: number;
   displayHeight?: number;
   label: string;
-  content: ReadonlyArray<Html>;
+  content: ReadonlyArray<View.Content<Message>>;
   className?: string;
   dataAttributes?: Readonly<Record<string, string>>;
-  attributes?: ReadonlyArray<Attribute<Message>>;
+  attributes?: Readonly<Record<string, string | undefined>>;
 }>;
 
 /** A page-sized layer. The host supplies its image, tools, overlays, and interaction. */
 export const pageSurface = <Message>(
   config: PageSurfaceConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.keyed("div")(
-    config.key,
-    [
-      h.Class(config.className ?? "fk-pdf-page-surface"),
-      h.DataAttribute("pdf-page-index", String(config.pageIndex)),
-      ...(config.attributes ?? []),
-      ...Object.entries(config.dataAttributes ?? {}).map(([name, value]) =>
-        h.DataAttribute(name, value),
-      ),
-      h.Role("group"),
-      h.AriaLabel(config.label),
-      h.Style({
-        position: "relative",
-        width: `${config.displayWidth}px`,
-        aspectRatio: `${config.width} / ${config.height}`,
-        ...(config.displayHeight === undefined ? {} : { height: `${config.displayHeight}px` }),
-      }),
-    ],
-    [...config.content],
-  );
+  h: Html.H<Message>,
+): Html.Element<Message, never, Html.EventsOf<"div">, HTMLDivElement, "div"> => {
+  let surface = h.div
+    .key(config.key)
+    .class(config.className ?? "fk-pdf-page-surface")
+    .attr("data-pdf-page-index", String(config.pageIndex));
+
+  for (const [name, value] of Object.entries(config.attributes ?? {})) {
+    surface = surface.attr(name as any, value);
+  }
+  for (const [name, value] of Object.entries(config.dataAttributes ?? {})) {
+    surface = surface.attr(`data-${name}`, value);
+  }
+
+  return surface
+    .attr("role", "group")
+    .attr("aria-label", config.label)
+    .style({
+      position: "relative",
+      width: `${config.displayWidth}px`,
+      aspectRatio: `${config.width} / ${config.height}`,
+      ...(config.displayHeight === undefined ? {} : { height: `${config.displayHeight}px` }),
+    })
+    .children(...config.content);
+};

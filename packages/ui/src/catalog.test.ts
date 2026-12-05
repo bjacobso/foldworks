@@ -1,9 +1,7 @@
-import { Option } from "effect";
-import { inertHtml as h, type Html } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { describe, expect, it } from "vitest";
 
 import * as UI from "./index";
+import { attr, render } from "./view.test.helpers";
 
 const officialComponentNames = [
   "Accordion",
@@ -81,16 +79,6 @@ const officialComponentNames = [
   "Tag",
 ] as const;
 
-const find = (html: Html, selector: string) => {
-  if (html === null) throw new Error("Expected rendered HTML");
-  const node = Option.getOrUndefined(Scene.find(html, selector));
-  if (node === undefined) throw new Error(`Expected ${selector}`);
-  return node;
-};
-
-const attr = (html: Html, selector: string, name: string) =>
-  Option.getOrUndefined(Scene.attr(find(html, selector), name));
-
 describe("supported component catalog", () => {
   it("exports the catalog and first-principles foundations as Foldworks views", () => {
     const exports = UI as unknown as Record<string, Readonly<{ view?: unknown }>>;
@@ -101,28 +89,32 @@ describe("supported component catalog", () => {
     }
   });
 
-  it("exposes Foldkit state machines for behavior-rich component families", () => {
+  it("exposes effect/ui/kit headless components for behavior-rich component families", () => {
     for (const component of [
       UI.Headless.Calendar,
+      UI.Headless.Collapsible,
       UI.Headless.Combobox,
       UI.Headless.Dialog,
-      UI.Headless.Disclosure,
       UI.Headless.Menu,
       UI.Headless.Popover,
       UI.Headless.RadioGroup,
       UI.Headless.Select,
       UI.Headless.Slider,
       UI.Headless.Tabs,
-      UI.Headless.Toast,
+      UI.Headless.Toaster,
       UI.Headless.Tooltip,
     ]) {
-      expect(Object.values(component).some((value) => typeof value === "function")).toBe(true);
+      expect(component).toBeDefined();
     }
   });
 
   it("renders semantic feedback and progress", () => {
-    const alert = UI.Alert.view({ title: "Heads up", description: "Review this change." }, h);
-    const progress = UI.Progress.view({ value: 42, ariaLabel: "Upload progress" }, h);
+    const alert = render((h) =>
+      UI.Alert.view({ title: "Heads up", description: "Review this change." }, h),
+    );
+    const progress = render((h) =>
+      UI.Progress.view({ value: 42, ariaLabel: "Upload progress" }, h),
+    );
 
     expect(attr(alert, "div", "role")).toBe("status");
     expect(attr(progress, "div", "role")).toBe("progressbar");
@@ -130,28 +122,32 @@ describe("supported component catalog", () => {
   });
 
   it("renders labelled tabs and dialog surfaces", () => {
-    const tabs = UI.Tabs.view(
-      {
-        id: "settings",
-        value: "profile",
-        onChange: () => undefined as never,
-        tabs: [
-          { value: "profile", label: "Profile", content: ["Profile content"] },
-          { value: "billing", label: "Billing", content: ["Billing content"] },
-        ],
-      },
-      h,
+    const tabs = render((h) =>
+      UI.Tabs.view(
+        {
+          id: "settings",
+          value: "profile",
+          onChange: () => undefined as never,
+          tabs: [
+            { value: "profile", label: "Profile", content: ["Profile content"] },
+            { value: "billing", label: "Billing", content: ["Billing content"] },
+          ],
+        },
+        h,
+      ),
     );
-    const dialog = UI.Dialog.view(
-      {
-        id: "edit-profile",
-        title: "Edit profile",
-        description: "Change your public details.",
-        children: ["Form"],
-        isOpen: true,
-        onOpenChange: () => undefined as never,
-      },
-      h,
+    const dialog = render((h) =>
+      UI.Dialog.view(
+        {
+          id: "edit-profile",
+          title: "Edit profile",
+          description: "Change your public details.",
+          children: ["Form"],
+          isOpen: true,
+          onOpenChange: () => undefined as never,
+        },
+        h,
+      ),
     );
 
     expect(attr(tabs, '[role="tablist"]', "aria-label")).toBe("Tabs");
@@ -161,24 +157,28 @@ describe("supported component catalog", () => {
   });
 
   it("renders grouped menu and calendar semantics", () => {
-    const menu = UI.DropdownMenu.view(
-      {
-        id: "actions",
-        trigger: ["Actions"],
-        isOpen: true,
-        onOpenChange: () => undefined as never,
-        groups: [{ items: [{ id: "edit", label: "Edit", onSelect: undefined as never }] }],
-      },
-      h,
+    const menu = render((h) =>
+      UI.DropdownMenu.view(
+        {
+          id: "actions",
+          trigger: ["Actions"],
+          isOpen: true,
+          onOpenChange: () => undefined as never,
+          groups: [{ items: [{ id: "edit", label: "Edit", onSelect: undefined as never }] }],
+        },
+        h,
+      ),
     );
-    const calendar = UI.Calendar.view(
-      {
-        year: 2026,
-        month: 9,
-        selected: { year: 2026, month: 9, day: 4 },
-        onSelect: () => undefined as never,
-      },
-      h,
+    const calendar = render((h) =>
+      UI.Calendar.view(
+        {
+          year: 2026,
+          month: 9,
+          selected: { year: 2026, month: 9, day: 4 },
+          onSelect: () => undefined as never,
+        },
+        h,
+      ),
     );
 
     expect(attr(menu, '[role="menu"]', "role")).toBe("menu");

@@ -1,6 +1,5 @@
 import { Effect, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
-import { afterCommit } from "foldkit/render";
+import { Command } from "effect/ui";
 import { History } from "@foldworks/history";
 import { Completion } from "@foldworks/text-intelligence";
 
@@ -46,7 +45,21 @@ import { refusal, reparented, type MoveCause, type Policy } from "./policy";
 import { rowsOf, selectedIds, selectedRoots } from "./selectors";
 import { parseOutline } from "./text";
 
-type UpdateReturn = Update.Return<Model, Message>;
+export type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+}>;
+
+const afterCommit = Effect.promise<void>(
+  () =>
+    new Promise((resolve) => {
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => resolve());
+      } else {
+        queueMicrotask(resolve);
+      }
+    }),
+);
 
 const HISTORY_LIMIT = 200;
 const TYPING_PAUSE = 1200;
@@ -60,12 +73,13 @@ export const FocusRequest = S.Union([
 ]);
 export type FocusRequest = typeof FocusRequest.Type;
 
-const FocusOutliner = Command.define("FocusOutliner", {
-  args: { modelId: S.String, request: FocusRequest },
-  messages: [Message.CompletedFocus],
-  execute: ({ modelId, request }) =>
+const FocusOutliner = Command.make(
+  "FocusOutliner",
+  { args: { modelId: S.String, request: FocusRequest } },
+  ({ modelId, request }) =>
     Effect.gen(function* () {
       yield* afterCommit;
+      if (typeof document === "undefined") return Message.CompletedFocus();
       const ids = domIds(modelId);
       const elementId =
         request._tag === "Text" || request._tag === "TextAtX"
@@ -91,10 +105,10 @@ const FocusOutliner = Command.define("FocusOutliner", {
       element.dispatchEvent(new CustomEvent(FOCUSED_EVENT, { bubbles: true }));
       return Message.CompletedFocus();
     }),
-});
+);
 
 const focusCommand = (model: Model, request: FocusRequest) =>
-  FocusOutliner({ modelId: model.id, request });
+  FocusOutliner.make({ modelId: model.id, request });
 
 const newId = (
   model: Model,
@@ -774,7 +788,7 @@ const acceptCompletion = (model: Model, index: number | undefined): UpdateReturn
 };
 
 const updateOutline = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     Pressed: ({ action, id, start, end, goalX }) => {
       const result = pressed(model, action, id, start, end, goalX);
       // In-place edits leave focus alone, so a late caret restore cannot jump over new typing.
@@ -800,7 +814,7 @@ const updateOutline = (model: Model, message: Message): UpdateReturn =>
           }),
           typedAt: time,
           focus: { id, start, end },
-          mode: "Text",
+          mode: "Text" as const,
           selection: null,
           completion: narrowed(model, id, node.text, text, end),
         },
@@ -809,7 +823,7 @@ const updateOutline = (model: Model, message: Message): UpdateReturn =>
     FocusedText: ({ id, start, end }) => ({
       model: {
         ...model,
-        mode: "Text",
+        mode: "Text" as const,
         selection: null,
         focus: { id, start, end },
         history: model.focus?.id === id ? model.history : History.breakCoalescing(model.history),
@@ -885,13 +899,15 @@ const updateOutline = (model: Model, message: Message): UpdateReturn =>
         current.id === target.id &&
         current.offset === target.offset
         ? { model }
-        : { model: { ...model, hover: { ...target, source: "Pointer" } } };
+        : { model: { ...model, hover: { ...target, source: "Pointer" as const } } };
     },
     DismissedHover: () => ({ model: model.hover === null ? model : { ...model, hover: null } }),
     RequestedCompletion: ({ id, start, end }) =>
       find(model.items, id) === undefined
         ? { model }
-        : { model: { ...model, mode: "Text", selection: null, focus: { id, start, end } } },
+        : {
+            model: { ...model, mode: "Text" as const, selection: null, focus: { id, start, end } },
+          },
     ShowCompletions: ({ id, from, to, items }) => {
       const node = find(model.items, id);
       const caret = model.focus?.id === id ? model.focus.end : undefined;
@@ -972,7 +988,7 @@ const updateOutline = (model: Model, message: Message): UpdateReturn =>
         ...model,
         items,
         scopeId: null,
-        mode: "Text",
+        mode: "Text" as const,
         focus: null,
         selection: null,
         drag: null,

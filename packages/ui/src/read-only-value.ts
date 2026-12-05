@@ -1,15 +1,16 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
-  rootAttrs,
-  slotAttrs,
+  applyRoot,
+  applySlot,
   type Children,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
 import { contentStyles } from "./primitive.styles";
 import { readOnlyValueStyles as styles } from "./styles";
-import { sxAttrs } from "./sx";
+import { applySx } from "./sx";
 
 /**
  * How a form control renders. `"control"` is the editable (or natively
@@ -26,7 +27,7 @@ export type ViewConfig<Message> = StyledConfig<Message> &
     /** Plain-text answer. Line breaks are preserved. */
     value?: string;
     /** Rich answer content, such as address lines. Takes precedence over `value`. */
-    children?: Children;
+    children?: Children<Message>;
     id?: string;
     ariaLabel?: string;
     ariaLabelledBy?: string;
@@ -47,11 +48,14 @@ const isEmpty = <Message>(config: ViewConfig<Message>): boolean =>
     ? config.value === undefined || config.value === ""
     : config.children.length === 0;
 
-const emptyContent = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Children =>
+const emptyContent = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): Children<Message> =>
   config.emptyLabel === undefined
     ? [
-        h.span([h.AriaHidden(true)], ["—"]),
-        h.span(sxAttrs(h, contentStyles.visuallyHidden), ["No value"]),
+        h.span.attr("aria-hidden", "true").children("—"),
+        h.span.pipe(applySx(contentStyles.visuallyHidden)).children("No value"),
       ]
     : [config.emptyLabel];
 
@@ -59,45 +63,53 @@ const emptyContent = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Messa
  * A read-only answer: the value stays at full contrast, remains focusable and
  * selectable, and is exposed as a read-only textbox rather than a disabled one.
  */
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const empty = isEmpty(config);
   const submitted = config.formValue ?? config.value ?? "";
-  return h.div(
-    [
-      ...rootAttrs(
+  let root = h.div
+    .pipe(
+      applyRoot(
         config,
-        h,
         styles.root,
         config.density === "compact" && styles.compact,
         config.isInvalid === true && styles.invalid,
       ),
-      h.Role("textbox"),
-      h.AriaReadonly(true),
-      h.Tabindex(0),
-      h.DataAttribute("readonly", "true"),
-      h.DataAttribute("empty", empty ? "true" : "false"),
-      ...(config.id === undefined ? [] : [h.Id(config.id)]),
-      ...(config.ariaLabel === undefined ? [] : [h.AriaLabel(config.ariaLabel)]),
-      ...(config.ariaLabelledBy === undefined ? [] : [h.AriaLabelledBy(config.ariaLabelledBy)]),
-      ...(config.ariaDescribedBy === undefined ? [] : [h.AriaDescribedBy(config.ariaDescribedBy)]),
-      ...(config.isMultiline === true ? [h.Attribute("aria-multiline", "true")] : []),
-      ...(config.isInvalid === true ? [h.AriaInvalid(true)] : []),
-    ],
-    [
-      ...(empty
-        ? [h.span(slotAttrs(config.slotProps?.empty, h, styles.empty), emptyContent(config, h))]
-        : (config.children ?? [config.value ?? ""])),
-      ...(config.name === undefined
-        ? []
-        : [
-            h.input([
-              ...slotAttrs(config.slotProps?.hiddenInput, h),
-              h.Type("hidden"),
-              h.Name(config.name),
-              h.Value(submitted),
-            ]),
-          ]),
-    ],
+    )
+    .attr("role", "textbox")
+    .attr("aria-readonly", "true")
+    .attr("tabindex", "0")
+    .attr("data-readonly", "true")
+    .attr("data-empty", empty ? "true" : "false");
+
+  if (config.id !== undefined) root = root.id(config.id);
+  if (config.ariaLabel !== undefined) root = root.attr("aria-label", config.ariaLabel);
+  if (config.ariaLabelledBy !== undefined)
+    root = root.attr("aria-labelledby", config.ariaLabelledBy);
+  if (config.ariaDescribedBy !== undefined)
+    root = root.attr("aria-describedby", config.ariaDescribedBy);
+  if (config.isMultiline === true) root = root.attr("aria-multiline", "true");
+  if (config.isInvalid === true) root = root.attr("aria-invalid", "true");
+
+  return root.children(
+    ...(empty
+      ? [
+          h.span
+            .pipe(applySlot(config.slotProps?.empty, styles.empty))
+            .children(...emptyContent(config, h)),
+        ]
+      : (config.children ?? [config.value ?? ""])),
+    ...(config.name === undefined
+      ? []
+      : [
+          h.input
+            .pipe(applySlot(config.slotProps?.hiddenInput))
+            .attr("type", "hidden")
+            .attr("name", config.name)
+            .value(submitted),
+        ]),
   );
 };
 

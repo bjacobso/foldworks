@@ -220,9 +220,11 @@ const closest = (name: string): string | undefined =>
   Object.keys(settings).find((candidate) => distance(name, candidate) <= 2);
 
 export const diagnostics = (analysis: Analysis): ReadonlyArray<Diagnostic> => [
-  ...analysis.malformed.map(
-    (range): Diagnostic => ({ ...range, severity: "error", message: "Expected NAME=value." }),
-  ),
+  ...analysis.malformed.map((range): Diagnostic => ({
+    ...range,
+    severity: "error",
+    message: "Expected NAME=value.",
+  })),
   ...analysis.entries.flatMap((entry, index): ReadonlyArray<Diagnostic> => {
     const setting = settingFor(entry.name);
     const suggestion = setting === undefined ? closest(entry.name) : undefined;

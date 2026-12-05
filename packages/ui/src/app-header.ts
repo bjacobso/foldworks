@@ -1,16 +1,17 @@
 import * as stylex from "@stylexjs/stylex";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { catalogStyles } from "./catalog.styles";
 import {
-  rootAttrs,
-  slotAttrs,
+  applyRoot,
+  applySlot,
   type Children,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
 import { Breadcrumb, type BreadcrumbConfig } from "./navigation";
-import { sxAttrs } from "./sx";
+import { applySx } from "./sx";
 import { colors, sizes, space, typography } from "./tokens.stylex.js";
 
 export type Slot = "root" | "brand" | "title" | "navigation" | "status" | "actions";
@@ -25,12 +26,12 @@ export type ViewConfig<Message> = StyledConfig<Message> &
     /** Message dispatched when the title is activated. Renders a button when `titleHref` is omitted. */
     onTitleClick?: Message;
     /** Logo or product mark rendered before the title. */
-    leading?: Children;
+    leading?: Children<Message>;
     /** Location within the application, rendered with `Breadcrumb`. */
     breadcrumb?: BreadcrumbConfig<Message>;
     /** Environment indicator, sync state, or similar status, such as a `Badge`. */
-    status?: Children;
-    actions?: Children;
+    status?: Children<Message>;
+    actions?: Children<Message>;
     /** Keep the header at the top of its scrolling ancestor. */
     sticky?: boolean;
   }>;
@@ -106,60 +107,68 @@ const styles = stylex.create({
   actions: { alignItems: "center", display: "flex", flexWrap: "wrap", gap: space.sm },
 });
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
-  const titleAttrs = slotAttrs(
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const applyTitle = applySlot(
     config.slotProps?.title,
-    h,
     styles.title,
     catalogStyles.focusable,
     config.titleHref === undefined && config.onTitleClick !== undefined && styles.titleButton,
   );
-  const title =
-    config.titleHref !== undefined
-      ? h.a(
-          [
-            ...titleAttrs,
-            h.Href(config.titleHref),
-            ...(config.onTitleClick === undefined ? [] : [h.OnClick(config.onTitleClick)]),
-          ],
-          [config.title],
-        )
-      : config.onTitleClick !== undefined
-        ? h.button(
-            [...titleAttrs, h.Type("button"), h.OnClick(config.onTitleClick)],
-            [config.title],
-          )
-        : h.span(titleAttrs, [config.title]);
-  const end = [
+  let title: View.Content<Message>;
+  if (config.titleHref !== undefined) {
+    let anchor = h.a.pipe(applyTitle).attr("href", config.titleHref);
+    if (config.onTitleClick !== undefined) {
+      anchor = anchor.on("click", config.onTitleClick);
+    }
+    title = anchor.children(config.title);
+  } else if (config.onTitleClick !== undefined) {
+    title = h.button
+      .pipe(applyTitle)
+      .attr("type", "button")
+      .on("click", config.onTitleClick)
+      .children(config.title);
+  } else {
+    title = h.span.pipe(applyTitle).children(config.title);
+  }
+
+  const end: Array<View.Content<Message>> = [
     ...(config.status === undefined
       ? []
-      : [h.div(slotAttrs(config.slotProps?.status, h, styles.status), config.status)]),
+      : [
+          h.div.pipe(applySlot(config.slotProps?.status, styles.status)).children(...config.status),
+        ]),
     ...(config.actions === undefined
       ? []
-      : [h.div(slotAttrs(config.slotProps?.actions, h, styles.actions), config.actions)]),
+      : [
+          h.div
+            .pipe(applySlot(config.slotProps?.actions, styles.actions))
+            .children(...config.actions),
+        ]),
   ];
 
-  return h.header(
-    rootAttrs(
-      config,
-      h,
-      styles.root,
-      config.breadcrumb === undefined && styles.withoutNavigation,
-      config.sticky === true && styles.sticky,
-    ),
-    [
-      h.div(slotAttrs(config.slotProps?.brand, h, styles.brand), [
-        ...(config.leading ?? []),
-        title,
-      ]),
+  return h.header
+    .pipe(
+      applyRoot(
+        config,
+        styles.root,
+        config.breadcrumb === undefined && styles.withoutNavigation,
+        config.sticky === true && styles.sticky,
+      ),
+    )
+    .children(
+      h.div
+        .pipe(applySlot(config.slotProps?.brand, styles.brand))
+        .children(...(config.leading ?? []), title),
       ...(config.breadcrumb === undefined
         ? []
         : [
-            h.div(slotAttrs(config.slotProps?.navigation, h, styles.navigation), [
-              Breadcrumb.view(config.breadcrumb, h),
-            ]),
+            h.div
+              .pipe(applySlot(config.slotProps?.navigation, styles.navigation))
+              .children(Breadcrumb.view(config.breadcrumb, h) as View.Content<Message>),
           ]),
-      ...(end.length === 0 ? [] : [h.div(sxAttrs(h, styles.end), end)]),
-    ],
-  );
+      ...(end.length === 0 ? [] : [h.div.pipe(applySx(styles.end)).children(...end)]),
+    );
 };

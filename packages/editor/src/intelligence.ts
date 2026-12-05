@@ -5,7 +5,7 @@ import type {
   HoverSource,
   SemanticToken,
 } from "@foldworks/text-intelligence";
-import type { HtmlBuilder } from "foldkit/html";
+import type { Html } from "effect/ui/html";
 import type { Block, Document } from "./document";
 import type { Message } from "./model";
 
@@ -21,6 +21,6 @@ export type TextIntelligence = Readonly<{
     document: Document,
     offset: number,
     source: HoverSource,
-    h: HtmlBuilder<Message>,
-  ) => Hover | null;
+    h: Html.H<Message>,
+  ) => Hover<Message> | null;
 }>;

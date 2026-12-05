@@ -1,7 +1,8 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { catalogStyles } from "./catalog.styles";
-import { rootAttrs, slotAttrs, type StyledConfig, type WithSlotProps } from "./catalog.shared";
+import { applyRoot, applySlot, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 import * as ReadOnlyValue from "./read-only-value";
 import { fieldStyles } from "./styles";
 
@@ -17,12 +18,17 @@ export type ControlConfig<Message> = StyledConfig<Message> &
     presentation?: ReadOnlyValue.Presentation;
   }>;
 
-export const control = <Message>(config: ControlConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const control = <Message>(
+  config: ControlConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   if (config.presentation === "value") {
     const value = ReadOnlyValue.optionLabel(config.value, config.options);
     return ReadOnlyValue.view(
       {
-        ...(config.attributes === undefined ? {} : { attributes: config.attributes }),
+        ...(config.attrs === undefined ? {} : { attrs: config.attrs }),
+        ...(config.class === undefined ? {} : { class: config.class }),
+        ...(config.modify === undefined ? {} : { modify: config.modify }),
         ...(config.sx === undefined ? {} : { sx: config.sx }),
         ...(config.slotProps?.root === undefined
           ? {}
@@ -33,16 +39,20 @@ export const control = <Message>(config: ControlConfig<Message>, h: HtmlBuilder<
       h,
     );
   }
-  return h.select(
-    [
-      ...rootAttrs(config, h, fieldStyles.control, fieldStyles.selectControl),
-      h.Value(config.value),
-      h.AriaLabel(config.ariaLabel),
-      h.OnChange(config.onChange),
-      ...(config.isDisabled === true ? [h.Disabled(true)] : []),
-    ],
-    config.options.map((option) =>
-      h.option([h.Value(option.value), h.Selected(option.value === config.value)], [option.label]),
+  let select = h.select
+    .pipe(applyRoot(config, fieldStyles.control, fieldStyles.selectControl))
+    .value(config.value)
+    .attr("aria-label", config.ariaLabel)
+    .on("change", ({ value }) => config.onChange(value));
+  if (config.isDisabled === true) {
+    select = select.disabled(true);
+  }
+  return select.children(
+    ...config.options.map((option) =>
+      h.option
+        .attr("value", option.value)
+        .selected(option.value === config.value)
+        .children(option.label),
     ),
   );
 };
@@ -62,51 +72,46 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 /** @deprecated Use Stateful.Select for custom dropdowns, or control for a native select. */
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const selected = config.options.find((option) => option.value === config.value);
-  return h.div(rootAttrs(config, h), [
-    h.button(
-      [
-        ...slotAttrs(config.slotProps?.trigger, h, fieldStyles.control, catalogStyles.focusable),
-        h.Type("button"),
-        h.AriaLabel(config.ariaLabel),
-        h.AriaHasPopup("listbox"),
-        h.AriaExpanded(config.isOpen),
-        h.AriaControls(`${config.id}-listbox`),
-        h.Disabled(config.isDisabled === true),
-        h.OnClick(config.onOpenChange(!config.isOpen)),
-      ],
-      [selected?.label ?? "Select an option"],
-    ),
-    ...(config.isOpen
-      ? [
-          h.div(
-            [
-              ...slotAttrs(config.slotProps?.list, h, catalogStyles.floating, catalogStyles.menu),
-              h.Id(`${config.id}-listbox`),
-              h.Role("listbox"),
-              h.AriaLabel(config.ariaLabel),
-            ],
-            config.options.map((option) =>
-              h.button(
-                [
-                  ...slotAttrs(
+  return h.div.pipe(applyRoot(config)).children(
+    h.button
+      .pipe(applySlot(config.slotProps?.trigger, fieldStyles.control, catalogStyles.focusable))
+      .attr("type", "button")
+      .attr("aria-label", config.ariaLabel)
+      .attr("aria-haspopup", "listbox")
+      .attr("aria-expanded", `${config.isOpen}`)
+      .attr("aria-controls", `${config.id}-listbox`)
+      .disabled(config.isDisabled === true)
+      .on("click", config.onOpenChange(!config.isOpen))
+      .children(selected?.label ?? "Select an option"),
+    config.isOpen
+      ? h.div
+          .pipe(applySlot(config.slotProps?.list, catalogStyles.floating, catalogStyles.menu))
+          .id(`${config.id}-listbox`)
+          .attr("role", "listbox")
+          .attr("aria-label", config.ariaLabel)
+          .children(
+            ...config.options.map((option) =>
+              h.button
+                .pipe(
+                  applySlot(
                     config.slotProps?.option,
-                    h,
                     catalogStyles.menuItem,
                     catalogStyles.focusable,
                   ),
-                  h.Type("button"),
-                  h.Role("option"),
-                  h.AriaSelected(option.value === config.value),
-                  h.Disabled(option.isDisabled === true),
-                  h.OnClick(config.onChange(option.value)),
-                ],
-                [option.label],
-              ),
+                )
+                .attr("type", "button")
+                .attr("role", "option")
+                .attr("aria-selected", `${option.value === config.value}`)
+                .disabled(option.isDisabled === true)
+                .on("click", config.onChange(option.value))
+                .children(option.label),
             ),
-          ),
-        ]
-      : []),
-  ]);
+          )
+      : null,
+  );
 };

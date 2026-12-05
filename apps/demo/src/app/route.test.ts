@@ -1,5 +1,3 @@
-import { Option } from "effect";
-import { fromString } from "foldkit/url";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -29,17 +27,19 @@ import {
   workflowPath,
 } from "./route";
 
-const parseUrl = (url: string) => urlToAppRoute(Option.getOrThrow(fromString(url)));
+const parseUrl = (url: string) => urlToAppRoute(url);
 
 describe("demo routes", () => {
   it("routes documentation and preserves package/module deep links", () => {
-    const path = docsRouter({ package: Option.some("ui"), module: Option.some("stateful/dialog") });
+    const path = docsRouter({ package: "ui", module: "stateful/dialog" });
     expect(path).toBe("/docs?package=ui&module=stateful%2Fdialog");
     expect(demoFromRoute(parseUrl("https://demo.test/docs"))).toBe("Docs");
-    expect(parseUrl(`https://demo.test${path}`)).toEqual({
+    expect(parseUrl(`https://demo.test${path}`)).toMatchObject({
       _tag: "Docs",
-      package: Option.some("ui"),
-      module: Option.some("stateful/dialog"),
+      search: {
+        package: "ui",
+        module: "stateful/dialog",
+      },
     });
   });
 

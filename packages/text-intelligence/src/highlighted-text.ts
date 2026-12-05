@@ -1,5 +1,5 @@
-import { Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { segments } from "./segments";
 import type { TextRange } from "./vocabulary";
@@ -49,7 +49,10 @@ export const innermostRange = <Message>(ranges: ReadonlyArray<HighlightRange<Mes
 
 /** Overlap-safe read-only text. Each actionable range has one keyboard stop. */
 export const HighlightedText = {
-  view: <Message>(config: HighlightedTextConfig<Message>, h: HtmlBuilder<Message>): Html => {
+  view: <Message>(
+    config: HighlightedTextConfig<Message>,
+    h: Html.H<Message>,
+  ): View.Content<Message> => {
     const ranges = validRanges(config.text, config.ranges ?? []);
     const pieces = segments(config.text, { ranges });
     const first = new Map<string, number>();
@@ -58,82 +61,82 @@ export const HighlightedText = {
       if (range !== undefined && !first.has(range.key)) first.set(range.key, piece.from);
     }
     const controls = ranges.filter((range) => range.onClick !== undefined && !first.has(range.key));
-    return h.div(
-      [
-        h.Class("fw-highlighted-text"),
-        ...(config.label === undefined ? [] : [h.AriaLabel(config.label)]),
-      ],
-      [
-        ...pieces.flatMap((piece) => {
-          const range = innermostRange(piece.covering.ranges);
-          const hidden = controls
-            .filter((control) => Math.max(0, control.from) === piece.from)
-            .map((control) =>
-              h.button(
-                [
-                  h.Type("button"),
-                  h.Class("fw-highlighted-text__hidden-control"),
-                  h.DataAttribute("highlight-key", control.key),
-                  h.OnClick(control.onClick!),
-                  h.AriaLabel(
-                    control.label ?? config.text.slice(Math.max(0, control.from), control.to),
-                  ),
-                ],
-                [control.label ?? control.key],
-              ),
+    let root = h.div.class("fw-highlighted-text");
+    if (config.label !== undefined) {
+      root = root.attr("aria-label", config.label);
+    }
+    return root.children(
+      ...pieces.flatMap((piece): ReadonlyArray<View.Content<Message>> => {
+        const range = innermostRange(piece.covering.ranges);
+        const hidden = controls
+          .filter((control) => Math.max(0, control.from) === piece.from)
+          .map((control) =>
+            h.button
+              .attr("type", "button")
+              .class("fw-highlighted-text__hidden-control")
+              .attr("data-highlight-key", control.key)
+              .on("click", control.onClick!)
+              .attr(
+                "aria-label",
+                control.label ?? config.text.slice(Math.max(0, control.from), control.to),
+              )
+              .children(control.label ?? control.key),
+          );
+        if (range === undefined) return [...hidden, h.span.children(piece.text)];
+        const selected = piece.covering.ranges.some((item) => item.key === config.selectedKey)
+          ? "true"
+          : "false";
+        const buildMark = () => {
+          let el = h.mark
+            .class("fw-highlighted-text__range")
+            .attr("data-highlight-key", range.key)
+            .attr("data-tone", range.tone ?? "info")
+            .attr("data-depth", String(piece.covering.ranges.length))
+            .attr("data-selected", selected);
+          if (range.tooltip !== undefined) {
+            el = el.attr("aria-description", range.tooltip);
+          }
+          return el.children(piece.text);
+        };
+        const buildButton = () => {
+          let el = h.span
+            .class("fw-highlighted-text__range")
+            .attr("data-highlight-key", range.key)
+            .attr("data-tone", range.tone ?? "info")
+            .attr("data-depth", String(piece.covering.ranges.length))
+            .attr("data-selected", selected)
+            .attr("role", "button")
+            .attr("tabindex", first.get(range.key) === piece.from ? "0" : "-1")
+            .attr("aria-label", range.label ?? config.text.slice(range.from, range.to))
+            .attr("aria-pressed", range.key === config.selectedKey ? "true" : "false")
+            .on("click", range.onClick!)
+            .on(
+              "keydown",
+              ({ key }) => (key === "Enter" || key === " " ? range.onClick! : undefined),
+              { preventDefault: true },
             );
-          if (range === undefined) return [...hidden, h.span([], [piece.text])];
-          const attrs = [
-            h.Class("fw-highlighted-text__range"),
-            h.DataAttribute("highlight-key", range.key),
-            h.DataAttribute("tone", range.tone ?? "info"),
-            h.DataAttribute("depth", String(piece.covering.ranges.length)),
-            h.DataAttribute(
-              "selected",
-              piece.covering.ranges.some((item) => item.key === config.selectedKey)
-                ? "true"
-                : "false",
-            ),
-            ...(range.tooltip === undefined ? [] : [h.AriaDescription(range.tooltip)]),
-          ];
-          const painted =
-            range.onClick === undefined
-              ? h.mark(attrs, [piece.text])
-              : h.span(
-                  [
-                    ...attrs,
-                    h.Role("button"),
-                    h.Tabindex(first.get(range.key) === piece.from ? 0 : -1),
-                    h.AriaLabel(range.label ?? config.text.slice(range.from, range.to)),
-                    h.AriaPressed(range.key === config.selectedKey ? "true" : "false"),
-                    h.OnClick(range.onClick),
-                    h.OnKeyDownPreventDefault((key) =>
-                      key === "Enter" || key === " " ? Option.some(range.onClick!) : Option.none(),
-                    ),
-                  ],
-                  [piece.text],
-                );
-          return [
-            ...hidden,
-            range.tooltip === undefined
-              ? painted
-              : h.span(
-                  [h.Class("fw-highlighted-text__group")],
-                  [
-                    painted,
-                    h.span(
-                      [
-                        h.Class("fw-highlighted-text__tooltip"),
-                        h.Role("tooltip"),
-                        h.DataAttribute("text-skip", "true"),
-                      ],
-                      [range.tooltip],
-                    ),
-                  ],
+          if (range.tooltip !== undefined) {
+            el = el.attr("aria-description", range.tooltip);
+          }
+          return el.children(piece.text);
+        };
+        const paintedNode = range.onClick === undefined ? buildMark() : buildButton();
+        return [
+          ...hidden,
+          range.tooltip === undefined
+            ? paintedNode
+            : h.span
+                .class("fw-highlighted-text__group")
+                .children(
+                  paintedNode,
+                  h.span
+                    .class("fw-highlighted-text__tooltip")
+                    .attr("role", "tooltip")
+                    .attr("data-text-skip", "true")
+                    .children(range.tooltip),
                 ),
-          ];
-        }),
-      ],
+        ];
+      }),
     );
   },
 };

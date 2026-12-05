@@ -1,9 +1,8 @@
-import { contextGaps, type DiffGap } from "./anchors";
 import type { SemanticToken } from "@foldworks/text-intelligence";
-import { diffText } from "./prose";
-import { Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
+import { contextGaps, type DiffGap } from "./anchors";
 import {
   adjacentSelectableLine,
   normalizeSelection,
@@ -17,6 +16,7 @@ import {
   type DiffThreadMarker,
   type DiffViewMode,
 } from "./core";
+import { diffText } from "./prose";
 
 export type DiffLineRef = DiffSelection;
 export type Highlight = SemanticToken;
@@ -26,7 +26,7 @@ export type DiffAnnotation = DiffSelectionRange &
 export type ViewConfig<Message> = Readonly<{
   file: DiffFile;
   onExpandGap?: (gap: DiffGap) => Message;
-  lineWidgets?: (line: DiffLineRef) => Html | undefined;
+  lineWidgets?: (line: DiffLineRef) => View.Content<Message> | undefined;
   annotations?: readonly DiffAnnotation[];
   highlight?: (content: string, language: string) => readonly Highlight[];
   mode?: DiffViewMode;
@@ -46,11 +46,11 @@ const tokenPattern =
 
 const highlighted = <Message>(
   content: string,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   config?: ViewConfig<Message>,
-): readonly Html[] => {
+): readonly View.Content<Message>[] => {
   if (config?.highlight) {
-    const result: Html[] = [];
+    const result: View.Content<Message>[] = [];
     let cursor = 0;
     for (const token of [...config.highlight(content, config.file.language)].sort(
       (a, b) => a.from - b.from,
@@ -63,23 +63,22 @@ const highlighted = <Message>(
         token.to > content.length
       )
         continue;
-      result.push(h.span([], [content.slice(cursor, token.from)]));
+      result.push(h.span.children(content.slice(cursor, token.from)));
       result.push(
-        h.span(
-          [h.Class(`fk-diff-viewer__token fk-diff-viewer__token--${token.kind}`)],
-          [content.slice(token.from, token.to)],
-        ),
+        h.span
+          .class(`fk-diff-viewer__token fk-diff-viewer__token--${token.kind}`)
+          .children(content.slice(token.from, token.to)),
       );
       cursor = token.to;
     }
-    result.push(h.span([], [content.slice(cursor)]));
+    result.push(h.span.children(content.slice(cursor)));
     return result;
   }
-  const result: Html[] = [];
+  const result: View.Content<Message>[] = [];
   let cursor = 0;
   for (const match of content.matchAll(tokenPattern)) {
     const index = match.index;
-    if (index > cursor) result.push(h.span([], [content.slice(cursor, index)]));
+    if (index > cursor) result.push(h.span.children(content.slice(cursor, index)));
     const value = match[0];
     const kind =
       value.startsWith("//") || value.startsWith("/*")
@@ -91,11 +90,13 @@ const highlighted = <Message>(
             : /^[A-Z]/.test(value)
               ? "type"
               : "keyword";
-    result.push(h.span([h.Class(`fk-diff-viewer__token fk-diff-viewer__token--${kind}`)], [value]));
+    result.push(
+      h.span.class(`fk-diff-viewer__token fk-diff-viewer__token--${kind}`).children(value),
+    );
     cursor = index + value.length;
   }
-  if (cursor < content.length) result.push(h.span([], [content.slice(cursor)]));
-  return result.length === 0 ? [h.span([], [content || " "])] : result;
+  if (cursor < content.length) result.push(h.span.children(content.slice(cursor)));
+  return result.length === 0 ? [h.span.children(content || " ")] : result;
 };
 
 const markerCount = (
@@ -116,14 +117,16 @@ const markerCount = (
     })
     .reduce((sum, marker) => sum + marker.count, 0);
 
+export const lineGutterId = (ref: DiffLineRef): string =>
+  `diff-${encodeURIComponent(ref.path)}-${ref.side}-${ref.line}`;
+
 const gutter = <Message>(
   config: ViewConfig<Message>,
   side: DiffSide,
   line: number | null,
-  h: HtmlBuilder<Message>,
-): Html => {
-  if (line === null)
-    return h.span([h.Class("fk-diff-viewer__gutter fk-diff-viewer__gutter--empty")], []);
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  if (line === null) return h.span.class("fk-diff-viewer__gutter fk-diff-viewer__gutter--empty");
   const selection = { path: config.file.path, side, line } as const;
   const selected = selectionContains(config.selectedRange, selection.path, side, line);
   const count = markerCount(config.threads ?? [], config.file.path, side, line);
@@ -134,75 +137,76 @@ const gutter = <Message>(
   const annotations = (config.annotations ?? []).filter((a) =>
     selectionContains(a, config.file.path, side, line),
   );
-  return h.button(
-    [
-      h.Id(lineGutterId(selection)),
-      ...annotations.map((a) => h.Title(`${a.label}${a.message ? `: ${a.message}` : ""}`)),
-      h.DataAttribute("annotation-tone", annotations[0]?.tone ?? ""),
-      h.Type("button"),
-      h.Class("fk-diff-viewer__gutter"),
-      h.DataAttribute("selected", selected ? "true" : "false"),
-      h.AriaLabel(
-        `${selected ? "Selected" : "Comment on"} ${side === "old" ? "old" : "new"} line ${line}${annotations.map((a) => `, ${a.label}`).join("")}`,
-      ),
-      ...(config.onSelectLine === undefined && config.onStartSelection === undefined
-        ? [h.Disabled(true)]
-        : [
-            ...(config.onSelectLine === undefined
-              ? []
-              : [h.OnClick(config.onSelectLine(selection))]),
-            ...(config.onStartSelection === undefined
-              ? []
-              : [h.OnMouseDown(config.onStartSelection(selection))]),
-            ...(config.onExtendSelection === undefined
-              ? []
-              : [
-                  h.OnMouseMove(config.onExtendSelection(selection, "Pointer")),
-                  h.OnKeyDownPreventDefault((key, modifiers) => {
-                    if (key === "Escape" && config.onCancelSelection !== undefined) {
-                      return Option.some(config.onCancelSelection());
-                    }
-                    if (!modifiers.shiftKey || (key !== "ArrowUp" && key !== "ArrowDown"))
-                      return Option.none();
-                    const target = adjacentSelectableLine(
-                      config.file,
-                      side,
-                      selectionEnd,
-                      key === "ArrowUp" ? "Previous" : "Next",
-                    );
-                    return target === undefined
-                      ? Option.none()
-                      : Option.some(
-                          config.onExtendSelection!({ ...selection, line: target }, "Keyboard"),
-                        );
-                  }),
-                ]),
-          ]),
-    ],
-    [
-      h.span([h.Class("fk-diff-viewer__add-comment"), h.AriaHidden(true)], ["+"]),
-      h.span([h.Class("fk-diff-viewer__line-number")], [String(line)]),
-      ...(count > 0
-        ? [
-            h.span(
-              [h.Class("fk-diff-viewer__thread-count"), h.AriaLabel(`${count} open comments`)],
-              [String(count)],
-            ),
-          ]
-        : []),
-    ],
+
+  let button = h.button
+    .id(lineGutterId(selection))
+    .attr("data-annotation-tone", annotations[0]?.tone ?? "")
+    .attr("type", "button")
+    .class("fk-diff-viewer__gutter")
+    .attr("data-selected", selected ? "true" : "false")
+    .attr(
+      "aria-label",
+      `${selected ? "Selected" : "Comment on"} ${side === "old" ? "old" : "new"} line ${line}${annotations.map((a) => `, ${a.label}`).join("")}`,
+    );
+
+  const lastAnnotation = annotations.at(-1);
+  if (lastAnnotation !== undefined) {
+    button = button.attr(
+      "title",
+      `${lastAnnotation.label}${lastAnnotation.message ? `: ${lastAnnotation.message}` : ""}`,
+    );
+  }
+
+  if (config.onSelectLine === undefined && config.onStartSelection === undefined) {
+    button = button.attr("disabled", "");
+  } else {
+    if (config.onSelectLine !== undefined) {
+      button = button.on("click", config.onSelectLine(selection));
+    }
+    if (config.onStartSelection !== undefined) {
+      button = button.on("mousedown", config.onStartSelection(selection));
+    }
+    if (config.onExtendSelection !== undefined) {
+      const onExtend = config.onExtendSelection;
+      button = button.on("pointermove", onExtend(selection, "Pointer")).on(
+        "keydown",
+        ({ key, shift }) => {
+          if (key === "Escape" && config.onCancelSelection !== undefined) {
+            return config.onCancelSelection();
+          }
+          if (!shift || (key !== "ArrowUp" && key !== "ArrowDown")) return undefined;
+          const target = adjacentSelectableLine(
+            config.file,
+            side,
+            selectionEnd,
+            key === "ArrowUp" ? "Previous" : "Next",
+          );
+          return target === undefined
+            ? undefined
+            : onExtend({ ...selection, line: target }, "Keyboard");
+        },
+        { preventDefault: true },
+      );
+    }
+  }
+
+  return button.children(
+    h.span.class("fk-diff-viewer__add-comment").attr("aria-hidden", "true").children("+"),
+    h.span.class("fk-diff-viewer__line-number").children(String(line)),
+    count > 0 &&
+      h.span
+        .class("fk-diff-viewer__thread-count")
+        .attr("aria-label", `${count} open comments`)
+        .children(String(count)),
   );
 };
-
-export const lineGutterId = (ref: DiffLineRef): string =>
-  `diff-${encodeURIComponent(ref.path)}-${ref.side}-${ref.line}`;
 
 const lineContent = <Message>(
   config: ViewConfig<Message>,
   line: DiffLine,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   paired?: DiffLine,
-): readonly Html[] => {
+): readonly View.Content<Message>[] => {
   if (line.kind === "context" || !paired) return highlighted(line.content, h, config);
   const tokens = config.highlight?.(line.content, config.file.language);
   return diffText(
@@ -228,19 +232,19 @@ const lineContent = <Message>(
           }
         : config;
       return part.kind === "equal"
-        ? h.span([], highlighted(part.text, h, fragmentConfig))
+        ? h.span.children(...highlighted(part.text, h, fragmentConfig))
         : part.kind === "addition"
-          ? h.ins([], [part.text])
-          : h.del([], [part.text]);
+          ? h.ins.children(part.text)
+          : h.del.children(part.text);
     });
 };
 
 const widgets = <Message>(
   config: ViewConfig<Message>,
   line: DiffLine,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   side?: DiffSide,
-): readonly Html[] => {
+): readonly View.Content<Message>[] => {
   const refs = [
     ...(side !== "new" && line.oldLine !== null
       ? [{ path: config.file.path, side: "old" as const, line: line.oldLine }]
@@ -249,19 +253,19 @@ const widgets = <Message>(
       ? [{ path: config.file.path, side: "new" as const, line: line.newLine }]
       : []),
   ];
-  return refs.flatMap((ref) => {
+  return refs.flatMap((ref): ReadonlyArray<View.Content<Message>> => {
     const widget = config.lineWidgets?.(ref);
     const annotations = (config.annotations ?? []).filter(
       (a) => a.path === ref.path && a.side === ref.side && a.endLine === ref.line,
     );
     return [
       ...annotations.map((a) =>
-        h.div(
-          [h.Class("fk-diff-viewer__annotation"), h.DataAttribute("tone", a.tone)],
-          [a.label, ...(a.message ? [": " + a.message] : [])],
-        ),
+        h.div
+          .class("fk-diff-viewer__annotation")
+          .attr("data-tone", a.tone)
+          .children(a.label, a.message ? `: ${a.message}` : null),
       ),
-      ...(widget ? [h.div([h.Class("fk-diff-viewer__widget")], [widget])] : []),
+      ...(widget !== undefined ? [h.div.class("fk-diff-viewer__widget").children(widget)] : []),
     ];
   });
 };
@@ -269,212 +273,187 @@ const widgets = <Message>(
 const unifiedLine = <Message>(
   config: ViewConfig<Message>,
   line: DiffLine,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   paired?: DiffLine,
-): Html => {
+): View.Content<Message> => {
   const side: DiffSide = line.kind === "deletion" ? "old" : "new";
   const number = side === "old" ? line.oldLine : line.newLine;
-  return h.div(
-    [
-      h.Class(`fk-diff-viewer__line fk-diff-viewer__line--${line.kind}`),
-      h.DataAttribute("line-kind", line.kind),
-      h.DataAttribute(
-        "selected",
-        number !== null && selectionContains(config.selectedRange, config.file.path, side, number)
-          ? "true"
-          : "false",
-      ),
-    ],
-    [
+  return h.div
+    .class(`fk-diff-viewer__line fk-diff-viewer__line--${line.kind}`)
+    .attr("data-line-kind", line.kind)
+    .attr(
+      "data-selected",
+      number !== null && selectionContains(config.selectedRange, config.file.path, side, number)
+        ? "true"
+        : "false",
+    )
+    .children(
       gutter(config, "old", line.oldLine, h),
       gutter(config, "new", line.newLine, h),
-      h.span(
-        [h.Class("fk-diff-viewer__prefix"), h.AriaHidden(true)],
-        [line.kind === "addition" ? "+" : line.kind === "deletion" ? "−" : " "],
-      ),
-      h.code([h.Class("fk-diff-viewer__code")], lineContent(config, line, h, paired)),
-      ...(number === null
-        ? []
-        : [h.span([h.Class("fk-diff-viewer__sr-only")], [`${side} line ${number}`])]),
-    ],
-  );
+      h.span
+        .class("fk-diff-viewer__prefix")
+        .attr("aria-hidden", "true")
+        .children(line.kind === "addition" ? "+" : line.kind === "deletion" ? "−" : " "),
+      h.code.class("fk-diff-viewer__code").children(...lineContent(config, line, h, paired)),
+      number !== null && h.span.class("fk-diff-viewer__sr-only").children(`${side} line ${number}`),
+    );
 };
 
 const splitCell = <Message>(
   config: ViewConfig<Message>,
   line: DiffLine | undefined,
   side: DiffSide,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   paired?: DiffLine,
-): Html => {
-  if (line === undefined)
-    return h.div(
-      [h.Class("fk-diff-viewer__split-cell fk-diff-viewer__split-cell--empty")],
-      [gutter(config, side, null, h)],
-    );
+): View.Content<Message> => {
+  if (line === undefined) {
+    return h.div
+      .class("fk-diff-viewer__split-cell fk-diff-viewer__split-cell--empty")
+      .children(gutter(config, side, null, h));
+  }
   const number = side === "old" ? line.oldLine : line.newLine;
-  return h.div(
-    [
-      h.Class(`fk-diff-viewer__split-cell fk-diff-viewer__split-cell--${line.kind}`),
-      h.DataAttribute(
-        "selected",
-        number !== null && selectionContains(config.selectedRange, config.file.path, side, number)
-          ? "true"
-          : "false",
-      ),
-    ],
-    [
+  return h.div
+    .class(`fk-diff-viewer__split-cell fk-diff-viewer__split-cell--${line.kind}`)
+    .attr(
+      "data-selected",
+      number !== null && selectionContains(config.selectedRange, config.file.path, side, number)
+        ? "true"
+        : "false",
+    )
+    .children(
       gutter(config, side, number, h),
-      h.span(
-        [h.Class("fk-diff-viewer__prefix"), h.AriaHidden(true)],
-        [line.kind === "addition" ? "+" : line.kind === "deletion" ? "−" : " "],
-      ),
-      h.code([h.Class("fk-diff-viewer__code")], lineContent(config, line, h, paired)),
-    ],
-  );
+      h.span
+        .class("fk-diff-viewer__prefix")
+        .attr("aria-hidden", "true")
+        .children(line.kind === "addition" ? "+" : line.kind === "deletion" ? "−" : " "),
+      h.code.class("fk-diff-viewer__code").children(...lineContent(config, line, h, paired)),
+    );
 };
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const pairs = new Map<DiffLine, DiffLine>();
-  for (const hunk of config.file.hunks)
+  for (const hunk of config.file.hunks) {
     for (const row of splitRows(hunk)) {
       if (row.left?.kind === "deletion" && row.right?.kind === "addition") {
         pairs.set(row.left, row.right);
         pairs.set(row.right, row.left);
       }
     }
+  }
   const mode = config.mode ?? "Unified";
   const markers = config.threads ?? [];
-  return h.section(
-    [
-      h.Class("fk-diff-viewer"),
-      h.DataAttribute("mode", mode.toLowerCase()),
-      h.AriaLabel(`Changes in ${config.file.path}`),
-      ...(config.onEndSelection === undefined
-        ? []
-        : [h.OnMouseUp(config.onEndSelection()), h.OnMouseLeave(config.onEndSelection())]),
-    ],
-    [
-      h.header(
-        [h.Class("fk-diff-viewer__header")],
-        [
-          h.div(
-            [h.Class("fk-diff-viewer__file")],
-            [
-              h.span(
-                [h.Class("fk-diff-viewer__status"), h.DataAttribute("status", config.file.status)],
-                [
-                  config.file.status === "added"
-                    ? "A"
-                    : config.file.status === "deleted"
-                      ? "D"
-                      : config.file.status === "renamed"
-                        ? "R"
-                        : "M",
-                ],
-              ),
-              h.strong([], [config.file.path.split("/").pop() ?? config.file.path]),
-              h.span(
-                [h.Class("fk-diff-viewer__path")],
-                [
-                  config.file.path.includes("/")
-                    ? config.file.path.slice(0, config.file.path.lastIndexOf("/"))
-                    : "Repository root",
-                ],
-              ),
-            ],
+
+  let section = h.section
+    .class("fk-diff-viewer")
+    .attr("data-mode", mode.toLowerCase())
+    .attr("aria-label", `Changes in ${config.file.path}`);
+
+  if (config.onEndSelection !== undefined) {
+    section = section
+      .on("mouseup", config.onEndSelection())
+      .on("pointerleave", config.onEndSelection());
+  }
+
+  return section.children(
+    h.header.class("fk-diff-viewer__header").children(
+      h.div.class("fk-diff-viewer__file").children(
+        h.span
+          .class("fk-diff-viewer__status")
+          .attr("data-status", config.file.status)
+          .children(
+            config.file.status === "added"
+              ? "A"
+              : config.file.status === "deleted"
+                ? "D"
+                : config.file.status === "renamed"
+                  ? "R"
+                  : "M",
           ),
-          h.div(
-            [h.Class("fk-diff-viewer__meta")],
-            [
-              h.span([h.Class("fk-diff-viewer__additions")], [`+${config.file.additions}`]),
-              h.span([h.Class("fk-diff-viewer__deletions")], [`−${config.file.deletions}`]),
-              ...(config.onReviewedChange === undefined
-                ? []
-                : [
-                    h.button(
-                      [
-                        h.Type("button"),
-                        h.Class("fk-diff-viewer__reviewed"),
-                        h.DataAttribute("checked", config.reviewed === true ? "true" : "false"),
-                        h.OnClick(config.onReviewedChange(config.reviewed !== true)),
-                        h.AriaLabel(
-                          `${config.reviewed === true ? "Unmark" : "Mark"} ${config.file.path} as viewed`,
-                        ),
-                      ],
-                      [config.reviewed === true ? "✓ Viewed" : "Mark viewed"],
-                    ),
-                  ]),
-            ],
+        h.strong.children(config.file.path.split("/").pop() ?? config.file.path),
+        h.span
+          .class("fk-diff-viewer__path")
+          .children(
+            config.file.path.includes("/")
+              ? config.file.path.slice(0, config.file.path.lastIndexOf("/"))
+              : "Repository root",
           ),
-        ],
       ),
-      ...(config.file.status === "binary"
-        ? [
-            h.div(
-              [h.Class("fk-diff-viewer__empty")],
-              ["Binary file changed. Preview is not available."],
-            ),
-          ]
-        : config.file.hunks.flatMap((hunk) => {
-            const expandable = contextGaps(config.file).find((g) => g.beforeHunkId === hunk.id);
-            const hidden = expandable?.count ?? 0;
-            const gap =
-              hidden > 0
-                ? [
-                    h.div(
-                      [h.Class("fk-diff-viewer__gap")],
-                      [
-                        ...(config.onExpandGap && expandable
-                          ? [
-                              h.button(
-                                [h.Type("button"), h.OnClick(config.onExpandGap(expandable))],
-                                [`Expand ${hidden} unchanged lines`],
-                              ),
-                            ]
-                          : [`⋯ ${hidden} unchanged ${hidden === 1 ? "line" : "lines"}`]),
-                      ],
+      h.div.class("fk-diff-viewer__meta").children(
+        h.span.class("fk-diff-viewer__additions").children(`+${config.file.additions}`),
+        h.span.class("fk-diff-viewer__deletions").children(`−${config.file.deletions}`),
+        config.onReviewedChange !== undefined &&
+          h.button
+            .attr("type", "button")
+            .class("fk-diff-viewer__reviewed")
+            .attr("data-checked", config.reviewed === true ? "true" : "false")
+            .on("click", config.onReviewedChange(config.reviewed !== true))
+            .attr(
+              "aria-label",
+              `${config.reviewed === true ? "Unmark" : "Mark"} ${config.file.path} as viewed`,
+            )
+            .children(config.reviewed === true ? "✓ Viewed" : "Mark viewed"),
+      ),
+    ),
+    config.file.status === "binary"
+      ? h.div
+          .class("fk-diff-viewer__empty")
+          .children("Binary file changed. Preview is not available.")
+      : config.file.hunks.flatMap((hunk) => {
+          const expandable = contextGaps(config.file).find((g) => g.beforeHunkId === hunk.id);
+          const hidden = expandable?.count ?? 0;
+          const gap =
+            hidden > 0
+              ? [
+                  h.div
+                    .class("fk-diff-viewer__gap")
+                    .children(
+                      config.onExpandGap && expandable
+                        ? h.button
+                            .attr("type", "button")
+                            .on("click", config.onExpandGap(expandable))
+                            .children(`Expand ${hidden} unchanged lines`)
+                        : `⋯ ${hidden} unchanged ${hidden === 1 ? "line" : "lines"}`,
                     ),
-                  ]
-                : [];
-            const header = h.div(
-              [h.Class("fk-diff-viewer__hunk-header")],
-              [
-                h.code([], [hunk.header.replace(/\s+@@.*$/, " @@")]),
-                h.span([], [hunk.label || "Changed block"]),
-              ],
+                ]
+              : [];
+          const header = h.div
+            .class("fk-diff-viewer__hunk-header")
+            .children(
+              h.code.children(hunk.header.replace(/\s+@@.*$/, " @@")),
+              h.span.children(hunk.label || "Changed block"),
             );
-            const content =
-              mode === "Unified"
-                ? hunk.lines.flatMap((line) => [
-                    unifiedLine({ ...config, threads: markers }, line, h, pairs.get(line)),
-                    ...widgets(config, line, h),
-                  ])
-                : splitRows(hunk).flatMap((row) => [
-                    h.div(
-                      [h.Class("fk-diff-viewer__split-row")],
-                      [
-                        splitCell(
-                          { ...config, threads: markers },
-                          row.left,
-                          "old",
-                          h,
-                          row.left ? pairs.get(row.left) : undefined,
-                        ),
-                        splitCell(
-                          { ...config, threads: markers },
-                          row.right,
-                          "new",
-                          h,
-                          row.right ? pairs.get(row.right) : undefined,
-                        ),
-                      ],
+          const content =
+            mode === "Unified"
+              ? hunk.lines.flatMap((line) => [
+                  unifiedLine({ ...config, threads: markers }, line, h, pairs.get(line)),
+                  ...widgets(config, line, h),
+                ])
+              : splitRows(hunk).flatMap((row) => [
+                  h.div
+                    .class("fk-diff-viewer__split-row")
+                    .children(
+                      splitCell(
+                        { ...config, threads: markers },
+                        row.left,
+                        "old",
+                        h,
+                        row.left ? pairs.get(row.left) : undefined,
+                      ),
+                      splitCell(
+                        { ...config, threads: markers },
+                        row.right,
+                        "new",
+                        h,
+                        row.right ? pairs.get(row.right) : undefined,
+                      ),
                     ),
-                    ...(row.left ? widgets(config, row.left, h, "old") : []),
-                    ...(row.right ? widgets(config, row.right, h, "new") : []),
-                  ]);
-            return [...gap, header, ...content];
-          })),
-    ],
+                  ...(row.left ? widgets(config, row.left, h, "old") : []),
+                  ...(row.right ? widgets(config, row.right, h, "new") : []),
+                ]);
+          return [...gap, header, ...content];
+        }),
   );
 };

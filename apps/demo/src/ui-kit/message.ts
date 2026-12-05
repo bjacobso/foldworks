@@ -1,29 +1,41 @@
-import * as Desktop from "./desktop";
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
-import { Stateful } from "@foldworks/ui";
+import { UiSchema } from "effect/ui";
 
-import { AnswerPresentation, Department, FoundationStep, Tool, View } from "./model";
+import * as Desktop from "./desktop";
+import {
+  AnswerPresentation,
+  DemoAction,
+  Department,
+  FoundationStep,
+  ToastVariant,
+  Tool,
+  View,
+} from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   GotDesktop: { message: Desktop.Message },
-  GotTabsMessage: { message: Stateful.Tabs.Message },
-  GotDialogMessage: { message: Stateful.Dialog.Message },
-  GotSelectMessage: { message: Stateful.Select.Message },
-  GotCommandMessage: { message: Stateful.Command.Message },
-  GotActionMenuMessage: { message: Stateful.Menu.Message },
-  GotPopoverMessage: { message: Stateful.Popover.Message },
-  GotTooltipMessage: { message: Stateful.Tooltip.Message },
-  GotComboboxMessage: { message: Stateful.Combobox.Message },
-  GotMultiComboboxMessage: { message: Stateful.Combobox.Message },
-  GotToastMessage: { message: Stateful.Toast.Message },
+  SetDialogOpen: { open: S.Boolean },
+  SetDepartmentSelectOpen: { open: S.Boolean },
+  ChangedStatefulCommandQuery: { query: S.String },
+  SelectedCommand: { value: S.String },
+  SetActionMenuOpen: { open: S.Boolean },
+  SelectedActionMenu: { value: DemoAction },
+  SetPopoverOpen: { open: S.Boolean },
+  SetTooltipOpen: { open: S.Boolean },
+  SetDepartmentComboboxOpen: { open: S.Boolean },
+  ChangedDepartmentComboboxQuery: { query: S.String },
+  SelectedDepartmentCombobox: { value: S.NullOr(Department) },
+  SetToolComboboxOpen: { open: S.Boolean },
+  ChangedToolComboboxQuery: { query: S.String },
+  SelectedToolsCombobox: { values: S.Array(Tool) },
+  RequestedToast: { variant: ToastVariant },
+  DismissedToast: { id: S.String },
   ChangedName: { value: S.String },
   ChangedEmail: { value: S.String },
   ChangedNotes: { value: S.String },
   SelectedDepartment: { value: Department },
   SelectedFoundationStep: { value: FoundationStep },
   RemovedTool: { value: Tool },
-  RequestedToast: { variant: Stateful.Toast.Variant },
   SelectedView: { value: View },
   ToggledUpdates: { isChecked: S.Boolean },
   ToggledSecurityAlerts: { isChecked: S.Boolean },

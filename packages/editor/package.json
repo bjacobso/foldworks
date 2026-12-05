@@ -48,12 +48,10 @@
   "devDependencies": {
     "@types/mdast": "^4.0.4",
     "effect": "catalog:",
-    "foldkit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "effect": "catalog:peers",
-    "foldkit": "catalog:peers"
+    "effect": "catalog:peers"
   }
 }

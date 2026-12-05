@@ -1,6 +1,6 @@
 import { Option } from "effect";
-import { type Html, type HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { createTable, DataGrid } from "@foldworks/data-grid";
 
@@ -15,8 +15,8 @@ import { dataGridStyles, statusStyles } from "./styles";
 
 import { type Person } from "./rows";
 
-const employeeCell = (person: Person, h: HtmlBuilder<Message>): Html =>
-  h.span([h.Class(className(dataGridStyles.personName))], [person.name]);
+const employeeCell = (person: Person, h: Html.H<Message>): View.Content<Message> =>
+  h.span.class(className(dataGridStyles.personName)).children(person.name);
 
 export const columns = DataGrid.defineColumns<Person, Message>()([
   {
@@ -38,10 +38,12 @@ export const columns = DataGrid.defineColumns<Person, Message>()([
       options: ["Active", "On leave", "Contractor"].map((value) => ({ value, label: value })),
     },
     renderCell: ({ value }, h) =>
-      h.span(
-        [h.Class(className(dataGridStyles.status, statusStyles[value as Person["status"]]))],
-        [h.span([h.Class(className(dataGridStyles.statusDot)), h.AriaHidden(true)]), String(value)],
-      ),
+      h.span
+        .class(className(dataGridStyles.status, statusStyles[value as Person["status"]]))
+        .children(
+          h.span.class(className(dataGridStyles.statusDot)).attr("aria-hidden", "true"),
+          String(value),
+        ),
   },
   {
     id: "department",
@@ -60,15 +62,16 @@ export const columns = DataGrid.defineColumns<Person, Message>()([
     width: 220,
     editor: { kind: "Text" },
     renderEditor: (editor, h) =>
-      h.input([
-        h.Id(editor.id),
-        h.AriaLabel(editor.label),
-        h.Type("text"),
-        h.Class("fk-data-grid__editor"),
-        h.Value(editor.input),
-        h.AriaInvalid(editor.error !== ""),
-        h.OnInput(editor.onInput),
-      ]),
+      h.input
+        .class("fk-data-grid__editor")
+        .attrs({
+          id: editor.id,
+          "aria-label": editor.label,
+          type: "text",
+          "aria-invalid": editor.error !== "" ? "true" : "false",
+        })
+        .value(editor.input)
+        .on("input", ({ value }) => editor.onInput(value)),
   },
   {
     id: "location",
@@ -98,15 +101,12 @@ export const columns = DataGrid.defineColumns<Person, Message>()([
         typeof value === "number" && value >= 0 ? undefined : "Salary must be zero or greater.",
     },
     renderCell: ({ value }, h) =>
-      h.span(
-        [h.Class(className(dataGridStyles.money))],
-        [
-          new Intl.NumberFormat("en-US", {
-            style: "currency",
-            currency: "USD",
-            maximumFractionDigits: 0,
-          }).format(Number(value)),
-        ],
+      h.span.class(className(dataGridStyles.money)).children(
+        new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: "USD",
+          maximumFractionDigits: 0,
+        }).format(Number(value)),
       ),
   },
   {
@@ -165,129 +165,110 @@ const examples: ReadonlyArray<Readonly<{ id: DataGridExample; label: string }>> 
   { id: "Coverage", label: "Grouped coverage matrix" },
 ];
 
-const exampleTabs = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.nav(
-    [h.Class(className(coverageStyles.tabs)), h.AriaLabel("Data grid examples")],
-    examples.map((example) =>
-      h.a(
-        [
-          h.Href(dataGridPath(example.id)),
-          h.Class(
+const exampleTabs = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.nav
+    .class(className(coverageStyles.tabs))
+    .attr("aria-label", "Data grid examples")
+    .children(
+      ...examples.map((example) => {
+        const link = h.a
+          .attr("href", dataGridPath(example.id))
+          .class(
             className(coverageStyles.tab, model.example === example.id && coverageStyles.tabActive),
-          ),
-          ...(model.example === example.id ? [h.AriaCurrent("page")] : []),
-        ],
-        [example.label],
-      ),
-    ),
-  );
+          );
+        return (model.example === example.id ? link.attr("aria-current", "page") : link).children(
+          example.label,
+        );
+      }),
+    );
 
-export const dataGridView = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [h.Class(className(dataGridStyles.viewport))],
-    [
+export const dataGridView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.div
+    .class(className(dataGridStyles.viewport))
+    .children(
       exampleTabs(model, h),
       model.example === "Coverage" ? coverageView(model.coverage, h) : worksheetView(model, h),
-    ],
-  );
+    );
 
-const worksheetView = (model: Model, h: HtmlBuilder<Message>): Html => {
+const worksheetView = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const selection = formulaSelection(model);
-  return h.section(
-    [h.Class(className(dataGridStyles.card))],
-    [
-      h.div(
-        [h.Class(className(dataGridStyles.cardHeader))],
-        [
-          h.div(
-            [],
-            [
-              h.h2([h.Class(className(dataGridStyles.title))], ["Headcount planning"]),
-              h.p(
-                [h.Class(className(dataGridStyles.description))],
-                ["Editable worksheet · single-line cells · application-owned data"],
-              ),
-            ],
-          ),
-          h.label(
-            [h.Class(className(dataGridStyles.saveBehavior))],
-            [
-              "Save mode",
-              h.select(
-                [
-                  h.Class(className(dataGridStyles.select)),
-                  h.AriaLabel("Save behavior"),
-                  h.Value(model.grid.editingMode),
-                  h.Disabled(
-                    model.grid.drafts.length > 0 ||
-                      model.grid.activeEdit._tag === "Some" ||
-                      model.grid.pendingSubmission._tag === "Some",
-                  ),
-                  h.OnChange((mode) =>
-                    Message.ChangedEditingMode({
-                      mode: mode === "Immediate" ? "Immediate" : "Batch",
-                    }),
-                  ),
-                ],
-                [
-                  h.option([h.Value("Batch")], ["Batch"]),
-                  h.option([h.Value("Immediate")], ["Immediate"]),
-                ],
-              ),
-            ],
-          ),
-          h.span(
-            [h.Class(className(dataGridStyles.rowCount))],
-            [`${model.rows.length} rows × ${columns.length} columns`],
-          ),
-        ],
+  return h.section.class(className(dataGridStyles.card)).children(
+    h.div.class(className(dataGridStyles.cardHeader)).children(
+      h.div.children(
+        h.h2.class(className(dataGridStyles.title)).children("Headcount planning"),
+        h.p
+          .class(className(dataGridStyles.description))
+          .children("Editable worksheet · single-line cells · application-owned data"),
       ),
-      h.div(
-        [h.Class(className(dataGridStyles.formulaBar)), h.AriaLabel("Selected cell value")],
-        [
-          h.span(
-            [
-              h.Class(className(dataGridStyles.nameBox)),
-              h.DataAttribute("grid-cell-address", selection.address),
-            ],
-            [selection.address],
+      h.label.class(className(dataGridStyles.saveBehavior)).children(
+        "Save mode",
+        h.select
+          .class(className(dataGridStyles.select))
+          .attr("aria-label", "Save behavior")
+          .value(model.grid.editingMode)
+          .disabled(
+            model.grid.drafts.length > 0 ||
+              model.grid.activeEdit._tag === "Some" ||
+              model.grid.pendingSubmission._tag === "Some",
+          )
+          .on("change", ({ value: mode }) =>
+            Message.ChangedEditingMode({
+              mode: mode === "Immediate" ? "Immediate" : "Batch",
+            }),
+          )
+          .children(
+            h.option.attr("value", "Batch").children("Batch"),
+            h.option.attr("value", "Immediate").children("Immediate"),
           ),
-          h.span([h.Class(className(dataGridStyles.formulaIcon)), h.AriaHidden(true)], ["fx"]),
-          h.span(
-            [
-              h.Class(className(dataGridStyles.formulaValue)),
-              h.DataAttribute("grid-cell-value", selection.value),
-            ],
-            [selection.value],
-          ),
-        ],
       ),
-      DataGrid.view(
-        {
-          model: model.grid,
-          columns,
-          rows: model.rows,
-          getRowId: (person) => person.id,
-          toParentMessage: (message) => Message.GotGridMessage({ message }),
-          label: "Headcount planning worksheet",
-          rowHeight: 34,
-          appearance: "embedded",
-          showRowNumbers: true,
-          enableColumnReordering: true,
-          virtualization: { overscan: 4, initialViewportHeight: 700 },
-        },
-        h,
+      h.span
+        .class(className(dataGridStyles.rowCount))
+        .children(`${model.rows.length} rows × ${columns.length} columns`),
+    ),
+    h.div
+      .class(className(dataGridStyles.formulaBar))
+      .attr("aria-label", "Selected cell value")
+      .children(
+        h.span
+          .class(className(dataGridStyles.nameBox))
+          .attr("data-grid-cell-address", selection.address)
+          .children(selection.address),
+        h.span
+          .class(className(dataGridStyles.formulaIcon))
+          .attr("aria-hidden", "true")
+          .children("fx"),
+        h.span
+          .class(className(dataGridStyles.formulaValue))
+          .attr("data-grid-cell-value", selection.value)
+          .children(selection.value),
       ),
-      h.footer(
-        [h.Class(className(dataGridStyles.footer))],
-        [
-          h.span([h.Class(className(dataGridStyles.sheetTab))], ["Employees"]),
-          h.span([], ["Enter or F2 to edit · Shift+Arrow to select · ⌘/Ctrl+C or V to copy/paste"]),
-          h.span([], ["Ready"]),
-        ],
+    DataGrid.view(
+      {
+        model: model.grid,
+        columns,
+        rows: model.rows,
+        getRowId: (person) => person.id,
+        toParentMessage: (message) => Message.GotGridMessage({ message }),
+        label: "Headcount planning worksheet",
+        rowHeight: 34,
+        appearance: "embedded",
+        showRowNumbers: true,
+        enableColumnReordering: true,
+        virtualization: { overscan: 4, initialViewportHeight: 700 },
+      },
+      h,
+    ),
+    h.footer
+      .class(className(dataGridStyles.footer))
+      .children(
+        h.span.class(className(dataGridStyles.sheetTab)).children("Employees"),
+        h.span.children(
+          "Enter or F2 to edit · Shift+Arrow to select · ⌘/Ctrl+C or V to copy/paste",
+        ),
+        h.span.children("Ready"),
       ),
-    ],
   );
 };
 
-export const view = defineView<Model, Message>((model, h) => dataGridView(model, h));
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  dataGridView(model, h);

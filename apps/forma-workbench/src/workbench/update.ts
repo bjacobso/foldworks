@@ -1,28 +1,28 @@
-import { Option } from "effect";
-import { AskProposer } from "./propose-command.js";
-import { BeginRun, ResumeRun, AbortRun } from "./run-commands.js";
-import { selectedRoots } from "@foldworks/outliner";
-import { refactoring, type Proposal } from "./edits.js";
-import { PrepareEdit } from "./edit-commands.js";
 import { CodeEditor } from "@foldworks/code-editor";
-import { editSource, setPane, sourceAnalysis, sourceOperation } from "./source-update.js";
-import { Command, Update } from "foldkit";
-import { modifyFields } from "foldkit/struct";
-import { Outliner, type Policy } from "@foldworks/outliner";
-
+import { find, Outliner, selectedRoots, type Policy } from "@foldworks/outliner";
 import { ValueTree } from "@foldworks/ui";
-import { rowContaining } from "./rows.js";
+import { Command } from "effect/ui";
+
 import { completeAt, sourceOffsetAtRow } from "./adapter.js";
-import { find } from "@foldworks/outliner";
-import { valueRoot } from "./values.js";
-import { AnalyzeProgram, ScheduleAnalysis, LoadValue, ReleaseAnalysis } from "./commands.js";
-import { fromRows, toRows, sameRows } from "./document.js";
 import type { Analysis } from "./analysis.js";
+import { AnalyzeProgram, LoadValue, ReleaseAnalysis, ScheduleAnalysis } from "./commands.js";
+import { fromRows, sameRows, toRows } from "./document.js";
+import { PrepareEdit } from "./edit-commands.js";
+import { refactoring, type Proposal } from "./edits.js";
+import type { AnyCommand } from "./host-command.js";
 import type { FormaHost } from "./host.js";
 import { Message } from "./message.js";
 import type { Model } from "./model.js";
+import { AskProposer } from "./propose-command.js";
+import { rowContaining } from "./rows.js";
+import { AbortRun, BeginRun, ResumeRun } from "./run-commands.js";
+import { editSource, setPane, sourceAnalysis, sourceOperation } from "./source-update.js";
+import { valueRoot } from "./values.js";
 
-export type UpdateReturn = Update.Return<Model, Message, FormaHost>;
+export type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<AnyCommand<Message, FormaHost>>;
+}>;
 
 /** The resolved symbol under the caret, shared by the button and F12. */
 export const definitionAtCaret = (model: Model): string | undefined => {
@@ -48,15 +48,15 @@ export const definitionAtCaret = (model: Model): string | undefined => {
 /** The outline's rules. */
 export const policy: Policy = {};
 
-const foldOutliner = (model: Model, message: Outliner.Message): UpdateReturn =>
-  Update.foldChild({
-    update: (outline: Outliner.Model, event: Outliner.Message) =>
-      Outliner.update(outline, event, policy),
-    read: (parent: Model) => Option.some(parent.outline),
-    write: (parent: Model, outline: Outliner.Model) =>
-      modifyFields(parent, { outline: () => outline }),
-    toParentMessage: (event: Outliner.Message) => Message.GotOutlinerMessage({ message: event }),
-  })(model, message);
+const foldOutliner = (model: Model, message: Outliner.Message): UpdateReturn => {
+  const result = Outliner.update(model.outline, message, policy);
+  return {
+    model: { ...model, outline: result.model },
+    commands: (result.commands ?? []).map((command) =>
+      Command.map(command, (event) => Message.GotOutlinerMessage({ message: event })),
+    ),
+  };
+};
 
 /** Analyzes the outline's current revision now. */
 const analyze = (model: Model): UpdateReturn => ({
@@ -164,9 +164,9 @@ const applyProposal = (model: Model, proposal: Proposal): UpdateReturn => {
 };
 
 const updateModel = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
-    SetPrompt: ({ value }) => ({ model: { ...model, prompt: value } }),
-    AskAssistant: () => {
+  Message.match(message, {
+    SetPrompt: ({ value }): UpdateReturn => ({ model: { ...model, prompt: value } }),
+    AskAssistant: (): UpdateReturn => {
       if (
         model.analysis === null ||
         model.analysis.revision !== model.outline.revision ||
@@ -403,7 +403,7 @@ const updateModel = (model: Model, message: Message): UpdateReturn =>
         model: { ...model, valueTree: child.model },
         commands: [
           ...(child.commands ?? []).map((command) =>
-            Command.mapMessage(command, (event) => Message.GotValueMessage({ message: event })),
+            Command.map(command, (event) => Message.GotValueMessage({ message: event })),
           ),
           ...(child.outMessage === undefined || model.analysis?.valueSession == null
             ? []
@@ -501,27 +501,24 @@ const updateModel = (model: Model, message: Message): UpdateReturn =>
       }
       return followOutline(model, foldOutliner(model, event));
     },
-    LoadedProgram: ({ document, rows }) => {
+    LoadedProgram: ({ document, rows }): UpdateReturn => {
       const loaded = foldOutliner(
-        modifyFields(model, { failure: () => null }),
+        { ...model, failure: null },
         Outliner.Message.Load({ items: fromRows(rows) }),
       );
       // The document describes the outline's current revision.
-      return analyze(
-        modifyFields(loaded.model, {
-          document: () => ({ ...document, revision: loaded.model.outline.revision }),
-        }),
-      );
+      return analyze({
+        ...loaded.model,
+        document: { ...document, revision: loaded.model.outline.revision },
+      });
     },
-    FailedProgram: ({ reason }) => ({ model: modifyFields(model, { failure: () => reason }) }),
+    FailedProgram: ({ reason }): UpdateReturn => ({ model: { ...model, failure: reason } }),
     // Only the latest revision is analyzed; earlier requests were overtaken by typing.
-    AnalysisDue: ({ revision }) =>
+    AnalysisDue: ({ revision }): UpdateReturn =>
       revision === model.outline.revision ? analyze(model) : { model },
-    Analyzed: ({ analysis }) => received(model, analysis),
-    FailedAnalysis: ({ revision, reason }) =>
-      revision === model.outline.revision
-        ? { model: modifyFields(model, { failure: () => reason }) }
-        : { model },
+    Analyzed: ({ analysis }): UpdateReturn => received(model, analysis),
+    FailedAnalysis: ({ revision, reason }): UpdateReturn =>
+      revision === model.outline.revision ? { model: { ...model, failure: reason } } : { model },
   });
 
 /** Every editing route cancels a paused run and rejects subsequent replies for it. */

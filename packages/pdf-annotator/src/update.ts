@@ -1,8 +1,8 @@
 import { Effect, Option, Schema as S } from "effect";
-import { Command, Update } from "foldkit";
-import * as BrowserFile from "foldkit/file";
+import { Command } from "effect/ui";
+import { HtmlFiles } from "effect/ui/html";
 
-import { DragAndDrop, FileDrop } from "@foldkit/ui";
+import * as DragAndDrop from "./drag";
 import {
   annotationValueText,
   makeAnnotationDocument,
@@ -38,7 +38,10 @@ import {
   renderPdfPage,
 } from "./pdf";
 
-type UpdateReturn = Update.Return<Model, Message>;
+export type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+}>;
 
 // Typed PDF errors carry a `reason`; anything else falls back to its message.
 const failureReason = (error: unknown): string =>
@@ -73,27 +76,27 @@ const loadBytes = (name: string, bytes: Uint8Array) =>
     ),
   );
 
-const LoadPdfFile = Command.define("LoadPdfFile", {
-  args: { file: BrowserFile.File },
-  messages: [Message.CompletedLoadPdf, Message.FailedLoadPdf],
-  execute: ({ file }) =>
-    BrowserFile.readAsArrayBuffer(file).pipe(
-      Effect.flatMap((buffer) => loadBytes(BrowserFile.name(file), new Uint8Array(buffer))),
+const LoadPdfFile = Command.make(
+  "LoadPdfFile",
+  { args: { file: S.instanceOf(File) } },
+  ({ file }) =>
+    HtmlFiles.readAsBytes(file).pipe(
+      Effect.flatMap((bytes) => loadBytes(file.name, bytes)),
       Effect.catch((error) =>
         Effect.succeed(
           Message.FailedLoadPdf({
-            name: BrowserFile.name(file),
+            name: file.name,
             reason: failureReason(error),
           }),
         ),
       ),
     ),
-});
+);
 
-const LoadPdfUrl = Command.define("LoadPdfUrl", {
-  args: { url: S.String, name: S.String },
-  messages: [Message.CompletedLoadPdf, Message.FailedLoadPdf],
-  execute: ({ url, name }) =>
+const LoadPdfUrl = Command.make(
+  "LoadPdfUrl",
+  { args: { url: S.String, name: S.String } },
+  ({ url, name }) =>
     Effect.tryPromise({
       try: async () => {
         const response = await fetch(url);
@@ -112,12 +115,12 @@ const LoadPdfUrl = Command.define("LoadPdfUrl", {
         ),
       ),
     ),
-});
+);
 
-const RenderPage = Command.define("RenderPdfPage", {
-  args: { bytesBase64: S.String, page: S.Number },
-  messages: [Message.CompletedRenderPage, Message.FailedRenderPage],
-  execute: ({ bytesBase64, page }) =>
+const RenderPage = Command.make(
+  "RenderPdfPage",
+  { args: { bytesBase64: S.String, page: S.Number } },
+  ({ bytesBase64, page }) =>
     Effect.suspend(() => renderPdfPage(base64ToBytes(bytesBase64), page)).pipe(
       Effect.map((rendered) => Message.CompletedRenderPage(rendered)),
       Effect.catch((error) =>
@@ -128,19 +131,21 @@ const RenderPage = Command.define("RenderPdfPage", {
         ),
       ),
     ),
-});
+);
 
-const ResolveCanvasDrop = Command.define("ResolvePdfCanvasDrop", {
-  args: {
-    canvasId: S.String,
-    kind: BuiltInAnnotationKind,
-    clientX: S.Number,
-    clientY: S.Number,
-    pageWidth: S.Number,
-    pageHeight: S.Number,
+const ResolveCanvasDrop = Command.make(
+  "ResolvePdfCanvasDrop",
+  {
+    args: {
+      canvasId: S.String,
+      kind: BuiltInAnnotationKind,
+      clientX: S.Number,
+      clientY: S.Number,
+      pageWidth: S.Number,
+      pageHeight: S.Number,
+    },
   },
-  messages: [Message.CompletedCanvasDrop],
-  execute: ({ canvasId, kind, clientX, clientY, pageWidth, pageHeight }) =>
+  ({ canvasId, kind, clientX, clientY, pageWidth, pageHeight }) =>
     Effect.sync(() => {
       const canvas = document.querySelector<HTMLElement>(
         `[data-pdf-canvas-id="${CSS.escape(canvasId)}"]`,
@@ -155,17 +160,19 @@ const ResolveCanvasDrop = Command.define("ResolvePdfCanvasDrop", {
         y: clamp((clientY - rect.top) / rect.height, 0, 1) * pageHeight,
       });
     }),
-});
+);
 
-const ExportPdf = Command.define("ExportAnnotatedPdf", {
-  args: {
-    bytesBase64: S.String,
-    annotations: S.Array(Annotation),
-    deletedFieldNames: S.Array(S.String),
-    sourceName: S.String,
+const ExportPdf = Command.make(
+  "ExportAnnotatedPdf",
+  {
+    args: {
+      bytesBase64: S.String,
+      annotations: S.Array(Annotation),
+      deletedFieldNames: S.Array(S.String),
+      sourceName: S.String,
+    },
   },
-  messages: [Message.CompletedExport],
-  execute: ({ bytesBase64, annotations, deletedFieldNames, sourceName }) =>
+  ({ bytesBase64, annotations, deletedFieldNames, sourceName }) =>
     Effect.suspend(() =>
       exportAnnotatedPdf(base64ToBytes(bytesBase64), annotations, sourceName, {
         deletedFieldNames,
@@ -189,12 +196,12 @@ const ExportPdf = Command.define("ExportAnnotatedPdf", {
         ),
       ),
     ),
-});
+);
 
-const DownloadJson = Command.define("DownloadPdfAnnotationsJson", {
-  args: { sourceName: S.String, json: S.String },
-  messages: [Message.CompletedJsonDownload],
-  execute: ({ sourceName, json }) =>
+const DownloadJson = Command.make(
+  "DownloadPdfAnnotationsJson",
+  { args: { sourceName: S.String, json: S.String } },
+  ({ sourceName, json }) =>
     Effect.sync(() => {
       const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
       const anchor = document.createElement("a");
@@ -204,7 +211,7 @@ const DownloadJson = Command.define("DownloadPdfAnnotationsJson", {
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
       return Message.CompletedJsonDownload();
     }),
-});
+);
 
 const updateAnnotation = (
   model: Model,
@@ -279,8 +286,8 @@ const updateDrag = (model: Model, childMessage: DragAndDrop.Message): UpdateRetu
   if (childMessage._tag === "MovedPointer") {
     next = {
       ...next,
-      lastPointerScreenX: childMessage.screenX,
-      lastPointerScreenY: childMessage.screenY,
+      lastPointerScreenX: childMessage.clientX,
+      lastPointerScreenY: childMessage.clientY,
       lastPointerClientX: childMessage.clientX,
       lastPointerClientY: childMessage.clientY,
     };
@@ -289,7 +296,6 @@ const updateDrag = (model: Model, childMessage: DragAndDrop.Message): UpdateRetu
       (previousDrag._tag === "Pending" || previousDrag._tag === "Dragging") &&
       model.document._tag === "Ready"
     ) {
-      const origin = previousDrag.origin;
       const readyDocument = model.document;
       const displayWidth = CANVAS_WIDTH * model.zoom;
       const displayHeight =
@@ -299,8 +305,9 @@ const updateDrag = (model: Model, childMessage: DragAndDrop.Message): UpdateRetu
           annotation,
           next.moveState._tag === "Moving" ? next.moveState.originX : annotation.rect.x,
           next.moveState._tag === "Moving" ? next.moveState.originY : annotation.rect.y,
-          ((childMessage.screenX - origin.screenX) * readyDocument.pageWidth) / displayWidth,
-          ((childMessage.screenY - origin.screenY) * readyDocument.pageHeight) / displayHeight,
+          ((childMessage.clientX - previousDrag.originX) * readyDocument.pageWidth) / displayWidth,
+          ((childMessage.clientY - previousDrag.originY) * readyDocument.pageHeight) /
+            displayHeight,
           readyDocument.pageWidth,
           readyDocument.pageHeight,
         ),
@@ -336,7 +343,7 @@ const updateDrag = (model: Model, childMessage: DragAndDrop.Message): UpdateRetu
       return {
         model: { ...next, moveState: MoveState.Idle() },
         commands: [
-          ResolveCanvasDrop({
+          ResolveCanvasDrop.make({
             canvasId: model.id,
             kind,
             clientX: model.lastPointerClientX,
@@ -353,25 +360,14 @@ const updateDrag = (model: Model, childMessage: DragAndDrop.Message): UpdateRetu
       announcement: "Annotation moved.",
     };
   }
-  return result.commands === undefined
-    ? { model: next }
-    : {
-        model: next,
-        commands: result.commands.map((command) =>
-          Command.mapMessage(command, (message) => Message.GotDragMessage({ message })),
-        ),
-      };
+  return { model: next };
 };
 
-const updateFileDrop = (model: Model, childMessage: FileDrop.Message): UpdateReturn => {
-  const result = FileDrop.update(model.fileDrop, childMessage);
-  const next = { ...model, fileDrop: result.model };
-  if (result.outMessage?._tag !== "ReceivedFiles") return { model: next };
-  const file = result.outMessage.files[0];
+const handleSelectedPdfFile = (model: Model, file: File): UpdateReturn => {
   if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
     return {
       model: {
-        ...next,
+        ...model,
         document: DocumentState.Failed({ name: file.name, reason: "Choose a PDF file." }),
         announcement: "The selected file is not a PDF.",
       },
@@ -380,7 +376,7 @@ const updateFileDrop = (model: Model, childMessage: FileDrop.Message): UpdateRet
   if (file.size > 25 * 1024 * 1024) {
     return {
       model: {
-        ...next,
+        ...model,
         document: DocumentState.Failed({
           name: file.name,
           reason: "PDF files must be smaller than 25 MB.",
@@ -391,14 +387,14 @@ const updateFileDrop = (model: Model, childMessage: FileDrop.Message): UpdateRet
   }
   return {
     model: {
-      ...next,
+      ...model,
       document: DocumentState.Loading({ name: file.name }),
       annotations: model.useInitialAnnotationsOnLoad ? model.annotations : [],
       deletedPdfFieldNames: [],
       selectedAnnotationId: Option.none(),
       announcement: `Loading ${file.name}.`,
     },
-    commands: [LoadPdfFile({ file })],
+    commands: [LoadPdfFile.make({ file })],
   };
 };
 
@@ -421,9 +417,25 @@ const documentJson = (model: Model): string =>
   serializeAnnotationDocument(makeAnnotationDocument(model.annotations, model.documentMetadata));
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
-    GotDragMessage: ({ message: childMessage }) => updateDrag(model, childMessage),
-    GotFileDropMessage: ({ message: childMessage }) => updateFileDrop(model, childMessage),
+  Message.match(message, {
+    GotDragMessage: ({ message: childMessage }): UpdateReturn => updateDrag(model, childMessage),
+    SelectedPdfFile: ({ file }): UpdateReturn => handleSelectedPdfFile(model, file),
+    RejectedPdfFile: ({ name, reason }): UpdateReturn => ({
+      model: {
+        ...model,
+        document: DocumentState.Failed({
+          name,
+          reason:
+            reason === "file-too-large"
+              ? "PDF files must be smaller than 25 MB."
+              : "Choose a PDF file.",
+        }),
+        announcement:
+          reason === "file-too-large"
+            ? "The selected PDF is too large."
+            : "The selected file is not a PDF.",
+      },
+    }),
     ClickedLoadSample: () =>
       Option.match(model.sampleUrl, {
         onNone: () => ({ model }),
@@ -436,7 +448,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
             selectedAnnotationId: Option.none(),
             announcement: "Loading the sample PDF.",
           },
-          commands: [LoadPdfUrl({ url, name: "foldworks-sample.pdf" })],
+          commands: [LoadPdfUrl.make({ url, name: "foldworks-sample.pdf" })],
         }),
       }),
     CompletedLoadPdf: (loaded) => {
@@ -461,7 +473,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           selectedAnnotationId: Option.none(),
           nextId: annotations.length + 1,
           isRenderingPage: false,
-          exportStatus: "Idle",
+          exportStatus: "Idle" as const,
           jsonDraft: "",
           jsonError: "",
           announcement: `${loaded.name} loaded with ${loaded.pageCount} pages and ${annotations.length} annotation${annotations.length === 1 ? "" : "s"}.`,
@@ -487,7 +499,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           selectedAnnotationId: Option.none(),
           announcement: `Loading page ${target}.`,
         },
-        commands: [RenderPage({ bytesBase64: model.document.bytesBase64, page: target })],
+        commands: [RenderPage.make({ bytesBase64: model.document.bytesBase64, page: target })],
       };
     },
     CompletedRenderPage: ({ page, pageWidth, pageHeight, previewDataUrl }) =>
@@ -813,7 +825,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     ClickedDownloadJson: () => ({
       model: { ...model, announcement: "Annotation JSON downloaded." },
       commands: [
-        DownloadJson({
+        DownloadJson.make({
           sourceName: model.document._tag === "Ready" ? model.document.name : "document",
           json: documentJson(model),
         }),
@@ -826,11 +838,11 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         : {
             model: {
               ...model,
-              exportStatus: "Exporting",
+              exportStatus: "Exporting" as const,
               announcement: "Creating the annotated PDF.",
             },
             commands: [
-              ExportPdf({
+              ExportPdf.make({
                 bytesBase64: model.document.bytesBase64,
                 annotations: model.annotations,
                 deletedFieldNames: model.deletedPdfFieldNames,
@@ -841,7 +853,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     CompletedExport: ({ succeeded, reason }) => ({
       model: {
         ...model,
-        exportStatus: succeeded ? "Complete" : "Failed",
+        exportStatus: succeeded ? ("Complete" as const) : ("Failed" as const),
         announcement: succeeded
           ? `Annotated PDF downloaded.${reason === "" ? "" : ` ${reason}`}`
           : `The PDF could not be created. ${reason}`,

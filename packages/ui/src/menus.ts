@@ -1,13 +1,14 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { catalogStyles as styles } from "./catalog.styles";
-import { styledAttrs, type Children, type StyledConfig } from "./catalog.shared";
-import { sxAttrs } from "./sx";
+import { applyStyled, type Children, type StyledConfig } from "./catalog.shared";
+import { appendInlineStyle, applySx } from "./sx";
 
 export type MenuItem<Message> = Readonly<{
   id: string;
   label: string;
-  media?: Html;
+  media?: View.Input<Message>;
   shortcut?: string;
   isDisabled?: boolean;
   isDestructive?: boolean;
@@ -21,120 +22,161 @@ export type MenuGroup<Message> = Readonly<{
 
 const menuContent = <Message>(
   groups: ReadonlyArray<MenuGroup<Message>>,
-  h: HtmlBuilder<Message>,
-): Html => h.div([...sxAttrs(h, styles.floating), h.Role("menu")], groups.flatMap((group) => [
-  ...(group.label === undefined ? [] : [h.div([...sxAttrs(h, styles.menuLabel), h.Role("presentation")], [group.label])]),
-  h.div([h.Role("group")], group.items.map((item) => h.button([
-    ...sxAttrs(h, styles.menuItem, styles.focusable),
-    h.Type("button"),
-    h.Role("menuitem"),
-    h.Disabled(item.isDisabled === true),
-    h.OnClick(item.onSelect),
-    h.DataAttribute("menu-item-id", item.id),
-    ...(item.isDestructive === true ? [h.Style({ color: "var(--destructive)" })] : []),
-  ], [
-    ...(item.media === undefined ? [] : [item.media]),
-    item.label,
-    ...(item.shortcut === undefined ? [] : [h.span([h.Style({ marginLeft: "auto", opacity: "0.65" })], [item.shortcut])]),
-  ]))),
-]));
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applySx(styles.floating))
+    .attr("role", "menu")
+    .children(
+      ...groups.flatMap((group) => [
+        ...(group.label === undefined
+          ? []
+          : [
+              h.div
+                .pipe(applySx(styles.menuLabel))
+                .attr("role", "presentation")
+                .children(group.label),
+            ]),
+        h.div.attr("role", "group").children(
+          ...group.items.map((item) => {
+            let btn = h.button
+              .pipe(applySx(styles.menuItem, styles.focusable))
+              .attr("type", "button")
+              .attr("role", "menuitem")
+              .disabled(item.isDisabled === true)
+              .on("click", item.onSelect)
+              .attr("data-menu-item-id", item.id);
+            if (item.isDestructive === true) {
+              btn = appendInlineStyle(btn, { color: "var(--destructive)" });
+            }
+            return btn.children(
+              ...(item.media === undefined ? [] : [item.media]),
+              item.label,
+              ...(item.shortcut === undefined
+                ? []
+                : [h.span.style({ marginLeft: "auto", opacity: "0.65" }).children(item.shortcut)]),
+            );
+          }),
+        ),
+      ]),
+    );
 
-type MenuConfig<Message> = StyledConfig<Message> & Readonly<{
-  id: string;
-  trigger: Children;
-  groups: ReadonlyArray<MenuGroup<Message>>;
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => Message;
-  ariaLabel?: string;
-}>;
+type MenuConfig<Message> = StyledConfig<Message> &
+  Readonly<{
+    id: string;
+    trigger: Children<Message>;
+    groups: ReadonlyArray<MenuGroup<Message>>;
+    isOpen: boolean;
+    onOpenChange: (isOpen: boolean) => Message;
+    ariaLabel?: string;
+  }>;
 
 const dropdownMenu = <Message>(
   config: MenuConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(styledAttrs(config, h), [
-  h.button([
-    ...sxAttrs(h, styles.toggle, styles.focusable),
-    h.Type("button"),
-    h.AriaHasPopup("menu"),
-    h.AriaExpanded(config.isOpen),
-    h.AriaControls(`${config.id}-menu`),
-    h.OnClick(config.onOpenChange(!config.isOpen)),
-  ], config.trigger),
-  ...(config.isOpen
-    ? [h.div([h.Id(`${config.id}-menu`), ...(config.ariaLabel === undefined ? [] : [h.AriaLabel(config.ariaLabel)])], [menuContent(config.groups, h)])]
-    : []),
-]);
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(applyStyled(config)).children(
+    h.button
+      .pipe(applySx(styles.toggle, styles.focusable))
+      .attr("type", "button")
+      .attr("aria-haspopup", "menu")
+      .attr("aria-expanded", `${config.isOpen}`)
+      .attr("aria-controls", `${config.id}-menu`)
+      .on("click", config.onOpenChange(!config.isOpen))
+      .children(...config.trigger),
+    ...(config.isOpen
+      ? [
+          (config.ariaLabel === undefined
+            ? h.div.id(`${config.id}-menu`)
+            : h.div.id(`${config.id}-menu`).attr("aria-label", config.ariaLabel)
+          ).children(menuContent(config.groups, h)),
+        ]
+      : []),
+  );
 
 const contextMenu = <Message>(
-  config: StyledConfig<Message> & Readonly<{
-    id: string;
-    children: Children;
-    groups: ReadonlyArray<MenuGroup<Message>>;
-    isOpen: boolean;
-    onOpen: Message;
-  }>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(
-  [...styledAttrs(config, h), h.OnContextMenu(config.onOpen), h.AriaHasPopup("menu")],
-  [
-    ...config.children,
-    ...(config.isOpen ? [menuContent(config.groups, h)] : []),
-  ],
-);
-
-const menubar = <Message>(
-  config: StyledConfig<Message> & Readonly<{
-    menus: ReadonlyArray<Readonly<{
+  config: StyledConfig<Message> &
+    Readonly<{
       id: string;
-      label: string;
+      children: Children<Message>;
       groups: ReadonlyArray<MenuGroup<Message>>;
       isOpen: boolean;
-      onToggle: Message;
-    }>>;
-    ariaLabel?: string;
-  }>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(
-  [...styledAttrs(config, h, styles.inset, styles.group), h.Role("menubar"), h.AriaLabel(config.ariaLabel ?? "Application menu")],
-  config.menus.map((menu) => h.div([], [
-    h.button([
-      ...sxAttrs(h, styles.menuItem, styles.focusable),
-      h.Type("button"),
-      h.Role("menuitem"),
-      h.AriaHasPopup("menu"),
-      h.AriaExpanded(menu.isOpen),
-      h.OnClick(menu.onToggle),
-    ], [menu.label]),
-    ...(menu.isOpen ? [menuContent(menu.groups, h)] : []),
-  ])),
-);
+      onOpen: Message;
+    }>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyStyled(config))
+    .on("contextmenu", config.onOpen, { preventDefault: true })
+    .attr("aria-haspopup", "menu")
+    .children(...config.children, ...(config.isOpen ? [menuContent(config.groups, h)] : []));
+
+const menubar = <Message>(
+  config: StyledConfig<Message> &
+    Readonly<{
+      menus: ReadonlyArray<
+        Readonly<{
+          id: string;
+          label: string;
+          groups: ReadonlyArray<MenuGroup<Message>>;
+          isOpen: boolean;
+          onToggle: Message;
+        }>
+      >;
+      ariaLabel?: string;
+    }>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyStyled(config, styles.inset, styles.group))
+    .attr("role", "menubar")
+    .attr("aria-label", config.ariaLabel ?? "Application menu")
+    .children(
+      ...config.menus.map((menu) =>
+        h.div.children(
+          h.button
+            .pipe(applySx(styles.menuItem, styles.focusable))
+            .attr("type", "button")
+            .attr("role", "menuitem")
+            .attr("aria-haspopup", "menu")
+            .attr("aria-expanded", `${menu.isOpen}`)
+            .on("click", menu.onToggle)
+            .children(menu.label),
+          ...(menu.isOpen ? [menuContent(menu.groups, h)] : []),
+        ),
+      ),
+    );
 
 type CommandItem<Message> = Readonly<{
   id: string;
   label: string;
   group?: string;
   keywords?: ReadonlyArray<string>;
-  media?: Html;
+  media?: View.Input<Message>;
   isDisabled?: boolean;
   onSelect: Message;
 }>;
 
 /** @deprecated Use Stateful.Command for keyboard selection and fuzzy search. */
 const command = <Message>(
-  config: StyledConfig<Message> & Readonly<{
-    query: string;
-    items: ReadonlyArray<CommandItem<Message>>;
-    onQueryChange: (query: string) => Message;
-    placeholder?: string;
-    emptyLabel?: string;
-    ariaLabel?: string;
-  }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  config: StyledConfig<Message> &
+    Readonly<{
+      query: string;
+      items: ReadonlyArray<CommandItem<Message>>;
+      onQueryChange: (query: string) => Message;
+      placeholder?: string;
+      emptyLabel?: string;
+      ariaLabel?: string;
+    }>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const normalizedQuery = config.query.trim().toLocaleLowerCase();
-  const visibleItems = config.items.filter((item) =>
-    normalizedQuery === "" || [item.label, ...(item.keywords ?? [])]
-      .some((value) => value.toLocaleLowerCase().includes(normalizedQuery)),
+  const visibleItems = config.items.filter(
+    (item) =>
+      normalizedQuery === "" ||
+      [item.label, ...(item.keywords ?? [])].some((value) =>
+        value.toLocaleLowerCase().includes(normalizedQuery),
+      ),
   );
   const groups = visibleItems.reduce((accumulator, item) => {
     const group = item.group ?? "Commands";
@@ -142,61 +184,81 @@ const command = <Message>(
     accumulator.set(group, [...entries, item]);
     return accumulator;
   }, new Map<string, ReadonlyArray<CommandItem<Message>>>());
-  return h.div(
-    [...styledAttrs(config, h, styles.surface, styles.command), h.Role("combobox"), h.AriaLabel(config.ariaLabel ?? "Command menu")],
-    [
-      h.input([
-        ...sxAttrs(h, styles.control, styles.focusable),
-        h.Value(config.query),
-        h.Placeholder(config.placeholder ?? "Type a command or search…"),
-        h.AriaAutocomplete("list"),
-        h.OnInput(config.onQueryChange),
-      ]),
-      h.div([...sxAttrs(h, styles.commandList), h.Role("listbox")], visibleItems.length === 0
-        ? [h.div(sxAttrs(h, styles.description), [config.emptyLabel ?? "No results found."])]
-        : [...groups.entries()].flatMap(([group, items]) => [
-            h.div(sxAttrs(h, styles.menuLabel), [group]),
-            h.div([h.Role("group"), h.AriaLabel(group)], items.map((item) => h.button([
-              ...sxAttrs(h, styles.menuItem, styles.focusable),
-              h.Type("button"),
-              h.Role("option"),
-              h.Disabled(item.isDisabled === true),
-              h.OnClick(item.onSelect),
-              h.DataAttribute("command-item-id", item.id),
-            ], [...(item.media === undefined ? [] : [item.media]), item.label]))),
-          ])),
-    ],
-  );
+  return h.div
+    .pipe(applyStyled(config, styles.surface, styles.command))
+    .attr("role", "combobox")
+    .attr("aria-label", config.ariaLabel ?? "Command menu")
+    .children(
+      h.input
+        .pipe(applySx(styles.control, styles.focusable))
+        .value(config.query)
+        .attr("placeholder", config.placeholder ?? "Type a command or search…")
+        .attr("aria-autocomplete", "list")
+        .on("input", ({ value }) => config.onQueryChange(value)),
+      h.div
+        .pipe(applySx(styles.commandList))
+        .attr("role", "listbox")
+        .children(
+          ...(visibleItems.length === 0
+            ? [
+                h.div
+                  .pipe(applySx(styles.description))
+                  .children(config.emptyLabel ?? "No results found."),
+              ]
+            : [...groups.entries()].flatMap(([group, items]) => [
+                h.div.pipe(applySx(styles.menuLabel)).children(group),
+                h.div
+                  .attr("role", "group")
+                  .attr("aria-label", group)
+                  .children(
+                    ...items.map((item) =>
+                      h.button
+                        .pipe(applySx(styles.menuItem, styles.focusable))
+                        .attr("type", "button")
+                        .attr("role", "option")
+                        .disabled(item.isDisabled === true)
+                        .on("click", item.onSelect)
+                        .attr("data-command-item-id", item.id)
+                        .children(...(item.media === undefined ? [] : [item.media]), item.label),
+                    ),
+                  ),
+              ])),
+        ),
+    );
 };
 
 const combobox = <Message, Value extends string>(
-  config: StyledConfig<Message> & Readonly<{
-    id: string;
-    value: Value | "";
-    options: ReadonlyArray<Readonly<{ value: Value; label: string }>>;
-    onChange: (value: string) => Message;
-    placeholder?: string;
-    ariaLabel: string;
-    isDisabled?: boolean;
-  }>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(styledAttrs(config, h), [
-  h.input([
-    ...sxAttrs(h, styles.control, styles.focusable),
-    h.Id(config.id),
-    h.Value(config.value),
-    h.Placeholder(config.placeholder ?? "Search…"),
-    h.AriaLabel(config.ariaLabel),
-    h.Attribute("list", `${config.id}-options`),
-    h.Attribute("autocomplete", "off"),
-    h.Disabled(config.isDisabled === true),
-    h.OnInput(config.onChange),
-  ]),
-  h.datalist([h.Id(`${config.id}-options`)], config.options.map((option) => h.option([
-    h.Value(option.value),
-    h.Attribute("label", option.label),
-  ]))),
-]);
+  config: StyledConfig<Message> &
+    Readonly<{
+      id: string;
+      value: Value | "";
+      options: ReadonlyArray<Readonly<{ value: Value; label: string }>>;
+      onChange: (value: string) => Message;
+      placeholder?: string;
+      ariaLabel: string;
+      isDisabled?: boolean;
+    }>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(applyStyled(config)).children(
+    h.input
+      .pipe(applySx(styles.control, styles.focusable))
+      .id(config.id)
+      .value(config.value)
+      .attr("placeholder", config.placeholder ?? "Search…")
+      .attr("aria-label", config.ariaLabel)
+      .attr("list", `${config.id}-options`)
+      .attr("autocomplete", "off")
+      .disabled(config.isDisabled === true)
+      .on("input", ({ value }) => config.onChange(value)),
+    h.datalist
+      .id(`${config.id}-options`)
+      .children(
+        ...config.options.map((option) =>
+          h.option.attr("value", option.value).attr("label", option.label),
+        ),
+      ),
+  );
 
 export const Combobox = { view: combobox } as const;
 export const Command = { view: command } as const;

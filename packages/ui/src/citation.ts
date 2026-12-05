@@ -1,103 +1,114 @@
-import type { HtmlBuilder } from "foldkit/html";
-import { citationStyles } from "./citation.styles";
-import { slotAttrs, type Children, type StyledConfig, type WithSlotProps } from "./catalog.shared";
-import * as Tooltip from "./stateful/tooltip";
-import * as Popover from "./stateful/popover";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-/** Citation previews use the existing tooltip model, messages, and reducer. */
-export { Model, Message, OutMessage, init, update, view } from "./stateful/tooltip";
+import { applySlot, type Children, type StyledConfig, type WithSlotProps } from "./catalog.shared";
+import { citationStyles } from "./citation.styles";
+import type * as Layer from "./stateful/layer";
+import * as Popover from "./stateful/popover";
+import * as Tooltip from "./stateful/tooltip";
+import { applySx } from "./sx";
+
 export type Slot = Tooltip.Slot;
-export type ViewConfig<Message> = StyledConfig<Message> &
+
+export type ViewConfig<Message, R = never> = StyledConfig<Message> &
   WithSlotProps<Message, Slot> &
   Readonly<{
+    key?: string;
+    open: boolean;
     label: string | number;
-    preview: string | Children;
+    preview: string | Children<Message, R>;
     ariaLabel?: string;
     variant?: "superscript" | "chip";
+    delay?: number;
+    closeDelay?: number;
     onActivate: Message;
-    anchor?: Tooltip.AnchorConfig;
+    onOpen?: () => Message | undefined;
+    onClose?: () => Message | undefined;
+    anchor?: Layer.PositionerOptions;
   }>;
 
-/** Pass these inputs to `h.submodel({ view: Citation.view, ... })`. */
-export const styledViewInputs = <Message>(
-  config: ViewConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Tooltip.ViewInputs =>
-  Tooltip.styledViewInputs(
+/** Citation marker with a hover/focus preview backed by `Stateful.Tooltip`. */
+export const view = <Message, R = never>(
+  config: ViewConfig<Message, R>,
+  h: Html.H<Message>,
+): View.Content<Message, R> => {
+  const { ariaLabel, label, preview, variant, onActivate, ...rest } = config;
+  return Tooltip.view(
     {
-      ...config,
-      trigger: [String(config.label)],
-      label: config.preview,
-      ariaLabel: config.ariaLabel ?? `Open citation ${config.label}`,
-      renderTrigger: (attributes, children) =>
-        h.button(
-          [
-            ...attributes,
-            h.Type("button"),
-            h.DataAttribute("citation", String(config.label)),
-            h.OnClick(config.onActivate),
-            ...slotAttrs(
+      ...rest,
+      describesTrigger: true,
+      trigger: [String(label)],
+      label: preview,
+      renderTrigger: (triggerPart, children, h) =>
+        triggerPart(h.button)
+          .attr("type", "button")
+          .attr("aria-label", ariaLabel ?? `Open citation ${label}`)
+          .attr("data-citation", String(label))
+          .on("click", onActivate)
+          .pipe(
+            applySlot(
               config.slotProps?.trigger,
-              h,
               citationStyles.marker,
-              config.variant === "chip" ? citationStyles.chip : citationStyles.superscript,
+              variant === "chip" ? citationStyles.chip : citationStyles.superscript,
             ),
-          ],
-          children,
-        ),
+          )
+          .children(...children),
     },
     h,
   );
+};
 
-export type PopoverConfig<Message> = StyledConfig<Message> &
+export type PopoverConfig<Message, R = never> = StyledConfig<Message> &
   WithSlotProps<Message, Popover.Slot> &
   Readonly<{
+    key?: string;
+    open: boolean;
     label: string | number;
-    preview: Children;
+    preview: Children<Message, R>;
     ariaLabel?: string;
     variant?: "superscript" | "chip";
     onActivate: Message;
     activateLabel?: string;
-    anchor?: Popover.AnchorConfig;
+    onOpen?: (triggerId: string | null, reason: Popover.OpenReason) => Message | undefined;
+    onClose?: (reason: Popover.DismissReason) => Message | undefined;
+    anchor?: Layer.PositionerOptions;
   }>;
 
-/** Interactive preview: use Stateful.Popover's model/view; activation is a separate source button. */
-export const popoverViewInputs = <Message>(
-  config: PopoverConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Popover.ViewInputs =>
-  Popover.styledViewInputs(
+/** Interactive preview backed by `Stateful.Popover`; activation is a separate source button. */
+export const popoverView = <Message, R = never>(
+  config: PopoverConfig<Message, R>,
+  h: Html.H<Message>,
+): View.Content<Message, R> => {
+  const { label, preview, ariaLabel, variant, onActivate, activateLabel, ...rest } = config;
+  return Popover.view(
     {
-      ...config,
-      trigger: [String(config.label)],
-      ariaLabel: config.ariaLabel ?? `Citation ${config.label}`,
+      ...rest,
+      trigger: [String(label)],
+      ariaLabel: ariaLabel ?? `Citation ${label}`,
       slotProps: {
         ...config.slotProps,
         trigger: {
           ...config.slotProps?.trigger,
-          attributes: [
-            ...(config.slotProps?.trigger?.attributes ?? []),
-            h.DataAttribute("citation", String(config.label)),
-            ...slotAttrs(
-              undefined,
-              h,
-              citationStyles.marker,
-              config.variant === "chip" ? citationStyles.chip : citationStyles.superscript,
-            ),
+          attrs: {
+            "data-citation": String(label),
+            ...config.slotProps?.trigger?.attrs,
+          },
+          sx: [
+            citationStyles.marker,
+            variant === "chip" ? citationStyles.chip : citationStyles.superscript,
+            config.slotProps?.trigger?.sx,
           ],
         },
       },
       content: [
-        ...config.preview,
-        h.button(
-          [
-            h.Type("button"),
-            h.OnClick(config.onActivate),
-            ...slotAttrs(undefined, h, citationStyles.marker),
-          ],
-          [config.activateLabel ?? "Open source"],
-        ),
+        ...preview,
+        h.button
+          .attr("type", "button")
+          .on("click", onActivate)
+          .pipe(applySx(citationStyles.marker))
+          .children(activateLabel ?? "Open source"),
       ],
     },
     h,
   );
+};

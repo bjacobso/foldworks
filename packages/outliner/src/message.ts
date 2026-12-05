@@ -1,12 +1,12 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 import { CompletionItem } from "@foldworks/text-intelligence";
 
 import { Action } from "./keymap";
 import { DropTarget, Mode } from "./model";
 import { Items } from "./outline";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   /** A resolved key press. `start`/`end` are the caret; `goalX` is its horizontal position. */
   Pressed: { action: Action, id: S.String, start: S.Number, end: S.Number, goalX: S.Number },
   /** `time` is the event timestamp, used to group typing into undo steps. */

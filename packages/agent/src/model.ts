@@ -1,5 +1,4 @@
 import { Schema as S } from "effect";
-import { Stateful } from "@foldworks/ui";
 
 import { Segment } from "./protocol";
 
@@ -84,7 +83,7 @@ export const Model = S.Struct({
   draft: S.String,
   selectedModel: S.String,
   defaultModel: S.String,
-  modelPicker: Stateful.Select.Model,
+  isModelPickerOpen: S.Boolean,
   runState: RunState,
   nextRunNumber: S.Int,
   isFollowing: S.Boolean,
@@ -107,7 +106,7 @@ export const init = ({ id, selectedModel }: InitConfig): Model => ({
   draft: "",
   selectedModel,
   defaultModel: selectedModel,
-  modelPicker: Stateful.Select.init({ id: `${id}-model-picker`, isAnimated: true }),
+  isModelPickerOpen: false,
   runState: { _tag: "Idle" },
   nextRunNumber: 1,
   isFollowing: true,
@@ -123,13 +122,13 @@ export const isActive = (model: Model): boolean =>
 
 export const transcriptId = (model: Model): string => `${model.id}-transcript`;
 
-export const turnElementId = (model: Model, turnId: string): string =>
-  `${model.id}-turn-${turnId}`;
+export const turnElementId = (model: Model, turnId: string): string => `${model.id}-turn-${turnId}`;
 
-export const turnText = (turn: Turn): string => turn.parts
-  .filter((part): part is TextPart => part._tag === "Text")
-  .map((part) => part.text)
-  .join("\n\n");
+export const turnText = (turn: Turn): string =>
+  turn.parts
+    .filter((part): part is TextPart => part._tag === "Text")
+    .map((part) => part.text)
+    .join("\n\n");
 
 export const latestUserPrompt = (model: Model): string => {
   for (let index = model.transcript.length - 1; index >= 0; index -= 1) {

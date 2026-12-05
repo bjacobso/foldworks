@@ -1,6 +1,4 @@
-import { Option } from "effect";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
+import { View } from "effect/ui";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,6 +8,7 @@ import {
   type TreeDiffNode,
   type TreeDiffRow,
 } from "./tree-diff";
+import { findAll, render, text } from "./view.test.helpers";
 
 const node = (
   id: string,
@@ -117,13 +116,9 @@ describe("TreeDiff view", () => {
         node("n", "new"),
       ]),
     ];
-    const html = TreeDiff.view(
-      { label: "Proposed change", before: flow, after },
-      inertHtml as unknown as HtmlBuilder<never>,
-    );
-    if (html === null) throw new Error("Expected diff HTML");
-    expect(Scene.textContent(Option.getOrThrow(Scene.find(html, "p")))).toBe("1 added");
-    expect(Scene.findAll(html, "li").map((row) => Scene.textContent(row))).toEqual([
+    const html = render((h) => TreeDiff.view({ label: "Proposed change", before: flow, after }, h));
+    expect(text(html, "p")).toBe("1 added");
+    expect(findAll(html, "li").map((row) => View.textOf(row))).toEqual([
       "workflow",
       "⋯ 4 unchanged",
       "e",
@@ -149,14 +144,8 @@ describe("TreeDiff view", () => {
   it("counts a node that moved and was edited as both", () => {
     const before = [node("w", "workflow", [node("b"), node("y")])];
     const after = [node("w", "workflow", [node("y", "y", [node("b", "B!")])])];
-    const html = TreeDiff.view(
-      { label: "Change", before, after },
-      inertHtml as unknown as HtmlBuilder<never>,
-    );
-    if (html === null) throw new Error("Expected diff HTML");
-    expect(Scene.textContent(Option.getOrThrow(Scene.find(html, "p")))).toBe("1 moved · 1 edited");
-    expect(Scene.textContent(Option.getOrThrow(Scene.find(html, '[data-status="Moved"]')))).toBe(
-      "→B!was b (moved and edited)",
-    );
+    const html = render((h) => TreeDiff.view({ label: "Change", before, after }, h));
+    expect(text(html, "p")).toBe("1 moved · 1 edited");
+    expect(text(html, '[data-status="Moved"]')).toBe("→B!was b (moved and edited)");
   });
 });

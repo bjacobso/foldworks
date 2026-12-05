@@ -1,5 +1,4 @@
-import { Option } from "effect";
-import { Update } from "foldkit";
+import { Command } from "effect/ui";
 import { CodeEditor } from "@foldworks/code-editor";
 import { Tree, Workspace } from "@foldworks/ui";
 import { Message } from "./message";
@@ -15,29 +14,50 @@ import {
   tokens,
 } from "./environment";
 
-type Result = Update.Return<Model, Message>;
-const foldNavigator = Update.foldChild({
-  update: Workspace.update,
-  read: (model: Model) => Option.some(model.navigator),
-  write: (model, navigator) => ({ ...model, navigator }),
-  toParentMessage: (message) => Message.Navigator({ message }),
-});
-const foldWorkspace = Update.foldChild({
-  update: Workspace.update,
-  read: (model: Model) => Option.some(model.workspace),
-  write: (model, workspace) => ({ ...model, workspace }),
-  toParentMessage: (message) => Message.Workspace({ message }),
-});
-const foldEditor = Update.foldChild({
-  update: ConfigurationEditor.update,
-  read: (model: Model) => Option.some(model.editor),
-  write: (model, editor) => ({ ...model, editor }),
-  toParentMessage: (message) => Message.Editor({ message }),
-  foldOutMessage:
-    (event: CodeEditor.OutMessage) =>
-    (model: Model): Result =>
-      editorEvent(model, event),
-});
+export type Result = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
+
+const mapCommands = <ChildMessage>(
+  commands:
+    | ReadonlyArray<Command.Issued<ChildMessage, never, any, any> | Command.Command<ChildMessage>>
+    | undefined,
+  toParentMessage: (message: ChildMessage) => Message,
+): ReadonlyArray<Command.Command<Message>> | undefined =>
+  commands?.map((command) =>
+    Command.map(command as Command.Command<ChildMessage>, toParentMessage),
+  );
+
+const foldNavigator = (model: Model, message: Workspace.Message): Result => {
+  const result = Workspace.update(model.navigator, message);
+  return {
+    model: { ...model, navigator: result.model },
+    commands: mapCommands(result.commands, (child) => Message.Navigator({ message: child })),
+  };
+};
+
+const foldWorkspace = (model: Model, message: Workspace.Message): Result => {
+  const result = Workspace.update(model.workspace, message);
+  return {
+    model: { ...model, workspace: result.model },
+    commands: mapCommands(result.commands, (child) => Message.Workspace({ message: child })),
+  };
+};
+
+const foldEditor = (model: Model, message: CodeEditor.Message): Result => {
+  const result = ConfigurationEditor.update(model.editor, message);
+  const base: Result = {
+    model: { ...model, editor: result.model },
+    commands: mapCommands(result.commands, (child) => Message.Editor({ message: child })),
+  };
+  if (result.outMessage === undefined) return base;
+  const next = editorEvent(base.model, result.outMessage);
+  return {
+    model: next.model,
+    commands: [...(base.commands ?? []), ...(next.commands ?? [])],
+  };
+};
 
 /** Continues an update with an operation on the working document, keeping the commands of both. */
 const andThenEditor = (result: Result, operation: CodeEditor.Operation): Result => {
@@ -102,51 +122,48 @@ const editorEvent = (model: Model, event: CodeEditor.OutMessage): Result => {
       return { model };
   }
 };
-const foldReference = Update.foldChild({
-  update: CodeEditor.update,
-  read: (model: Model) => Option.some(model.reference),
-  write: (model, reference) => ({ ...model, reference }),
-  toParentMessage: (message) => Message.Reference({ message }),
-  foldOutMessage:
-    () =>
-    (model: Model): Result => ({ model }),
-});
+
+const foldReference = (model: Model, message: CodeEditor.Message): Result => {
+  const result = CodeEditor.update(model.reference, message);
+  return {
+    model: { ...model, reference: result.model },
+    commands: mapCommands(result.commands, (child) => Message.Reference({ message: child })),
+  };
+};
+
 export const update = (model: Model, message: Message): Result =>
-  Message.match<Result>(message, {
+  Message.match(message, {
     Navigator: ({ message }) => foldNavigator(model, message),
-    FileTree: ({ message }) =>
-      Update.foldChild({
-        update: (tree: Tree.Model, event: Tree.Message) =>
-          Tree.update(tree, event, { nodes: model.files }),
-        read: (parent: Model) => Option.some(parent.fileTree),
-        write: (parent, fileTree) => ({ ...parent, fileTree }),
-        toParentMessage: (event) => Message.FileTree({ message: event }),
-        foldOutMessage:
-          (event: Tree.OutMessage) =>
-          (parent: Model): Result => {
-            if (event._tag === "Renamed")
-              return {
-                model: {
-                  ...parent,
-                  files: parent.files.map((file) =>
-                    file.id === event.id ? { ...file, label: event.label } : file,
-                  ),
-                },
-              };
-            if (event._tag === "Moved")
-              return { model: { ...parent, files: Tree.moveNodes(parent.files, event) } };
-            return {
-              model: {
-                ...parent,
-                workspace:
-                  event.id === "reference"
-                    ? { ...parent.workspace, collapsed: false }
-                    : parent.workspace,
-                announcement: `Selected ${parent.files.find((file) => file.id === event.id)?.label ?? "document"}.`,
-              },
-            };
-          },
-      })(model, message),
+    FileTree: ({ message }) => {
+      const result = Tree.update(model.fileTree, message, { nodes: model.files });
+      let nextModel: Model = { ...model, fileTree: result.model };
+      if (result.outMessage) {
+        const event = result.outMessage;
+        if (event._tag === "Renamed") {
+          nextModel = {
+            ...nextModel,
+            files: nextModel.files.map((file) =>
+              file.id === event.id ? { ...file, label: event.label } : file,
+            ),
+          };
+        } else if (event._tag === "Moved") {
+          nextModel = { ...nextModel, files: Tree.moveNodes(nextModel.files, event) };
+        } else {
+          nextModel = {
+            ...nextModel,
+            workspace:
+              event.id === "reference"
+                ? { ...nextModel.workspace, collapsed: false }
+                : nextModel.workspace,
+            announcement: `Selected ${nextModel.files.find((file) => file.id === event.id)?.label ?? "document"}.`,
+          };
+        }
+      }
+      return {
+        model: nextModel,
+        commands: mapCommands(result.commands, (child) => Message.FileTree({ message: child })),
+      };
+    },
     Workspace: ({ message }) => foldWorkspace(model, message),
     ArrangeDocuments: () => {
       const stacked = model.workspace.orientation === "Horizontal";

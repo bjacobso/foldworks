@@ -1,6 +1,5 @@
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Update } from "foldkit";
-import * as Dom from "foldkit/dom";
+import { Effect, Schema as S } from "effect";
+import { Command } from "effect/ui";
 import { CodeEditor } from "@foldworks/code-editor";
 import { ReviewThreads, ChangedFiles, applySuggestions, type Comment } from "@foldworks/review";
 import { lineGutterId, normalizeSelection } from "@foldworks/diff-viewer";
@@ -9,10 +8,21 @@ import { freshModel, type Model, type Anchor } from "./model";
 import { author, reviewer, editorFor, storageKey } from "./fixture";
 import { fileDiff, changedFiles, revisionKey, checks, canMerge, mappedThread } from "./domain";
 
-const Persist = Command.define("PersistLocalChangeRequest", {
-  args: { snapshot: S.String },
-  messages: [Message.Persisted],
-  execute: ({ snapshot }) =>
+export type Result = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
+
+const mapCommands = <ChildMessage>(
+  commands: ReadonlyArray<Command.Command<ChildMessage>> | undefined,
+  toParentMessage: (message: ChildMessage) => Message,
+): ReadonlyArray<Command.Command<Message>> =>
+  (commands ?? []).map((command) => Command.map(command, toParentMessage));
+
+const Persist = Command.make(
+  "PersistLocalChangeRequest",
+  { args: { snapshot: S.String } },
+  ({ snapshot }) =>
     Effect.sync(() => {
       try {
         localStorage.setItem(storageKey, snapshot);
@@ -23,18 +33,22 @@ const Persist = Command.define("PersistLocalChangeRequest", {
         });
       }
     }),
-});
-const Reveal = Command.define("RevealReviewAnchor", {
-  args: { id: S.String },
-  messages: [Message.CompletedReveal],
-  execute: ({ id }) =>
-    Dom.focus(`#${CSS.escape(id)}`).pipe(
-      Effect.andThen(Dom.scrollIntoView(`#${CSS.escape(id)}`, { block: "center" })),
-      Effect.ignore,
-      Effect.as(Message.CompletedReveal()),
-    ),
-});
+);
+
+const Reveal = Command.make("RevealReviewAnchor", { args: { id: S.String } }, ({ id }) =>
+  Effect.sync(() => {
+    const el =
+      typeof document === "undefined"
+        ? null
+        : document.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+    el?.focus();
+    el?.scrollIntoView({ block: "center" });
+    return Message.CompletedReveal();
+  }),
+);
+
 const actor = (model: Model) => (model.actor === "author" ? author : reviewer);
+
 const event = (model: Model, title: string, kind: string, context = ""): Model => ({
   ...model,
   activity: [
@@ -51,6 +65,7 @@ const event = (model: Model, title: string, kind: string, context = ""): Model =
   ],
   announcement: title,
 });
+
 const selectFile = (model: Model, path: string): Model => {
   const file = model.files.find((f) => f.path === path);
   return !file
@@ -79,199 +94,208 @@ const selectFile = (model: Model, path: string): Model => {
         },
       };
 };
-const foldEditor = (parent: Model, message: CodeEditor.Message) =>
-  Update.foldChild({
-    update: editorFor(parent.activePath).update,
-    read: (model: Model) => Option.some(model.editor),
-    write: (model, editor) => ({ ...model, editor }),
-    toParentMessage: (message) => Message.GotEditorMessage({ message }),
-    foldOutMessage:
-      (out) =>
-      (model: Model): Update.Return<Model, Message> => {
-        if (out._tag !== "ChangedDocument") return { model };
-        if (model.actor !== "author" || model.status === "merged")
-          return { model: selectFile(model, model.activePath) };
-        return {
-          model: {
-            ...model,
-            files: model.files.map((f) =>
-              f.path === model.activePath ? { ...f, text: out.document.text } : f,
-            ),
-            viewedPaths: model.viewedPaths.filter((p) => p !== model.activePath),
-            expandedGaps: [],
-            announcement: "Working configuration updated. Local checks recalculated.",
-          },
-        };
-      },
-  })(parent, message);
-const foldFiles = (parent: Model, message: ChangedFiles.Message) =>
-  Update.foldChild({
-    update: (model: ChangedFiles.Model, message: ChangedFiles.Message) =>
-      ChangedFiles.update(model, message, { files: changedFiles(parent) }),
-    read: (model: Model) => Option.some(model.filesUi),
-    write: (model, filesUi) => ({ ...model, filesUi }),
-    toParentMessage: (message) => Message.GotFilesMessage({ message }),
-    foldOutMessage:
-      (out) =>
-      (model: Model): Update.Return<Model, Message> =>
-        out._tag === "SelectedFile"
-          ? { model: selectFile(model, out.path) }
-          : {
-              model: {
-                ...model,
-                viewedPaths: out.viewed
-                  ? [...new Set([...model.viewedPaths, out.path])]
-                  : model.viewedPaths.filter((p) => p !== out.path),
-              },
-            },
-  })(parent, message);
-const foldThreads = Update.foldChild({
-  update: ReviewThreads.update,
-  read: (model: Model) => Option.some(model.reviewUi),
-  write: (model, reviewUi) => ({ ...model, reviewUi }),
-  toParentMessage: (message) => Message.GotThreadsMessage({ message }),
-  foldOutMessage:
-    (out) =>
-    (model: Model): Update.Return<Model, Message> => {
-      if (out._tag === "RequestedActivate") {
-        const thread = model.threads.find((t) => t.id === out.threadId);
-        if (!thread) return { model };
-        const mapping = mappedThread(model, thread);
-        const next = selectFile(model, thread.anchor.path);
-        return {
-          model: {
-            ...next,
-            semantic: false,
-            reviewUi: { ...next.reviewUi, activeThreadId: thread.id },
-          },
-          commands: [
-            Reveal({
-              id:
-                mapping.state === "outdated" ||
-                !fileDiff(model.files.find((f) => f.path === thread.anchor.path)!).hunks.length
-                  ? `review-thread-${thread.id}`
-                  : lineGutterId({
-                      path: mapping.range.path,
-                      side: mapping.range.side,
-                      line: mapping.range.endLine,
-                    }),
-            }),
-          ],
-        };
-      }
-      if (model.status !== "open") return { model };
-      if (out._tag === "RequestedResolve" || out._tag === "RequestedReopen")
-        return {
-          model: event(
-            {
-              ...model,
-              threads: model.threads.map((t) =>
-                t.id === out.threadId
-                  ? { ...t, status: out._tag === "RequestedResolve" ? "resolved" : "open" }
-                  : t,
-              ),
-            },
-            out._tag === "RequestedResolve" ? "Thread resolved" : "Thread reopened",
-            "comment",
-          ),
-        };
-      if (out._tag === "RequestedDelete")
-        return {
-          model: {
-            ...model,
-            threads: model.threads
-              .map((t) =>
-                t.id === out.threadId
-                  ? {
-                      ...t,
-                      comments: t.comments.filter(
-                        (c) => c.id !== out.commentId || c.author.id !== model.actor,
-                      ),
-                    }
-                  : t,
-              )
-              .filter((t) => t.comments.length),
-          },
-        };
-      const acknowledge = (next: Model) =>
-        foldThreads(
-          next,
-          ReviewThreads.Message.Committed({
-            draftKey: out.draftKey,
-            body: out.body,
-            ...("suggestion" in out && out.suggestion ? { suggestion: out.suggestion } : {}),
-          }),
-        );
-      if (out._tag === "RequestedEdit") {
-        const own = model.threads.some((t) =>
-          t.comments.some((c) => c.id === out.commentId && c.author.id === model.actor),
-        );
-        if (!own) return { model };
-        return acknowledge({
+
+const foldEditor = (parent: Model, message: CodeEditor.Message): Result => {
+  const result = editorFor(parent.activePath).update(parent.editor, message);
+  const commands = mapCommands(result.commands, (child) =>
+    Message.GotEditorMessage({ message: child }),
+  );
+  const model: Model = { ...parent, editor: result.model };
+  const out = result.outMessage;
+  if (out === undefined || out._tag !== "ChangedDocument") {
+    return commands.length > 0 ? { model, commands } : { model };
+  }
+  if (model.actor !== "author" || model.status === "merged") {
+    const next = selectFile(model, model.activePath);
+    return commands.length > 0 ? { model: next, commands } : { model: next };
+  }
+  const next: Model = {
+    ...model,
+    files: model.files.map((f) =>
+      f.path === model.activePath ? { ...f, text: out.document.text } : f,
+    ),
+    viewedPaths: model.viewedPaths.filter((p) => p !== model.activePath),
+    expandedGaps: [],
+    announcement: "Working configuration updated. Local checks recalculated.",
+  };
+  return commands.length > 0 ? { model: next, commands } : { model: next };
+};
+
+const foldFiles = (parent: Model, message: ChangedFiles.Message): Result => {
+  const result = ChangedFiles.update(parent.filesUi, message, { files: changedFiles(parent) });
+  const commands = mapCommands(result.commands, (child) =>
+    Message.GotFilesMessage({ message: child }),
+  );
+  const model: Model = { ...parent, filesUi: result.model };
+  const out = result.outMessage;
+  if (out === undefined) {
+    return commands.length > 0 ? { model, commands } : { model };
+  }
+  const next: Model =
+    out._tag === "SelectedFile"
+      ? selectFile(model, out.path)
+      : {
           ...model,
-          threads: model.threads.map((t) => ({
-            ...t,
-            comments: t.comments.map((c) =>
-              c.id === out.commentId
-                ? { ...c, body: out.body, editedAt: new Date().toISOString() }
-                : c,
-            ),
-          })),
-        });
-      }
-      const comment: Comment = {
-        id: `comment-${model.nextId}`,
-        author: actor(model),
-        body: out.body,
-        createdAt: new Date().toISOString(),
-        pending: model.actor === "reviewer",
-        ...(out.suggestion ? { suggestion: out.suggestion } : {}),
-      };
-      if (out._tag === "RequestedReply") {
-        if (!model.threads.some((t) => t.id === out.threadId)) return { model };
-        return acknowledge(
-          event(
-            {
-              ...model,
-              nextId: model.nextId + 1,
-              threads: model.threads.map((t) =>
-                t.id === out.threadId ? { ...t, comments: [...t.comments, comment] } : t,
-              ),
-            },
-            "Reply saved locally",
-            "comment",
+          viewedPaths: out.viewed
+            ? [...new Set([...model.viewedPaths, out.path])]
+            : model.viewedPaths.filter((p) => p !== out.path),
+        };
+  return commands.length > 0 ? { model: next, commands } : { model: next };
+};
+
+const foldThreads = (parent: Model, message: ReviewThreads.Message): Result => {
+  const result = ReviewThreads.update(parent.reviewUi, message);
+  const baseCommands = mapCommands(result.commands, (child) =>
+    Message.GotThreadsMessage({ message: child }),
+  );
+  const model: Model = { ...parent, reviewUi: result.model };
+  const out = result.outMessage;
+  if (out === undefined) {
+    return baseCommands.length > 0 ? { model, commands: baseCommands } : { model };
+  }
+  const merge = (next: Result): Result => {
+    const all = [...baseCommands, ...(next.commands ?? [])];
+    return all.length > 0 ? { model: next.model, commands: all } : { model: next.model };
+  };
+  if (out._tag === "RequestedActivate") {
+    const thread = model.threads.find((t) => t.id === out.threadId);
+    if (!thread) return merge({ model });
+    const mapping = mappedThread(model, thread);
+    const next = selectFile(model, thread.anchor.path);
+    return merge({
+      model: {
+        ...next,
+        semantic: false,
+        reviewUi: { ...next.reviewUi, activeThreadId: thread.id },
+      },
+      commands: [
+        Reveal.make({
+          id:
+            mapping.state === "outdated" ||
+            !fileDiff(model.files.find((f) => f.path === thread.anchor.path)!).hunks.length
+              ? `review-thread-${thread.id}`
+              : lineGutterId({
+                  path: mapping.range.path,
+                  side: mapping.range.side,
+                  line: mapping.range.endLine,
+                }),
+        }),
+      ],
+    });
+  }
+  if (model.status !== "open") return merge({ model });
+  if (out._tag === "RequestedResolve" || out._tag === "RequestedReopen")
+    return merge({
+      model: event(
+        {
+          ...model,
+          threads: model.threads.map((t) =>
+            t.id === out.threadId
+              ? { ...t, status: out._tag === "RequestedResolve" ? "resolved" : "open" }
+              : t,
           ),
-        );
-      }
-      const anchor = model.draftAnchors[out.anchorKey];
-      if (!anchor || !comment.body.trim()) return { model };
-      if (
-        comment.suggestion &&
-        (anchor.side !== "new" ||
-          comment.suggestion.path !== anchor.path ||
-          comment.suggestion.startLine !== anchor.startLine ||
-          comment.suggestion.endLine !== anchor.endLine)
-      )
-        return { model };
-      return acknowledge(
-        event(
-          {
-            ...model,
-            nextId: model.nextId + 1,
-            selection: null,
-            dragging: false,
-            threads: [
-              ...model.threads,
-              { id: `thread-${model.nextId}`, anchor, status: "open", comments: [comment] },
-            ],
-          },
-          comment.pending ? "Pending comment saved locally" : "Comment saved locally",
-          "comment",
+        },
+        out._tag === "RequestedResolve" ? "Thread resolved" : "Thread reopened",
+        "comment",
+      ),
+    });
+  if (out._tag === "RequestedDelete")
+    return merge({
+      model: {
+        ...model,
+        threads: model.threads
+          .map((t) =>
+            t.id === out.threadId
+              ? {
+                  ...t,
+                  comments: t.comments.filter(
+                    (c) => c.id !== out.commentId || c.author.id !== model.actor,
+                  ),
+                }
+              : t,
+          )
+          .filter((t) => t.comments.length),
+      },
+    });
+  const acknowledge = (next: Model) =>
+    merge(
+      foldThreads(
+        next,
+        ReviewThreads.Message.Committed({
+          draftKey: out.draftKey,
+          body: out.body,
+          ...("suggestion" in out && out.suggestion ? { suggestion: out.suggestion } : {}),
+        }),
+      ),
+    );
+  if (out._tag === "RequestedEdit") {
+    const own = model.threads.some((t) =>
+      t.comments.some((c) => c.id === out.commentId && c.author.id === model.actor),
+    );
+    if (!own) return merge({ model });
+    return acknowledge({
+      ...model,
+      threads: model.threads.map((t) => ({
+        ...t,
+        comments: t.comments.map((c) =>
+          c.id === out.commentId ? { ...c, body: out.body, editedAt: new Date().toISOString() } : c,
         ),
-      );
-    },
-});
-const openComposer = (model: Model): Update.Return<Model, Message> => {
+      })),
+    });
+  }
+  const comment: Comment = {
+    id: `comment-${model.nextId}`,
+    author: actor(model),
+    body: out.body,
+    createdAt: new Date().toISOString(),
+    pending: model.actor === "reviewer",
+    ...(out.suggestion ? { suggestion: out.suggestion } : {}),
+  };
+  if (out._tag === "RequestedReply") {
+    if (!model.threads.some((t) => t.id === out.threadId)) return merge({ model });
+    return acknowledge(
+      event(
+        {
+          ...model,
+          nextId: model.nextId + 1,
+          threads: model.threads.map((t) =>
+            t.id === out.threadId ? { ...t, comments: [...t.comments, comment] } : t,
+          ),
+        },
+        "Reply saved locally",
+        "comment",
+      ),
+    );
+  }
+  const anchor = model.draftAnchors[out.anchorKey];
+  if (!anchor || !comment.body.trim()) return merge({ model });
+  if (
+    comment.suggestion &&
+    (anchor.side !== "new" ||
+      comment.suggestion.path !== anchor.path ||
+      comment.suggestion.startLine !== anchor.startLine ||
+      comment.suggestion.endLine !== anchor.endLine)
+  )
+    return merge({ model });
+  return acknowledge(
+    event(
+      {
+        ...model,
+        nextId: model.nextId + 1,
+        selection: null,
+        dragging: false,
+        threads: [
+          ...model.threads,
+          { id: `thread-${model.nextId}`, anchor, status: "open", comments: [comment] },
+        ],
+      },
+      comment.pending ? "Pending comment saved locally" : "Comment saved locally",
+      "comment",
+    ),
+  );
+};
+
+const openComposer = (model: Model): Result => {
   if (!model.selection || model.status !== "open") return { model };
   const range = normalizeSelection(model.selection),
     file = model.files.find((f) => f.path === range.path);
@@ -291,8 +315,9 @@ const openComposer = (model: Model): Update.Return<Model, Message> => {
     }),
   );
 };
-const core = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
+
+const core = (model: Model, message: Message): Result =>
+  Message.match(message, {
     GotEditorMessage: ({ message }) => foldEditor(model, message),
     GotThreadsMessage: ({ message }) =>
       foldThreads(
@@ -309,7 +334,10 @@ const core = (model: Model, message: Message): Update.Return<Model, Message> =>
         dark: !model.dark,
         editor: {
           ...model.editor,
-          options: { ...model.editor.options, theme: model.dark ? "light" : "dark" },
+          options: {
+            ...model.editor.options,
+            theme: model.dark ? ("light" as const) : ("dark" as const),
+          },
         },
       },
     }),
@@ -484,12 +512,16 @@ const core = (model: Model, message: Message): Update.Return<Model, Message> =>
     Persisted: ({ error }) => ({ model: { ...model, storageError: error } }),
     CompletedReveal: () => ({ model }),
   });
-export const update = (model: Model, message: Message): Update.Return<Model, Message> => {
+
+export const update = (model: Model, message: Message): Result => {
   const result = core(model, message);
   return message._tag === "Persisted" || message._tag === "CompletedReveal"
     ? result
     : {
         ...result,
-        commands: [...(result.commands ?? []), Persist({ snapshot: JSON.stringify(result.model) })],
+        commands: [
+          ...(result.commands ?? []),
+          Persist.make({ snapshot: JSON.stringify(result.model) }),
+        ],
       };
 };

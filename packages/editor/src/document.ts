@@ -149,11 +149,11 @@ export type BlockDefinition = Readonly<{
   kind: "text" | "container" | "atom";
   defaults?: Readonly<Record<string, string>>;
   validate?: (attrs: Readonly<Record<string, string>>) => boolean;
-  /** Foldkit chrome is rendered outside the editor-managed editable content slot. */
+  /** Effect UI chrome is rendered outside the editor-managed editable content slot. */
   view?: (
     node: Block,
-    h: import("foldkit/html").HtmlBuilder<import("./model").Message>,
-  ) => import("foldkit/html").Html;
+    h: import("effect/ui/html").Html.H<import("./model").Message>,
+  ) => import("effect/ui").View.Content<import("./model").Message>;
   portable?: (node: Block) => string;
 }>;
 export type Registry = ReadonlyMap<string, BlockDefinition>;
@@ -179,21 +179,20 @@ export const builtinBlocks: ReadonlyArray<BlockDefinition> = [
     defaults: { tone: "info" },
     validate: (attrs) => ["info", "warning", "success"].includes(attrs.tone ?? ""),
     view: (node, h) =>
-      h.select(
-        [
-          h.AriaLabel("Callout tone"),
-          h.Value(node.attrs.tone ?? "info"),
-          h.OnChange((value) => ({
-            _tag: "Attributes",
-            id: node.id,
-            key: "tone",
-            value,
-          })),
-        ],
-        ["info", "warning", "success"].map((value) =>
-          h.option([h.Value(value)], [value[0]!.toUpperCase() + value.slice(1)]),
+      h.select
+        .attr("aria-label", "Callout tone")
+        .value(node.attrs.tone ?? "info")
+        .on("change", ({ value }) => ({
+          _tag: "Attributes",
+          id: node.id,
+          key: "tone",
+          value,
+        }))
+        .children(
+          ...["info", "warning", "success"].map((value) =>
+            h.option.attr("value", value).children(value[0]!.toUpperCase() + value.slice(1)),
+          ),
         ),
-      ),
   },
   { name: "rule", label: "Divider", kind: "atom" },
 ];

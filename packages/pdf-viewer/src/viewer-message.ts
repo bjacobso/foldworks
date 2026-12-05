@@ -1,11 +1,11 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 
 import { PdfTextSelection } from "@foldworks/pdf";
 
 import { PageInfo } from "./viewer-model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   RequestedLoadUrl: { url: S.String, name: S.String },
   RequestedLoadBytes: { name: S.String, bytesBase64: S.String },
   CompletedLoad: {

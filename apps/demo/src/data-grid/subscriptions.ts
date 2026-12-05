@@ -1,23 +1,28 @@
-import { Option } from "effect";
-import { Subscription } from "foldkit";
+import { Stream } from "effect";
+import { Subscription } from "effect/ui";
 
 import { DataGrid } from "@foldworks/data-grid";
 
 import { Message } from "./message";
 import type { Model } from "./model";
 
-const worksheet = Subscription.lift(DataGrid.subscriptions)<Model, Message>({
-  read: (model) => Option.some(model.grid),
-  toParentMessage: (message) => Message.GotGridMessage({ message }),
-});
+const liftGridSubscriptions = (
+  prefix: string,
+  subs: ReadonlyArray<Subscription.Subscription<DataGrid.Message> | false>,
+  toParentMessage: (message: DataGrid.Message) => Message,
+): ReadonlyArray<Subscription.Subscription<Message>> =>
+  subs.flatMap((sub) =>
+    sub === false
+      ? []
+      : [Subscription.make(`${prefix}:${sub.key}`, Stream.map(sub.stream, toParentMessage))],
+  );
 
-const coverage = Subscription.lift(DataGrid.subscriptions)<Model, Message>({
-  read: (model) => Option.some(model.coverage.grid),
-  toParentMessage: (message) => Message.GotCoverageGridMessage({ message }),
-});
-
-// Both grids lift the same child record, so their keys are renamed to stay unique.
-export const subscriptions = {
-  worksheetColumnResize: worksheet.columnResize,
-  coverageColumnResize: coverage.columnResize,
-};
+// Both grids lift the same child subscriptions, so their keys are prefixed to stay unique.
+export const subscriptions = (model: Model): ReadonlyArray<Subscription.Subscription<Message>> => [
+  ...liftGridSubscriptions("worksheet", DataGrid.subscriptions(model.grid), (message) =>
+    Message.GotGridMessage({ message }),
+  ),
+  ...liftGridSubscriptions("coverage", DataGrid.subscriptions(model.coverage.grid), (message) =>
+    Message.GotCoverageGridMessage({ message }),
+  ),
+];

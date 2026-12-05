@@ -1,10 +1,11 @@
+import { Effect, Schema as S } from "effect";
+import { Command, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+
 import { GuardComposition } from "./text-interaction";
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Dom, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import type { HtmlBuilder } from "foldkit/html";
-import { sxAttrs } from "./sx";
+import { applySx } from "./sx";
 import { desktopStyles as styles } from "./desktop.styles";
+
 export const Model = S.Struct({
   id: S.String,
   mode: S.Literals(["view", "edit"]),
@@ -12,7 +13,8 @@ export const Model = S.Struct({
   error: S.String,
 });
 export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
+
+export const Message = UiSchema.TaggedEnum({
   Started: {},
   Changed: { value: S.String },
   Committed: { returnFocus: S.Boolean },
@@ -21,11 +23,13 @@ export const Message = defineMessageUnion({
   Focused: {},
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+
+export const OutMessage = UiSchema.TaggedEnum({
   Committed: { value: S.String },
   Cancelled: {},
 });
 export type OutMessage = typeof OutMessage.Type;
+
 export type Policy = Readonly<{
   value: string;
   isDisabled?: boolean;
@@ -37,40 +41,46 @@ export type Policy = Readonly<{
   escape?: "cancel" | "keep";
   multiline?: boolean;
 }>;
+
+export type UpdateResult = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+  outMessage?: OutMessage;
+}>;
+
 export const init = (id: string): Model => ({
   id,
   mode: "view",
   draft: "",
   error: "",
 });
-export const Focus = Command.define("FocusEditableText", {
-  args: { id: S.String, select: S.Boolean },
-  messages: [Message.Focused],
-  execute: ({ id, select }) =>
-    Dom.focus(`#${CSS.escape(id)}`).pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          if (select) (document.getElementById(id) as HTMLInputElement | null)?.select();
-        }),
-      ),
-      Effect.ignore,
-      Effect.as(Message.Focused()),
-    ),
-});
-const focus = (model: Model, enabled: boolean) =>
+export const Focus = Command.make(
+  "FocusEditableText",
+  { args: { id: S.String, select: S.Boolean } },
+  ({ id, select }) =>
+    Effect.sync(() => {
+      if (typeof document === "undefined") return;
+      const target = document.getElementById(id);
+      if (target instanceof HTMLElement) {
+        target.focus();
+      }
+      if (select && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) {
+        target.select();
+      }
+    }).pipe(Effect.as(Message.Focused())),
+);
+
+const focus = (model: Model, enabled: boolean): ReadonlyArray<Command.Command<Message>> =>
   enabled
     ? [
-        Focus({
+        Focus.make({
           id: `${model.id}-${model.mode}`,
           select: model.mode === "edit",
         }),
       ]
     : [];
-export const update = (
-  model: Model,
-  message: Message,
-  policy: Policy,
-): Update.ReturnWithOutMessage<Model, Message, OutMessage> => {
+
+export const update = (model: Model, message: Message, policy: Policy): UpdateResult => {
   if (message._tag === "Focused") return { model };
   if (policy.isDisabled || policy.isReadOnly || policy.isPending) return { model };
   switch (message._tag) {
@@ -128,6 +138,7 @@ export const update = (
     }
   }
 };
+
 /** Controlled rendering can also adapt specialized editing engines (Tree rename). */
 export const control = <Message>(
   config: Readonly<{
@@ -147,41 +158,64 @@ export const control = <Message>(
     onCancel: Message;
     onBlur?: Message;
   }>,
-  h: HtmlBuilder<Message>,
-) => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const blocked = config.isDisabled || config.isReadOnly || config.isPending;
-  const attrs = [
-    h.OnMount(GuardComposition()),
-    h.Id(config.id),
-    h.Value(config.value),
-    h.AriaLabel(config.label),
-    h.Disabled(config.isDisabled === true),
-    h.Readonly(config.isReadOnly === true || config.isPending === true),
-    h.AriaBusy(config.isPending === true),
-    h.AriaInvalid(Boolean(config.error)),
-    h.AriaDescribedBy(`${config.id}-status`),
-    ...sxAttrs(h, styles.control),
-    h.OnInput(config.onChange),
-    ...(config.onBlur === undefined ? [] : [h.OnBlur(config.onBlur)]),
-    h.OnKeyDownPreventDefault((key, mods) => {
-      if (blocked) return Option.none();
-      if (key === "Escape" && config.escape !== "keep") return Option.some(config.onCancel);
-      const policy = config.enter ?? (config.multiline ? "mod-enter" : "commit");
-      return key === "Enter" &&
-        (policy === "commit" || (policy === "mod-enter" && (mods.metaKey || mods.ctrlKey)))
-        ? Option.some(config.onCommit)
-        : Option.none();
-    }),
-  ];
-  return h.div(sxAttrs(h, styles.column), [
-    config.multiline ? h.textarea([...attrs, h.Rows(3)]) : h.input([...attrs, h.Type("text")]),
-    h.span(
-      [
-        h.Id(`${config.id}-status`),
-        h.Role("status"),
-        ...sxAttrs(h, config.error ? styles.error : styles.muted),
-      ],
-      [
+  const isReadOnly = config.isReadOnly === true || config.isPending === true;
+
+  const onKeyDown = ({ key, meta, ctrl }: Html.KeyPayload): Message | undefined => {
+    if (blocked) return undefined;
+    if (key === "Escape" && config.escape !== "keep") return config.onCancel;
+    const policy = config.enter ?? (config.multiline ? "mod-enter" : "commit");
+    return key === "Enter" && (policy === "commit" || (policy === "mod-enter" && (meta || ctrl)))
+      ? config.onCommit
+      : undefined;
+  };
+
+  let field: View.Content<Message>;
+  if (config.multiline) {
+    let textarea = h.textarea
+      .onMount(GuardComposition())
+      .id(config.id)
+      .value(config.value)
+      .attr("aria-label", config.label)
+      .disabled(config.isDisabled === true)
+      .attr("aria-busy", `${config.isPending === true}`)
+      .attr("aria-invalid", `${Boolean(config.error)}`)
+      .attr("aria-describedby", `${config.id}-status`)
+      .attr("rows", "3")
+      .pipe(applySx(styles.control))
+      .on("input", ({ value }) => config.onChange(value))
+      .on("keydown", onKeyDown, { preventDefault: true });
+    if (isReadOnly) textarea = textarea.attr("readonly", "");
+    if (config.onBlur !== undefined) textarea = textarea.on("blur", config.onBlur);
+    field = textarea;
+  } else {
+    let input = h.input
+      .onMount(GuardComposition())
+      .id(config.id)
+      .attr("type", "text")
+      .value(config.value)
+      .attr("aria-label", config.label)
+      .disabled(config.isDisabled === true)
+      .attr("aria-busy", `${config.isPending === true}`)
+      .attr("aria-invalid", `${Boolean(config.error)}`)
+      .attr("aria-describedby", `${config.id}-status`)
+      .pipe(applySx(styles.control))
+      .on("input", ({ value }) => config.onChange(value))
+      .on("keydown", onKeyDown, { preventDefault: true });
+    if (isReadOnly) input = input.attr("readonly", "");
+    if (config.onBlur !== undefined) input = input.on("blur", config.onBlur);
+    field = input;
+  }
+
+  return h.div.pipe(applySx(styles.column)).children(
+    field,
+    h.span
+      .id(`${config.id}-status`)
+      .attr("role", "status")
+      .pipe(applySx(config.error ? styles.error : styles.muted))
+      .children(
         config.error ||
           (config.isPending
             ? "Saving…"
@@ -189,10 +223,10 @@ export const control = <Message>(
               (config.multiline
                 ? "Ctrl/⌘+Enter to save · Escape to cancel"
                 : "Enter to save · Escape to cancel"))),
-      ],
-    ),
-  ]);
+      ),
+  );
 };
+
 export const view = <ParentMessage>(
   config: Policy &
     Readonly<{
@@ -201,29 +235,26 @@ export const view = <ParentMessage>(
       status?: string;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
-  h: HtmlBuilder<ParentMessage>,
-) => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const send = config.toParentMessage;
   return config.model.mode === "view"
-    ? h.div(sxAttrs(h, styles.column), [
-        h.button(
-          [
-            h.Id(`${config.model.id}-view`),
-            h.Type("button"),
-            h.AriaBusy(config.isPending === true),
-            h.AriaLabel(`Edit ${config.label}`),
-            h.Disabled(
-              config.isDisabled === true || config.isReadOnly === true || config.isPending === true,
-            ),
-            h.OnClick(send(Message.Started())),
-            ...sxAttrs(h, styles.button),
-          ],
-          [config.value || "Click to edit"],
-        ),
+    ? h.div.pipe(applySx(styles.column)).children(
+        h.button
+          .id(`${config.model.id}-view`)
+          .attr("type", "button")
+          .attr("aria-busy", `${config.isPending === true}`)
+          .attr("aria-label", `Edit ${config.label}`)
+          .disabled(
+            config.isDisabled === true || config.isReadOnly === true || config.isPending === true,
+          )
+          .on("click", send(Message.Started()))
+          .pipe(applySx(styles.button))
+          .children(config.value || "Click to edit"),
         ...(config.isPending
-          ? [h.span([h.Role("status"), ...sxAttrs(h, styles.muted)], ["Saving…"])]
+          ? [h.span.attr("role", "status").pipe(applySx(styles.muted)).children("Saving…")]
           : []),
-      ])
+      )
     : control(
         {
           ...config,

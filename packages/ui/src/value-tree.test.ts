@@ -1,9 +1,7 @@
-import { Option } from "effect";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { describe, expect, it } from "vitest";
 
 import { Message, fromValue, init, update, view, visibleRows, type ValueNode } from "./value-tree";
+import { attr, findAll, render } from "./view.test.helpers";
 
 const payload: ValueNode = {
   id: "$",
@@ -103,29 +101,23 @@ describe("ValueTree", () => {
   });
 
   it("renders a tree with expansion state and kinds", () => {
-    const html = view(
-      {
-        model: init({ id: "inspector", expandedIds: ["$"] }),
-        nodes: [payload],
-        label: "Payload",
-        toParentMessage: (message) => message,
-      },
-      inertHtml as unknown as HtmlBuilder<Message>,
+    const html = render<Message>((h) =>
+      view(
+        {
+          model: init({ id: "inspector", expandedIds: ["$"] }),
+          nodes: [payload],
+          label: "Payload",
+          toParentMessage: (message) => message,
+        },
+        h,
+      ),
     );
-    if (html === null) throw new Error("Expected tree HTML");
-    expect(
-      Scene.findAll(html, '[role="treeitem"]').map((node) =>
-        Option.getOrUndefined(Scene.attr(node, "aria-label")),
-      ),
-    ).toEqual(["{…} · 2 entries", 'name: "Ada"', "orders: list · 120 entries"]);
-    expect(
-      Option.getOrUndefined(
-        Scene.attr(
-          Option.getOrThrow(Scene.find(html, '[data-value-node="$/orders"]')),
-          "aria-expanded",
-        ),
-      ),
-    ).toBe("false");
+    expect(findAll(html, '[role="treeitem"]').map((node) => node.attrs["aria-label"])).toEqual([
+      "{…} · 2 entries",
+      'name: "Ada"',
+      "orders: list · 120 entries",
+    ]);
+    expect(attr(html, '[data-value-node="$/orders"]', "aria-expanded")).toBe("false");
   });
 
   it("keeps its place when a loaded page replaces the row it was on", () => {

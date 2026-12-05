@@ -48,11 +48,12 @@ export const STORAGE_KEY = "foldworks-outline-workspace-v1";
 export const dateInputFor = (id: string, value = ""): DateInput.Model => {
   const now = new Date();
   const today = { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  const initial = DateInput.iso.parse(value) ?? today;
   return DateInput.init({
     id: `outline-date-${id}`,
     today,
-    initialViewDate: DateInput.iso.parse(value) ?? today,
-    locale: DateInput.calendarLocale("en-US", "Monday"),
+    initialYear: initial.year,
+    initialMonth: initial.month,
   });
 };
 export const sampleItems = [
@@ -104,8 +105,8 @@ export const newThread = (id: string): Thread => ({
 export const contextFor = (model: Model, id: string): Thread["context"] => {
   const node = find(model.outline.items, id);
   if (!node) return [];
-  const path = ancestors(model.outline.items, id).map(
-    (ancestorId) => find(model.outline.items, ancestorId)!,
+  const path = ancestors(model.outline.items, id).map((ancestorId) =>
+    find(model.outline.items, ancestorId)!,
   );
   const sources = path.flatMap((parent) => [
     { id: parent.id, text: parent.text },

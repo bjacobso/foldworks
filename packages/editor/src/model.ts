@@ -1,9 +1,8 @@
 import { Completion, HoverSource } from "@foldworks/text-intelligence";
 import type { TextIntelligence } from "./intelligence";
 import { Effect, Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
-import { Command, type Update } from "foldkit";
-import * as File from "foldkit/file";
+import { Command, UiSchema } from "effect/ui";
+import { HtmlFiles } from "effect/ui/html";
 import {
   Block,
   Document,
@@ -79,7 +78,7 @@ export const Model = S.Struct({
   linkValue: S.String,
 });
 export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   RequestedCompletion: {},
   MovedCompletion: { delta: S.Number },
   AcceptedCompletion: { index: S.Number, expectedRevision: S.Number },
@@ -116,7 +115,7 @@ export const Message = defineMessageUnion({
   CancelSource: {},
   ApplySource: {},
   ChangedSource: { value: S.String },
-  Files: { files: S.Array(File.File) },
+  Files: { files: S.Array(S.instanceOf(File)) },
   Imported: { value: S.String, expectedRevision: S.Number },
   Export: { portable: S.Boolean },
   ToggleEditable: {},
@@ -128,7 +127,7 @@ export const Message = defineMessageUnion({
   Failed: { reason: S.String },
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   Changed: { document: Document, revision: S.Number },
 });
 export type OutMessage = typeof OutMessage.Type;
@@ -649,7 +648,7 @@ const reduceDocument = (model: Model, message: Message, registry: Registry): Mod
       return model;
   }
 };
-/** Both Foldkit and the browser projection use these same provider and transaction rules. */
+/** Both Effect UI and the browser projection use these same provider and transaction rules. */
 export const reduce = (
   model: Model,
   message: Message,
@@ -740,26 +739,33 @@ export const reduce = (
   return next;
 };
 const equalSelection = (a: Selection, b: Selection) => same(a, b);
-const ReadFile = Command.define("ReadEditorMarkdown", {
-  args: { file: File.File, expectedRevision: S.Number },
-  messages: [Message.Imported, Message.Failed],
-  execute: ({ file, expectedRevision }) =>
-    File.readAsText(file).pipe(
-      Effect.map((value) => Message.Imported({ value, expectedRevision })),
-      Effect.catch(() =>
-        Effect.succeed(Message.Failed({ reason: "The Markdown file could not be read." })),
-      ),
+const ReadFile = Command.make(
+  "ReadEditorMarkdown",
+  { args: { file: S.instanceOf(File), expectedRevision: S.Number } },
+  ({ file, expectedRevision }) =>
+    HtmlFiles.readAsText(file).pipe(
+      Effect.match({
+        onSuccess: (value) => Message.Imported({ value, expectedRevision }),
+        onFailure: () => Message.Failed({ reason: "The Markdown file could not be read." }),
+      }),
     ),
-});
+);
+
+export type EditorUpdateResult = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+  outMessage?: OutMessage;
+}>;
+
 export const updateWith =
   (registry: Registry, intelligence?: TextIntelligence) =>
-  (model: Model, message: Message): Update.ReturnWithOutMessage<Model, Message, OutMessage> => {
+  (model: Model, message: Message): EditorUpdateResult => {
     if (message._tag === "Files" && model.editable) {
       const file = message.files[0];
-      if (file && File.size(file) <= 1000000)
+      if (file && file.size <= 1000000)
         return {
           model,
-          commands: [ReadFile({ file, expectedRevision: model.revision })],
+          commands: [ReadFile.make({ file, expectedRevision: model.revision })],
         };
       return {
         model: {

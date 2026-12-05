@@ -1,5 +1,4 @@
 import { Schema as S } from "effect";
-import { Stateful } from "@foldworks/ui";
 import { ThemeName } from "../theme";
 
 export const Tokens = S.Record(S.String, S.String);
@@ -33,7 +32,7 @@ export const Model = S.Struct({
   previewMode: PreviewMode,
   editMode: EditMode,
   sections: S.Array(S.String),
-  dialog: Stateful.Dialog.Model,
+  exportOpen: S.Boolean,
   exportFormat: ExportFormat,
   copied: S.String,
   drafts: Tokens,
@@ -72,7 +71,7 @@ export const initialModel = (): Model => ({
   previewMode: "Light",
   editMode: "light",
   sections: ["Start from", "Color", "Shape"],
-  dialog: Stateful.Dialog.init({ id: "theme-export" }),
+  exportOpen: false,
   exportFormat: "Foldworks CSS",
   copied: "",
   drafts: {},

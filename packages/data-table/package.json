@@ -53,11 +53,11 @@
     "@foldworks/ui": "workspace:*"
   },
   "devDependencies": {
-    "foldkit": "catalog:",
+    "effect": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "foldkit": "catalog:peers"
+    "effect": "catalog:peers"
   }
 }

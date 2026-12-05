@@ -1,17 +1,15 @@
 import { ChevronDown, GripVertical, Plus, Trash2 } from "@lucide/icons";
 import * as stylex from "@stylexjs/stylex";
-import { Effect, Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { Mount } from "foldkit";
-import { defineView } from "foldkit/submodel";
-import { DragAndDrop } from "@foldkit/ui";
-import { portalToContainingRoot } from "@foldkit/ui/anchor";
+import { Effect, Option, Queue, Stream } from "effect";
+import { Mount, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-import { Button, Icon, sxAttrs } from "@foldworks/ui";
+import { applySx, Button, Icon, type StyleInput } from "@foldworks/ui";
 
+import * as DragAndDrop from "./interaction";
+import { groupItemId, nodeIdFromItemId, ruleItemId, ruleTargetId } from "./interaction";
 import { Message } from "./message";
 import type { Model } from "./model";
-import { groupItemId, nodeIdFromItemId, ruleItemId, ruleTargetId } from "./interaction";
 import {
   defaultValueForAttribute,
   findNode,
@@ -58,31 +56,28 @@ const ruleDropTarget = (
   groupId: string,
   index: number,
   isAllowed: boolean,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const targetId = ruleTargetId({ groupId, index });
   if (!isAllowed) {
-    return h.div([
-      ...sxAttrs(h, styles.dropTarget),
-      h.DataAttribute("query-drop-disabled", targetId),
-    ]);
+    return h.div.pipe(applySx(styles.dropTarget)).attr("data-query-drop-disabled", targetId);
   }
   const isDragging = DragAndDrop.isDragging(model.interaction);
   const isActive = Option.exists(
     DragAndDrop.maybeDropTarget(model.interaction),
     (target) => target.containerId === targetId,
   );
-  return h.div([
-    ...sxAttrs(
-      h,
-      styles.dropTarget,
-      isDragging && styles.dropTargetAvailable,
-      isActive && styles.dropTargetActive,
-    ),
-    ...DragAndDrop.droppable(targetId, `Move condition to position ${String(index + 1)}`),
-    h.DataAttribute("query-drop-target", targetId),
-    h.DataAttribute("query-drop-active", isActive ? "true" : "false"),
-  ]);
+  return h.div
+    .pipe(
+      applySx(
+        styles.dropTarget,
+        isDragging && styles.dropTargetAvailable,
+        isActive && styles.dropTargetActive,
+      ),
+      DragAndDrop.droppable(targetId, `Move condition to position ${String(index + 1)}`),
+    )
+    .attr("data-query-drop-target", targetId)
+    .attr("data-query-drop-active", isActive ? "true" : "false");
 };
 
 const select = (
@@ -90,59 +85,60 @@ const select = (
   label: string,
   options: ReadonlyArray<Readonly<{ value: string; label: string }>>,
   onChange: (value: string) => Message,
-  h: HtmlBuilder<Message>,
-  extraStyle?: Parameters<typeof sxAttrs<Message>>[1],
-): Html =>
-  h.select(
-    [
-      ...sxAttrs(h, styles.select, extraStyle),
-      h.Value(value),
-      h.AriaLabel(label),
-      h.OnChange(onChange),
-    ],
-    options.map((option) =>
-      h.option([h.Value(option.value), h.Selected(option.value === value)], [option.label]),
-    ),
-  );
+  h: Html.H<Message>,
+  extraStyle?: StyleInput,
+): View.Content<Message> =>
+  h.select
+    .pipe(applySx(styles.select, extraStyle))
+    .value(value)
+    .attr("aria-label", label)
+    .on("change", ({ value: next }) => onChange(next))
+    .children(
+      ...options.map((option) =>
+        h.option
+          .attr("value", option.value)
+          .attr("selected", option.value === value ? "" : undefined)
+          .children(option.label),
+      ),
+    );
 
-const combinatorControl = (group: QueryGroup, h: HtmlBuilder<Message>): Html =>
-  h.span(sxAttrs(h, styles.combinatorControl), [
-    h.select(
-      [
-        ...sxAttrs(h, styles.combinatorSelect),
-        h.Value(group.combinator),
-        h.AriaLabel("Condition matching"),
-        h.OnChange((combinator) =>
-          Message.ChangedCombinator({
-            groupId: group.id,
-            combinator: combinator === "Any" ? "Any" : "All",
-          }),
-        ),
-      ],
-      (["All", "Any"] as const satisfies ReadonlyArray<Combinator>).map((combinator) =>
-        h.option(
-          [h.Value(combinator), h.Selected(group.combinator === combinator)],
-          [combinatorLabel(combinator)],
+const combinatorControl = (group: QueryGroup, h: Html.H<Message>): View.Content<Message> =>
+  h.span.pipe(applySx(styles.combinatorControl)).children(
+    h.select
+      .pipe(applySx(styles.combinatorSelect))
+      .value(group.combinator)
+      .attr("aria-label", "Condition matching")
+      .on("change", ({ value: combinator }) =>
+        Message.ChangedCombinator({
+          groupId: group.id,
+          combinator: combinator === "Any" ? "Any" : "All",
+        }),
+      )
+      .children(
+        ...(["All", "Any"] as const satisfies ReadonlyArray<Combinator>).map((combinator) =>
+          h.option
+            .attr("value", combinator)
+            .attr("selected", group.combinator === combinator ? "" : undefined)
+            .children(combinatorLabel(combinator)),
         ),
       ),
-    ),
-    h.span(
-      [h.AriaHidden(true), ...sxAttrs(h, styles.combinatorChevron)],
-      [Icon.view({ icon: ChevronDown, size: 12, strokeWidth: 2.2 }, h)],
-    ),
-  ]);
+    h.span
+      .attr("aria-hidden", "true")
+      .pipe(applySx(styles.combinatorChevron))
+      .children(Icon.view({ icon: ChevronDown, size: 12, strokeWidth: 2.2 }, h)),
+  );
 
 const valueControl = (
   rule: QueryRule,
   attribute: AttributeDefinition,
   isInvalid: boolean,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const operator = operatorsForAttribute(attribute).find(
     (candidate) => candidate.id === rule.operatorId,
   );
   if (operator?.requiresValue === false) {
-    return h.span(sxAttrs(h, styles.hiddenValue), ["No value needed"]);
+    return h.span.pipe(applySx(styles.hiddenValue)).children("No value needed");
   }
   if (attribute.kind === "Boolean") {
     return select(
@@ -167,15 +163,17 @@ const valueControl = (
       styles.valueSlot,
     );
   }
-  return h.input([
-    ...sxAttrs(h, styles.value, styles.valueSlot, isInvalid && styles.invalidValue),
-    h.Type(attribute.kind === "Number" ? "number" : attribute.kind === "Date" ? "date" : "text"),
-    h.Value(rule.value),
-    h.Placeholder(attribute.placeholder ?? "Enter a value"),
-    h.AriaLabel(`${attribute.label} value`),
-    h.AriaInvalid(isInvalid),
-    h.OnInput((value) => Message.ChangedValue({ ruleId: rule.id, value })),
-  ]);
+  return h.input
+    .pipe(applySx(styles.value, styles.valueSlot, isInvalid && styles.invalidValue))
+    .attr(
+      "type",
+      attribute.kind === "Number" ? "number" : attribute.kind === "Date" ? "date" : "text",
+    )
+    .value(rule.value)
+    .attr("placeholder", attribute.placeholder ?? "Enter a value")
+    .attr("aria-label", `${attribute.label} value`)
+    .attr("aria-invalid", isInvalid ? "true" : "false")
+    .on("input", ({ value }) => Message.ChangedValue({ ruleId: rule.id, value }));
 };
 
 const dragHandle = (
@@ -184,25 +182,21 @@ const dragHandle = (
   groupId: string,
   index: number,
   label: string,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.span(
-    [
-      ...sxAttrs(h, styles.dragHandle, node._tag === "Group" && styles.groupDragHandle),
-      ...DragAndDrop.draggable(
-        {
-          model: model.interaction,
-          toParentMessage: toInteractionMessage,
-          itemId: node._tag === "Rule" ? ruleItemId(node.id) : groupItemId(node.id),
-          containerId: ruleTargetId({ groupId, index }),
-          index: 0,
-        },
-        h,
-      ),
-      h.AriaLabel(label),
-    ],
-    [Icon.view({ icon: GripVertical, size: 14 }, h)],
-  );
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.span
+    .pipe(
+      applySx(styles.dragHandle, node._tag === "Group" && styles.groupDragHandle),
+      DragAndDrop.draggable({
+        model: model.interaction,
+        toParentMessage: toInteractionMessage,
+        itemId: node._tag === "Rule" ? ruleItemId(node.id) : groupItemId(node.id),
+        containerId: ruleTargetId({ groupId, index }),
+        index: 0,
+      }),
+    )
+    .attr("aria-label", label)
+    .children(Icon.view({ icon: GripVertical, size: 14 }, h));
 
 const ruleView = (
   model: Model,
@@ -211,18 +205,18 @@ const ruleView = (
   index: number,
   configuration: Configuration,
   validation: ValidationResult,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const attribute =
     configuration.attributes.find((candidate) => candidate.id === rule.attributeId) ??
     configuration.attributes[0];
   const issues = issuesForNode(validation, rule.id);
   if (attribute === undefined) {
-    return h.div(sxAttrs(h, styles.rule, stylex.defaultMarker()), [
+    return h.div.pipe(applySx(styles.rule, stylex.defaultMarker())).children(
       dragHandle(model, rule, groupId, index, "Move condition", h),
-      h.p(sxAttrs(h, styles.issue), [
-        issues[0]?.message ?? "Configure an attribute to edit this rule.",
-      ]),
+      h.p
+        .pipe(applySx(styles.issue))
+        .children(issues[0]?.message ?? "Configure an attribute to edit this rule."),
       Button.view(
         {
           icon: Trash2,
@@ -234,21 +228,20 @@ const ruleView = (
         },
         h,
       ),
-    ]);
+    );
   }
   const operators = operatorsForAttribute(attribute);
-  return h.keyed("div")(
-    rule.id,
-    [
-      ...sxAttrs(
-        h,
+  return h.div
+    .key(rule.id)
+    .pipe(
+      applySx(
         styles.rule,
         stylex.defaultMarker(),
         draggedNode(model)?.id === rule.id && styles.draggingRule,
       ),
-      h.DataAttribute("query-rule", rule.id),
-    ],
-    [
+    )
+    .attr("data-query-rule", rule.id)
+    .children(
       dragHandle(model, rule, groupId, index, `Move ${attribute.label} condition`, h),
       select(
         attribute.id,
@@ -288,9 +281,10 @@ const ruleView = (
         },
         h,
       ),
-      ...(issues[0] === undefined ? [] : [h.p(sxAttrs(h, styles.issue), [issues[0].message])]),
-    ],
-  );
+      ...(issues[0] === undefined
+        ? []
+        : [h.p.pipe(applySx(styles.issue)).children(issues[0].message)]),
+    );
 };
 
 type GroupPlacement = Readonly<{
@@ -306,8 +300,8 @@ const groupView = (
   depth: number,
   placement: GroupPlacement | undefined,
   isInsideDragged: boolean,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const firstAttribute = configuration.attributes[0];
   const groupIssues = issuesForNode(validation, group.id);
   const maxDepth = configuration.maxDepth ?? 4;
@@ -318,25 +312,26 @@ const groupView = (
   const acceptsDrop =
     dragged === undefined || (!containsDragged && depth + groupHeight(dragged) <= maxDepth);
   const label = `${combinatorLabel(group.combinator)} group`;
-  return h.keyed("section")(
-    group.id,
-    [
-      ...sxAttrs(
-        h,
+  return h.section
+    .key(group.id)
+    .pipe(
+      applySx(
         styles.group,
         placement !== undefined && styles.nestedGroup,
         isDragged && styles.draggingRule,
       ),
-      h.AriaLabel(placement === undefined ? "Query" : "Condition group"),
-      h.DataAttribute("query-group", group.id),
-    ],
-    [
-      h.div(sxAttrs(h, styles.groupHeader), [
+    )
+    .attr("aria-label", placement === undefined ? "Query" : "Condition group")
+    .attr("data-query-group", group.id)
+    .children(
+      h.div.pipe(applySx(styles.groupHeader)).children(
         ...(placement === undefined
           ? []
           : [dragHandle(model, group, placement.parentId, placement.index, `Move ${label}`, h)]),
         combinatorControl(group, h),
-        h.span(sxAttrs(h, styles.groupDescription), [combinatorDescription(group.combinator)]),
+        h.span
+          .pipe(applySx(styles.groupDescription))
+          .children(combinatorDescription(group.combinator)),
         ...(placement === undefined
           ? []
           : [
@@ -352,38 +347,42 @@ const groupView = (
                 h,
               ),
             ]),
-      ]),
-      h.div(sxAttrs(h, styles.children), [
-        ...group.children.flatMap((child, index) => [
-          ruleDropTarget(model, group.id, index, acceptsDrop, h),
-          child._tag === "Rule"
-            ? ruleView(model, child, group.id, index, configuration, validation, h)
-            : groupView(
-                model,
-                child,
-                configuration,
-                validation,
-                depth + 1,
-                { parentId: group.id, index },
-                containsDragged,
-                h,
-              ),
-        ]),
-        ruleDropTarget(model, group.id, group.children.length, acceptsDrop, h),
-        ...(group.children.length === 0
-          ? [
-              h.div(sxAttrs(h, styles.empty), [
-                firstAttribute === undefined
-                  ? "Configure at least one attribute."
-                  : "No conditions yet.",
-              ]),
-            ]
-          : []),
-      ]),
+      ),
+      h.div
+        .pipe(applySx(styles.children))
+        .children(
+          ...group.children.flatMap((child, index) => [
+            ruleDropTarget(model, group.id, index, acceptsDrop, h),
+            child._tag === "Rule"
+              ? ruleView(model, child, group.id, index, configuration, validation, h)
+              : groupView(
+                  model,
+                  child,
+                  configuration,
+                  validation,
+                  depth + 1,
+                  { parentId: group.id, index },
+                  containsDragged,
+                  h,
+                ),
+          ]),
+          ruleDropTarget(model, group.id, group.children.length, acceptsDrop, h),
+          ...(group.children.length === 0
+            ? [
+                h.div
+                  .pipe(applySx(styles.empty))
+                  .children(
+                    firstAttribute === undefined
+                      ? "Configure at least one attribute."
+                      : "No conditions yet.",
+                  ),
+              ]
+            : []),
+        ),
       ...(groupIssues[0] === undefined || group.children.length === 0
         ? []
-        : [h.p(sxAttrs(h, styles.issue), [groupIssues[0].message])]),
-      h.div(sxAttrs(h, styles.groupActions), [
+        : [h.p.pipe(applySx(styles.issue)).children(groupIssues[0].message)]),
+      h.div.pipe(applySx(styles.groupActions)).children(
         ...(firstAttribute === undefined
           ? []
           : [
@@ -419,9 +418,8 @@ const groupView = (
                 h,
               ),
             ]),
-      ]),
-    ],
-  );
+      ),
+    );
 };
 
 const countRules = (group: QueryGroup): number =>
@@ -433,16 +431,16 @@ const countRules = (group: QueryGroup): number =>
 const ghostContent = (
   node: QueryNode,
   configuration: Configuration,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> => {
+  h: Html.H<Message>,
+): ReadonlyArray<View.Content<Message>> => {
   if (node._tag === "Group") {
     const rules = countRules(node);
     return [
-      h.span(sxAttrs(h, styles.ghostCombinator), [combinatorLabel(node.combinator)]),
-      h.span(sxAttrs(h, styles.ghostOperator), [combinatorDescription(node.combinator)]),
-      h.span(sxAttrs(h, styles.ghostValue), [
-        `${rules} ${rules === 1 ? "condition" : "conditions"}`,
-      ]),
+      h.span.pipe(applySx(styles.ghostCombinator)).children(combinatorLabel(node.combinator)),
+      h.span.pipe(applySx(styles.ghostOperator)).children(combinatorDescription(node.combinator)),
+      h.span
+        .pipe(applySx(styles.ghostValue))
+        .children(`${rules} ${rules === 1 ? "condition" : "conditions"}`),
     ];
   }
   const attribute = configuration.attributes.find((candidate) => candidate.id === node.attributeId);
@@ -451,94 +449,121 @@ const ghostContent = (
       ? undefined
       : operatorsForAttribute(attribute).find((candidate) => candidate.id === node.operatorId);
   return [
-    h.span(sxAttrs(h, styles.ghostAttribute), [attribute?.label ?? node.attributeId]),
-    h.span(sxAttrs(h, styles.ghostOperator), [operator?.label ?? node.operatorId]),
+    h.span.pipe(applySx(styles.ghostAttribute)).children(attribute?.label ?? node.attributeId),
+    h.span.pipe(applySx(styles.ghostOperator)).children(operator?.label ?? node.operatorId),
     ...(operator?.requiresValue === false
       ? []
-      : [h.span(sxAttrs(h, styles.ghostValue), [node.value || "No value"])]),
+      : [h.span.pipe(applySx(styles.ghostValue)).children(node.value || "No value")]),
   ];
+};
+
+const portalElementToRoot = (element: HTMLElement): (() => void) => {
+  const root = element.getRootNode();
+  const target = root instanceof ShadowRoot ? root : (element.ownerDocument?.body ?? document.body);
+  if (target === null || element.parentNode === target) return () => {};
+  const placeholder = element.ownerDocument.createComment("query-builder-ghost-portal");
+  const parent = element.parentNode;
+  if (parent !== null) {
+    parent.insertBefore(placeholder, element);
+  }
+  target.appendChild(element);
+  return () => {
+    if (placeholder.parentNode !== null) {
+      placeholder.parentNode.insertBefore(element, placeholder);
+      placeholder.remove();
+    } else if (element.parentNode === target) {
+      element.remove();
+    }
+  };
 };
 
 // Fixed coordinates from DragAndDrop are viewport-relative. A transformed
 // editor ancestor changes the containing block for fixed descendants, so
 // render the preview in the containing document's overlay root.
-const PortalGhost = Mount.define("QueryBuilderGhostPortal", {
-  messages: [Message.CompletedGhostPortal],
-  execute: ({ element }) =>
+const PortalGhost = Mount.makeStream("QueryBuilderGhostPortal", {}, (element: HTMLElement) =>
+  Stream.callback<Message>((queue) =>
     Effect.gen(function* () {
       yield* Effect.acquireRelease(
-        Effect.sync(() => portalToContainingRoot(element)),
+        Effect.sync(() => portalElementToRoot(element)),
         (cleanup) => Effect.sync(cleanup),
       );
-      return Message.CompletedGhostPortal();
+      Queue.offerUnsafe(queue, Message.CompletedGhostPortal());
+      return yield* Effect.never;
     }),
-});
+  ),
+);
 
-const ghostView = (model: Model, configuration: Configuration, h: HtmlBuilder<Message>): Html =>
+const ghostView = (
+  model: Model,
+  configuration: Configuration,
+  h: Html.H<Message>,
+): View.Content<Message> | null =>
   Option.match(DragAndDrop.ghostStyle(model.interaction), {
-    onNone: () => h.empty,
+    onNone: () => null,
     onSome: (ghostStyle) => {
       const node = draggedNode(model);
-      if (node === undefined) return h.empty;
-      return h.div(
-        [
-          h.Style(ghostStyle),
-          ...sxAttrs(h, styles.ghostPosition),
-          h.OnMount(PortalGhost()),
-          h.AriaHidden(true),
-          h.DataAttribute("query-drag-ghost", "true"),
-        ],
-        [
-          h.div(sxAttrs(h, styles.ghost), [
-            Icon.view({ icon: GripVertical, size: 15 }, h),
-            ...ghostContent(node, configuration, h),
-          ]),
-        ],
-      );
+      if (node === undefined) return null;
+      return h.div
+        .style(ghostStyle)
+        .pipe(applySx(styles.ghostPosition))
+        .onMount(PortalGhost())
+        .attr("aria-hidden", "true")
+        .attr("data-query-drag-ghost", "true")
+        .children(
+          h.div
+            .pipe(applySx(styles.ghost))
+            .children(
+              Icon.view({ icon: GripVertical, size: 15 }, h),
+              ...ghostContent(node, configuration, h),
+            ),
+        );
     },
   });
 
-const sentence = <Message>(
+const sentence = <M>(
   query: QueryGroup,
   attributes: ReadonlyArray<AttributeDefinition>,
   prefix: string,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.p(
-    [...sxAttrs(h, styles.sentence), h.DataAttribute("query-summary", "true")],
-    [
+  h: Html.H<M>,
+): View.Content<M> =>
+  h.p
+    .pipe(applySx(styles.sentence))
+    .attr("data-query-summary", "true")
+    .children(
       `${prefix} `,
-      ...summarizeQuery(query, attributes).map((segment) => {
+      ...summarizeQuery(query, attributes).map((segment): View.Input<M> => {
         switch (segment.kind) {
           case "Attribute":
-            return h.strong(sxAttrs(h, styles.sentenceAttribute), [segment.text]);
+            return h.strong.pipe(applySx(styles.sentenceAttribute)).children(segment.text);
           case "Value":
-            return h.span(sxAttrs(h, styles.sentenceValue), [segment.text]);
+            return h.span.pipe(applySx(styles.sentenceValue)).children(segment.text);
           case "Text":
             return segment.text;
         }
       }),
       ".",
-    ],
-  );
+    );
 
-export const view = defineView<Model, Message, ViewInputs>((model, inputs, h) => {
+export const view = (
+  model: Model,
+  inputs: ViewInputs,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const validation = validate(model.query, inputs);
   const showSummary = inputs.showSummary !== false && model.query.children.length > 0;
   const showIssues = inputs.showValidation !== false && !validation.isValid;
-  return h.div(
-    [
-      ...sxAttrs(h, styles.editor),
-      h.AriaLabel(inputs.label ?? "Query builder"),
-      h.DataAttribute("query-builder", model.id),
-    ],
-    [
-      h.div(sxAttrs(h, styles.editorBody), [
-        groupView(model, model.query, inputs, validation, 0, undefined, false, h),
-      ]),
+  const ghost = ghostView(model, inputs, h);
+  return h.div
+    .pipe(applySx(styles.editor))
+    .attr("aria-label", inputs.label ?? "Query builder")
+    .attr("data-query-builder", model.id)
+    .children(
+      h.div
+        .pipe(applySx(styles.editorBody))
+        .children(groupView(model, model.query, inputs, validation, 0, undefined, false, h)),
       ...(showSummary || showIssues
         ? [
-            h.div(sxAttrs(h, styles.footer), [
+            h.div.pipe(applySx(styles.footer)).children(
               ...(showSummary
                 ? [
                     sentence(
@@ -551,65 +576,74 @@ export const view = defineView<Model, Message, ViewInputs>((model, inputs, h) =>
                 : []),
               ...(showIssues
                 ? [
-                    h.span(
-                      [...sxAttrs(h, styles.issueCount), h.AriaLive("polite")],
-                      [
-                        h.span([h.AriaHidden(true), ...sxAttrs(h, styles.invalidDot)]),
+                    h.span
+                      .pipe(applySx(styles.issueCount))
+                      .attr("aria-live", "polite")
+                      .children(
+                        h.span.attr("aria-hidden", "true").pipe(applySx(styles.invalidDot)),
                         `${validation.issues.length} ${validation.issues.length === 1 ? "issue" : "issues"} to resolve`,
-                      ],
-                    ),
+                      ),
                   ]
                 : []),
-            ]),
+            ),
           ]
         : []),
-      ghostView(model, inputs, h),
-    ],
-  );
-});
+      ...(ghost === null ? [] : [ghost]),
+    );
+};
 
-const readonlyRule = <Message>(
+const readonlyRule = <M>(
   rule: QueryRule,
   configuration: Configuration,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<M>,
+): View.Content<M> => {
   const attribute = configuration.attributes.find((candidate) => candidate.id === rule.attributeId);
   const operator =
     attribute === undefined
       ? undefined
       : operatorsForAttribute(attribute).find((candidate) => candidate.id === rule.operatorId);
-  return h.div(sxAttrs(h, styles.readonlyRule), [
-    h.span(sxAttrs(h, styles.readonlyAttribute), [attribute?.label ?? rule.attributeId]),
-    h.span(sxAttrs(h, styles.readonlyOperator), [operator?.label ?? rule.operatorId]),
-    ...(operator?.requiresValue === false
-      ? []
-      : [
-          h.code(sxAttrs(h, styles.readonlyValue), [
-            attribute === undefined ? rule.value : displayValue(rule, attribute),
+  return h.div
+    .pipe(applySx(styles.readonlyRule))
+    .children(
+      h.span.pipe(applySx(styles.readonlyAttribute)).children(attribute?.label ?? rule.attributeId),
+      h.span.pipe(applySx(styles.readonlyOperator)).children(operator?.label ?? rule.operatorId),
+      ...(operator?.requiresValue === false
+        ? []
+        : [
+            h.code
+              .pipe(applySx(styles.readonlyValue))
+              .children(attribute === undefined ? rule.value : displayValue(rule, attribute)),
           ]),
-        ]),
-  ]);
+    );
 };
 
-const readonlyGroup = <Message>(
+const readonlyGroup = <M>(
   group: QueryGroup,
   configuration: Configuration,
   isNested: boolean,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(sxAttrs(h, styles.readonlyGroup, isNested && styles.readonlyNested), [
-    h.div(sxAttrs(h, styles.readonlyHeader), [
-      h.span(sxAttrs(h, styles.readonlyCombinator), [combinatorLabel(group.combinator)]),
-      h.span(sxAttrs(h, styles.groupDescription), [combinatorDescription(group.combinator)]),
-    ]),
-    ...group.children.map((child: QueryNode) =>
-      child._tag === "Rule"
-        ? readonlyRule(child, configuration, h)
-        : readonlyGroup(child, configuration, true, h),
-    ),
-  ]);
+  h: Html.H<M>,
+): View.Content<M> =>
+  h.div
+    .pipe(applySx(styles.readonlyGroup, isNested && styles.readonlyNested))
+    .children(
+      h.div
+        .pipe(applySx(styles.readonlyHeader))
+        .children(
+          h.span
+            .pipe(applySx(styles.readonlyCombinator))
+            .children(combinatorLabel(group.combinator)),
+          h.span
+            .pipe(applySx(styles.groupDescription))
+            .children(combinatorDescription(group.combinator)),
+        ),
+      ...group.children.map((child: QueryNode) =>
+        child._tag === "Rule"
+          ? readonlyRule(child, configuration, h)
+          : readonlyGroup(child, configuration, true, h),
+      ),
+    );
 
-export const readOnlyView = <Message>(
+export const readOnlyView = <M>(
   config: Readonly<{
     query: QueryGroup;
     attributes: ReadonlyArray<AttributeDefinition>;
@@ -619,40 +653,36 @@ export const readOnlyView = <Message>(
     /** Whether the structured logic starts expanded. Defaults to true. */
     isLogicOpen?: boolean;
   }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.keyed("div")(
-    JSON.stringify(config.query),
-    [
-      ...sxAttrs(h, styles.readonly),
-      h.AriaLabel(config.label ?? "Query summary"),
-      h.DataAttribute("query-readonly", "true"),
-    ],
-    config.query.children.length === 0
-      ? [h.p(sxAttrs(h, styles.sentence), ["No conditions"])]
-      : [
-          sentence(
-            config.query,
-            config.attributes,
-            config.summaryPrefix ?? DEFAULT_SUMMARY_PREFIX,
-            h,
-          ),
-          h.details(
-            [
-              ...sxAttrs(h, styles.logic, stylex.defaultMarker()),
-              h.Open(config.isLogicOpen !== false),
-            ],
-            [
-              h.summary(sxAttrs(h, styles.logicToggle), [
-                h.span(
-                  [h.AriaHidden(true), ...sxAttrs(h, styles.logicChevron)],
-                  [Icon.view({ icon: ChevronDown, size: 14 }, h)],
+  h: Html.H<M>,
+): View.Content<M> =>
+  h.div
+    .key(JSON.stringify(config.query))
+    .pipe(applySx(styles.readonly))
+    .attr("aria-label", config.label ?? "Query summary")
+    .attr("data-query-readonly", "true")
+    .children(
+      ...(config.query.children.length === 0
+        ? [h.p.pipe(applySx(styles.sentence)).children("No conditions")]
+        : [
+            sentence(
+              config.query,
+              config.attributes,
+              config.summaryPrefix ?? DEFAULT_SUMMARY_PREFIX,
+              h,
+            ),
+            h.details
+              .pipe(applySx(styles.logic, stylex.defaultMarker()))
+              .open(config.isLogicOpen !== false)
+              .children(
+                h.summary.pipe(applySx(styles.logicToggle)).children(
+                  h.span
+                    .attr("aria-hidden", "true")
+                    .pipe(applySx(styles.logicChevron))
+                    .children(Icon.view({ icon: ChevronDown, size: 14 }, h)),
+                  h.span.pipe(applySx(styles.logicShowLabel)).children("Show logic"),
+                  h.span.pipe(applySx(styles.logicHideLabel)).children("Hide logic"),
                 ),
-                h.span(sxAttrs(h, styles.logicShowLabel), ["Show logic"]),
-                h.span(sxAttrs(h, styles.logicHideLabel), ["Hide logic"]),
-              ]),
-              readonlyGroup(config.query, { attributes: config.attributes }, false, h),
-            ],
-          ),
-        ],
-  );
+                readonlyGroup(config.query, { attributes: config.attributes }, false, h),
+              ),
+          ]),
+    );

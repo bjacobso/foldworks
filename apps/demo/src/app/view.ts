@@ -1,11 +1,12 @@
+import { Component, Mount, View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import * as stylex from "@stylexjs/stylex";
+
 import { view as documentAnalysisView } from "../document-analysis/view";
 import { view as docsView, catalog as docsCatalog } from "../docs/view";
 import { docsPath } from "../docs/catalog";
 import { groupPackages, packageIcon } from "../docs/packages";
 import { type LayerId, layers } from "../stack";
-import { type Document, type Html, type HtmlBuilder } from "foldkit/html";
-import { Match, Option } from "effect";
-import * as stylex from "@stylexjs/stylex";
 
 import {
   Blocks,
@@ -81,6 +82,93 @@ import { view as workflowEditorView } from "../workflow/view";
 import { Message } from "./message";
 import type { Model } from "./model";
 
+const mapHandler = <A, B>(handler: View.Handler<A, any>, f: (a: A) => B): View.Handler<B, any> =>
+  typeof handler === "function"
+    ? (payload: unknown) => {
+        const result = (handler as (payload: unknown) => A | undefined)(payload);
+        return result === undefined ? undefined : f(result);
+      }
+    : f(handler);
+
+const mapNode = <A, B>(node: View.Node<A, any>, f: (a: A) => B): View.Node<B> => {
+  if (node._tag === "Child") {
+    const childView = node.view;
+    return {
+      ...node,
+      onEmit: (event: unknown) => {
+        const result = node.onEmit(event);
+        return result === undefined ? undefined : f(result);
+      },
+      ...(childView === undefined
+        ? {}
+        : {
+            view: (parts: unknown) => mapNode(View.toNode(childView(parts)), f),
+          }),
+    } as unknown as View.Node<B>;
+  }
+  if (node._tag !== "Element") return node as unknown as View.Node<B>;
+  const handlers: Record<string, View.Handler<B, any>> = {};
+  for (const [event, handler] of Object.entries(node.handlers)) {
+    handlers[event] = mapHandler(handler, f);
+  }
+  const owned = node.owned?.map((layer) => {
+    const layerHandlers: Record<string, View.Handler<B, any>> = {};
+    for (const [event, handler] of Object.entries(layer.handlers)) {
+      layerHandlers[event] = mapHandler(handler, f);
+    }
+    return { ...layer, handlers: layerHandlers };
+  });
+  return {
+    ...node,
+    handlers,
+    mount:
+      node.mount === undefined
+        ? undefined
+        : Mount.map(node.mount, (value): B | Component.Noop =>
+            Component.isNoop(value) ? Component.noop : f(value as A),
+          ),
+    owned,
+    children: node.children.map((child) => mapNode(child, f)),
+  };
+};
+
+const submodel = <ChildModel, ChildMessage>(
+  slotId: string,
+  model: ChildModel,
+  render: (model: ChildModel, h: Html.H<ChildMessage>) => View.Content<ChildMessage>,
+  toParentMessage: (message: ChildMessage) => Message,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const mapped = mapNode(
+    View.toNode(render(model, h as unknown as Html.H<ChildMessage>)),
+    toParentMessage,
+  );
+  return mapped._tag === "Element" && mapped.elementKey === undefined
+    ? { ...mapped, elementKey: slotId }
+    : mapped;
+};
+
+const submodelWithInputs = <ChildModel, ChildInputs, ChildMessage>(
+  slotId: string,
+  model: ChildModel,
+  inputs: ChildInputs,
+  render: (
+    model: ChildModel,
+    inputs: ChildInputs,
+    h: Html.H<ChildMessage>,
+  ) => View.Content<ChildMessage>,
+  toParentMessage: (message: ChildMessage) => Message,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const mapped = mapNode(
+    View.toNode(render(model, inputs, h as unknown as Html.H<ChildMessage>)),
+    toParentMessage,
+  );
+  return mapped._tag === "Element" && mapped.elementKey === undefined
+    ? { ...mapped, elementKey: slotId }
+    : mapped;
+};
+
 const compact = "@media (max-width: 640px)";
 
 const toolbarStyles = stylex.create({
@@ -143,28 +231,27 @@ const iconSelect = (
   icon: Icon.IconData,
   width: stylex.StyleXStyles,
   config: Select.ControlConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.span(
-    [h.Class(className(toolbarSelectStyles.root))],
-    [
-      h.span(
-        [h.Class(className(toolbarSelectStyles.icon)), h.AriaHidden(true)],
-        [Icon.view({ icon, size: 15 }, h)],
-      ),
-      Select.control(
-        {
-          ...config,
-          sx: toolbarSelectStyles.select,
-          slotProps: { root: { sx: width } },
-        },
-        h,
-      ),
-    ],
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.span.class(className(toolbarSelectStyles.root)).children(
+    h.span
+      .class(className(toolbarSelectStyles.icon))
+      .attr("aria-hidden", "true")
+      .children(Icon.view({ icon, size: 15 }, h)),
+    Select.control(
+      {
+        ...config,
+        sx: toolbarSelectStyles.select,
+        slotProps: { root: { sx: width } },
+      },
+      h,
+    ),
   );
 
-const toolbarBadge = (config: Badge.ViewConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  Badge.view({ ...config, sx: toolbarStyles.badge }, h);
+const toolbarBadge = (
+  config: Badge.ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => Badge.view({ ...config, sx: toolbarStyles.badge }, h);
 
 const activeAnnouncement = (model: Model): string => {
   const demo = demoFromRoute(model.route);
@@ -192,7 +279,7 @@ const activeAnnouncement = (model: Model): string => {
 const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> => {
   const demo = demoFromRoute(model.route);
   if (model.route._tag === "Docs") {
-    const activePackage = model.route.package;
+    const activePackage = model.route.search.package;
     return [
       {
         id: "docs",
@@ -203,7 +290,7 @@ const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> 
             label: "All packages",
             href: docsPath(),
             icon: Blocks,
-            isActive: Option.isNone(model.route.package),
+            isActive: activePackage === undefined,
           },
           { id: "demo-home", label: "Demos & examples", href: homeRouter(), icon: House },
         ],
@@ -216,7 +303,7 @@ const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> 
           label: pkg.id,
           href: docsPath(pkg.id),
           icon: packageIcon(pkg.id),
-          isActive: Option.getOrElse(activePackage, () => "") === pkg.id,
+          isActive: activePackage === pkg.id,
         })),
       })),
     ];
@@ -235,6 +322,7 @@ const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> 
         id: "forma",
         label: "Forma workbench",
         href: "/forma/",
+        external: true,
         icon: ListTree,
       },
       {
@@ -415,42 +503,45 @@ const navigationGroups = (model: Model): ReadonlyArray<Sidebar.NavigationGroup> 
 const childRegion = (
   model: Model,
   region: "Palette" | "Toolbar" | "Content" | "Overlay",
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Input<Message> => {
   const demo = demoFromRoute(model.route);
   if (demo === "Workflow") {
-    return h.submodel({
-      slotId: `workflow-${region.toLowerCase()}`,
-      model: model.workflowEditor,
-      view: workflowEditorView,
-      viewInputs: { region },
-      toParentMessage: (message) => Message.GotWorkflowEditorMessage({ message }),
-    });
+    return submodelWithInputs(
+      `workflow-${region.toLowerCase()}`,
+      model.workflowEditor,
+      { region },
+      workflowEditorView,
+      (message) => Message.GotWorkflowEditorMessage({ message }),
+      h,
+    );
   }
   if (demo === "Statechart") {
     return region === "Overlay"
-      ? h.empty
-      : h.submodel({
-          slotId: `statechart-${region.toLowerCase()}`,
-          model: model.statechart,
-          view: statechartView,
-          viewInputs: { region },
-          toParentMessage: (message) => Message.GotStatechartMessage({ message }),
-        });
+      ? null
+      : submodelWithInputs(
+          `statechart-${region.toLowerCase()}`,
+          model.statechart,
+          { region },
+          statechartView,
+          (message) => Message.GotStatechartMessage({ message }),
+          h,
+        );
   }
   if (demo === "FormBuilder") {
-    return h.submodel({
-      slotId: `form-${region.toLowerCase()}`,
-      model: model.formEditor,
-      view: formEditorView,
-      viewInputs: { region },
-      toParentMessage: (message) => Message.GotFormEditorMessage({ message }),
-    });
+    return submodelWithInputs(
+      `form-${region.toLowerCase()}`,
+      model.formEditor,
+      { region },
+      formEditorView,
+      (message) => Message.GotFormEditorMessage({ message }),
+      h,
+    );
   }
-  return h.empty;
+  return null;
 };
 
-const persistenceBadge = (model: Model, h: HtmlBuilder<Message>): Html =>
+const persistenceBadge = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   model.persistenceStatus === "Saved"
     ? Badge.view({ label: "Saved locally", tone: "success", dot: true }, h)
     : model.persistenceStatus === "Saving"
@@ -459,14 +550,14 @@ const persistenceBadge = (model: Model, h: HtmlBuilder<Message>): Html =>
 
 const docsDescription = (model: Model): string => {
   if (model.route._tag !== "Docs") return "";
-  const packageId = Option.getOrUndefined(model.route.package);
-  const moduleId = Option.getOrUndefined(model.route.module);
+  const packageId = model.route.search.package;
+  const moduleId = model.route.search.module;
   return packageId === undefined
     ? `${docsCatalog.length} packages · APIs · messages · state machines`
     : `@foldworks/${packageId}${moduleId === undefined ? "" : ` › ${moduleId}`}`;
 };
 
-const toolbar = (model: Model, h: HtmlBuilder<Message>): Html => {
+const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const demo = demoFromRoute(model.route);
   const title =
     demo === "Docs"
@@ -514,7 +605,7 @@ const toolbar = (model: Model, h: HtmlBuilder<Message>): Html => {
     demo === "Docs"
       ? docsDescription(model)
       : demo === "Editor"
-        ? "Native Foldkit editing · Markdown · Custom blocks"
+        ? "Native Effect UI editing · Markdown · Custom blocks"
         : demo === "Agent"
           ? "Streaming · tool calls · human approval"
           : demo === "CodeEditor"
@@ -550,8 +641,8 @@ const toolbar = (model: Model, h: HtmlBuilder<Message>): Html => {
                                       : demo === "PdfViewer"
                                         ? "Read-only pages · overlay hotspots · crop boxes and rotation"
                                         : demo === "Home"
-                                          ? "The UI standard library for Foldkit and StyleX"
-                                          : "61 components · Foldkit behavior · StyleX";
+                                          ? "The UI standard library for Effect UI and StyleX"
+                                          : "61 components · Effect UI behavior · StyleX";
   return Toolbar.view(
     {
       title,
@@ -623,7 +714,7 @@ const toolbar = (model: Model, h: HtmlBuilder<Message>): Html => {
                                   ? [
                                       toolbarBadge(
                                         {
-                                          label: "Foldkit drag + PDF export",
+                                          label: "Effect UI drag + PDF export",
                                           tone: "info",
                                           dot: true,
                                         },
@@ -651,7 +742,7 @@ const toolbar = (model: Model, h: HtmlBuilder<Message>): Html => {
                                               { label: "61 components", tone: "info", dot: true },
                                               h,
                                             ),
-                                            toolbarBadge({ label: "StyleX + Foldkit" }, h),
+                                            toolbarBadge({ label: "StyleX + Effect UI" }, h),
                                           ]),
         iconSelect(
           Palette,
@@ -699,75 +790,90 @@ const toolbar = (model: Model, h: HtmlBuilder<Message>): Html => {
   );
 };
 
-const content = (model: Model, h: HtmlBuilder<Message>): Html => {
+const content = (model: Model, h: Html.H<Message>): View.Input<Message> => {
   const demo = demoFromRoute(model.route);
-  if (model.route._tag === "Docs")
-    return h.submodel({
-      slotId: "docs-content",
-      model: model.docs,
-      view: docsView,
-      viewInputs: {
-        packageId: Option.getOrElse(model.route.package, () => ""),
-        moduleId: Option.getOrElse(model.route.module, () => ""),
+  if (model.route._tag === "Docs") {
+    return submodelWithInputs(
+      "docs-content",
+      model.docs,
+      {
+        packageId: model.route.search.package ?? "",
+        moduleId: model.route.search.module ?? "",
       },
-      toParentMessage: (message) => Message.GotDocsMessage({ message }),
-    });
-  if (demo === "Theme")
-    return h.submodel({
-      slotId: "theme-builder-content",
-      model: model.themeBuilder,
-      view: themeBuilderView,
-      toParentMessage: (message) => Message.GotThemeBuilderMessage({ message }),
-    });
+      docsView,
+      (message) => Message.GotDocsMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "Theme") {
+    return submodel(
+      "theme-builder-content",
+      model.themeBuilder,
+      themeBuilderView,
+      (message) => Message.GotThemeBuilderMessage({ message }),
+      h,
+    );
+  }
   if (demo === "Home") return homeView(h);
-  if (demo === "Editor")
-    return h.submodel({
-      slotId: "document-editor",
-      model: model.editor,
-      view: ArticleEditor.view,
-      toParentMessage: (message) => Message.GotEditorMessage({ message }),
-    });
-  if (demo === "Orchestrator")
-    return h.submodel({
-      slotId: "orchestrator-content",
-      model: model.orchestrator,
-      view: orchestratorView,
-      toParentMessage: (message) => Message.GotOrchestratorMessage({ message }),
-    });
-  if (demo === "Agent")
-    return h.submodel({
-      slotId: "agent-content",
-      model: model.agent,
-      view: agentView,
-      toParentMessage: (message) => Message.GotAgentMessage({ message }),
-    });
-  if (demo === "CodeEditor")
-    return h.submodel({
-      slotId: "code-editor-content",
-      model: model.codeEditor,
-      view: codeEditorView,
-      viewInputs: {
-        isDark:
-          model.themePreference === "Dark" ||
-          (model.themePreference === "System" && model.systemIsDark),
-      },
-      toParentMessage: (message) => Message.GotCodeEditorMessage({ message }),
-    });
+  if (demo === "Editor") {
+    return submodel(
+      "document-editor",
+      model.editor,
+      ArticleEditor.view,
+      (message) => Message.GotEditorMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "Orchestrator") {
+    return submodel(
+      "orchestrator-content",
+      model.orchestrator,
+      orchestratorView,
+      (message) => Message.GotOrchestratorMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "Agent") {
+    return submodel(
+      "agent-content",
+      model.agent,
+      agentView,
+      (message) => Message.GotAgentMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "CodeEditor") {
+    const isDark =
+      model.themePreference === "Dark" ||
+      (model.themePreference === "System" && model.systemIsDark);
+    return submodelWithInputs(
+      "code-editor-content",
+      model.codeEditor,
+      { isDark },
+      codeEditorView,
+      (message) => Message.GotCodeEditorMessage({ message }),
+      h,
+    );
+  }
   if (demo === "Codebase") return codebaseView(h);
-  if (demo === "DiffViewer")
-    return h.submodel({
-      slotId: "diff-viewer-content",
-      model: model.diffViewerDemo,
-      view: diffViewerView,
-      toParentMessage: (message) => Message.GotDiffViewerDemoMessage({ message }),
-    });
-  if (demo === "Workbench")
-    return h.submodel({
-      slotId: "workbench-content",
-      model: model.workbench,
-      view: workbenchView,
-      toParentMessage: (message) => Message.GotWorkbenchMessage({ message }),
-    });
+  if (demo === "DiffViewer") {
+    return submodel(
+      "diff-viewer-content",
+      model.diffViewerDemo,
+      diffViewerView,
+      (message) => Message.GotDiffViewerDemoMessage({ message }),
+      h,
+    );
+  }
+  if (demo === "Workbench") {
+    return submodel(
+      "workbench-content",
+      model.workbench,
+      workbenchView,
+      (message) => Message.GotWorkbenchMessage({ message }),
+      h,
+    );
+  }
   if (
     demo === "Workflow" ||
     demo === "Statechart" ||
@@ -775,155 +881,149 @@ const content = (model: Model, h: HtmlBuilder<Message>): Html => {
   ) {
     const paletteLabel =
       demo === "Workflow" ? "Workflow nodes" : demo === "Statechart" ? "States" : "Form fields";
-    return h.div(
-      [h.Class(className(styles.editorWorkspace))],
-      [
-        h.aside(
-          [h.Class(className(styles.editorPalette)), h.AriaLabel(paletteLabel)],
-          [childRegion(model, "Palette", h)],
-        ),
-        childRegion(model, "Content", h),
-      ],
+    return h.div.class(className(styles.editorWorkspace)).children(
+      h.aside
+        .class(className(styles.editorPalette))
+        .attr("aria-label", paletteLabel)
+        .children(childRegion(model, "Palette", h)),
+      childRegion(model, "Content", h),
     );
   }
   if (demo === "FormBuilder") {
     return childRegion(model, "Content", h);
   }
   if (demo === "DataTable") {
-    return h.submodel({
-      slotId: "data-table-content",
-      model: model.dataTableDemo,
-      view: dataTableView,
-      toParentMessage: (message) => Message.GotDataTableDemoMessage({ message }),
-    });
+    return submodel(
+      "data-table-content",
+      model.dataTableDemo,
+      dataTableView,
+      (message) => Message.GotDataTableDemoMessage({ message }),
+      h,
+    );
   }
   if (demo === "DataGrid") {
-    return h.submodel({
-      slotId: "data-grid-content",
-      model: model.dataGridDemo,
-      view: dataGridView,
-      toParentMessage: (message) => Message.GotDataGridDemoMessage({ message }),
-    });
+    return submodel(
+      "data-grid-content",
+      model.dataGridDemo,
+      dataGridView,
+      (message) => Message.GotDataGridDemoMessage({ message }),
+      h,
+    );
   }
   if (demo === "QueryBuilder") {
-    return h.submodel({
-      slotId: "query-builder-content",
-      model: model.queryBuilderDemo,
-      view: queryBuilderView,
-      toParentMessage: (message) => Message.GotQueryBuilderDemoMessage({ message }),
-    });
+    return submodel(
+      "query-builder-content",
+      model.queryBuilderDemo,
+      queryBuilderView,
+      (message) => Message.GotQueryBuilderDemoMessage({ message }),
+      h,
+    );
   }
   if (demo === "Outliner") {
-    return h.submodel({
-      slotId: "outliner-content",
-      model: model.outlinerDemo,
-      view: outlinerView,
-      toParentMessage: (message) => Message.GotOutlinerDemoMessage({ message }),
-    });
+    return submodel(
+      "outliner-content",
+      model.outlinerDemo,
+      outlinerView,
+      (message) => Message.GotOutlinerDemoMessage({ message }),
+      h,
+    );
   }
   if (demo === "PdfAnnotator") {
-    return h.submodel({
-      slotId: "pdf-annotator-content",
-      model: model.pdfAnnotator,
-      view: PdfAnnotator.view,
-      toParentMessage: (message) => Message.GotPdfAnnotatorMessage({ message }),
-    });
+    return submodel(
+      "pdf-annotator-content",
+      model.pdfAnnotator,
+      PdfAnnotator.view,
+      (message) => Message.GotPdfAnnotatorMessage({ message }),
+      h,
+    );
   }
   if (demo === "DocumentAnalysis") {
-    return h.submodel({
-      slotId: "document-analysis-content",
-      model: model.documentAnalysis,
-      view: documentAnalysisView,
-      toParentMessage: (message) => Message.GotDocumentAnalysisMessage({ message }),
-    });
+    return submodel(
+      "document-analysis-content",
+      model.documentAnalysis,
+      documentAnalysisView,
+      (message) => Message.GotDocumentAnalysisMessage({ message }),
+      h,
+    );
   }
   if (demo === "PdfViewer") {
-    return h.submodel({
-      slotId: "pdf-viewer-content",
-      model: model.pdfViewerDemo,
-      view: pdfViewerView,
-      toParentMessage: (message) => Message.GotPdfViewerDemoMessage({ message }),
-    });
+    return submodel(
+      "pdf-viewer-content",
+      model.pdfViewerDemo,
+      pdfViewerView,
+      (message) => Message.GotPdfViewerDemoMessage({ message }),
+      h,
+    );
   }
-  return h.submodel({
-    slotId: "ui-kit-content",
-    model: model.uiKit,
-    view: uiKitView,
-    toParentMessage: (message) => Message.GotUiKitMessage({ message }),
-  });
+  return submodel(
+    "ui-kit-content",
+    model.uiKit,
+    uiKitView,
+    (message) => Message.GotUiKitMessage({ message }),
+    h,
+  );
 };
 
-const documentTitle = (demo: Demo): string =>
-  demo === "Theme"
-    ? "Theme builder · Foldworks"
-    : demo === "DocumentAnalysis"
-      ? "Document analysis · Foldworks"
-      : Match.value(demo).pipe(
-          Match.when("Docs", () => "Documentation · Foldworks"),
-          Match.when("Editor", () => "Document editor · Foldworks"),
-          Match.when("Orchestrator", () => "Outline workspace · Foldworks"),
-          Match.when("Agent", () => "Interactive agent · Foldworks"),
-          Match.when("CodeEditor", () => "Code editor · Foldworks"),
-          Match.when("Codebase", () => "Codebase workbench · Foldworks"),
-          Match.when("DiffViewer", () => "Change request · Foldworks"),
-          Match.when("Workbench", () => "Workers workbench · Foldworks"),
-          Match.when("Home", () => "Foldworks · The UI standard library for Foldkit and StyleX"),
-          Match.when("DataTable", () => "Data table · Foldworks"),
-          Match.when("DataGrid", () => "Data grid · Foldworks"),
-          Match.when("FormBuilder", () => "Form builder · Foldworks"),
-          Match.when("QueryBuilder", () => "Query builder · Foldworks"),
-          Match.when("Outliner", () => "Outliner · Foldworks"),
-          Match.when("PdfAnnotator", () => "PDF annotator · Foldworks"),
-          Match.when("PdfViewer", () => "PDF viewer · Foldworks"),
-          Match.when("UiKit", () => "UI components · Foldworks"),
-          Match.when("Workflow", () => "Workflow · Foldworks"),
-          Match.when("Statechart", () => "Statechart · Foldworks"),
-          Match.exhaustive,
-        );
+const demoTitles: Readonly<Record<Demo, string>> = {
+  Docs: "Documentation · Foldworks",
+  Editor: "Document editor · Foldworks",
+  Orchestrator: "Outline workspace · Foldworks",
+  Agent: "Interactive agent · Foldworks",
+  CodeEditor: "Code editor · Foldworks",
+  Codebase: "Codebase workbench · Foldworks",
+  DiffViewer: "Change request · Foldworks",
+  Workbench: "Workers workbench · Foldworks",
+  Home: "Foldworks · The UI standard library for Effect UI and StyleX",
+  DataTable: "Data table · Foldworks",
+  DataGrid: "Data grid · Foldworks",
+  FormBuilder: "Form builder · Foldworks",
+  QueryBuilder: "Query builder · Foldworks",
+  Outliner: "Outliner · Foldworks",
+  PdfAnnotator: "PDF annotator · Foldworks",
+  DocumentAnalysis: "Document analysis · Foldworks",
+  PdfViewer: "PDF viewer · Foldworks",
+  UiKit: "UI components · Foldworks",
+  Theme: "Theme builder · Foldworks",
+  Workflow: "Workflow · Foldworks",
+  Statechart: "Statechart · Foldworks",
+};
 
-export const view = (model: Model, h: HtmlBuilder<Message>): Document => {
+export const documentTitle = (demo: Demo): string => demoTitles[demo];
+
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const demo = demoFromRoute(model.route);
   const preview = demo === "FormBuilder" && model.formEditor.mode === "Preview";
-  return {
-    title: documentTitle(demo),
-    body: h.main(
-      [h.Class(className(styles.app))],
-      [
-        preview
-          ? h.section(
-              [h.Class(className(styles.workspace))],
-              [toolbar(model, h), content(model, h)],
-            )
-          : Sidebar.view(
-              {
-                model: model.sidebar,
-                toParentMessage: (message) => Message.GotSidebarMessage({ message }),
-                brand: {
-                  title: "Foldworks",
-                  description: "Foldkit + StyleX",
-                  href: homeRouter(),
-                  icon: Blocks,
-                },
-                groups: navigationGroups(model),
-                header: demo === "Theme" ? h.empty : toolbar(model, h),
-                content: content(model, h),
-                footer: {
-                  title: "UI standard library",
-                  description: `${docsCatalog.length} Foldworks packages`,
-                  icon: Blocks,
-                },
-                ariaLabel: "Foldworks navigation",
-                variant: "inset",
-                collapsible: "icon",
-              },
-              h,
-            ),
-        demo === "Workflow" || demo === "FormBuilder" ? childRegion(model, "Overlay", h) : h.empty,
-        h.div(
-          [h.Class(className(styles.srOnly)), h.AriaLive("assertive")],
-          [activeAnnouncement(model)],
+  return h.main.class(className(styles.app)).children(
+    preview
+      ? h.section.class(className(styles.workspace)).children(toolbar(model, h), content(model, h))
+      : Sidebar.view(
+          {
+            model: model.sidebar,
+            toParentMessage: (message) => Message.GotSidebarMessage({ message }),
+            brand: {
+              title: "Foldworks",
+              description: "Effect UI + StyleX",
+              href: homeRouter(),
+              icon: Blocks,
+            },
+            groups: navigationGroups(model),
+            header: demo === "Theme" ? null : toolbar(model, h),
+            content: content(model, h),
+            footer: {
+              title: "UI standard library",
+              description: `${docsCatalog.length} Foldworks packages`,
+              icon: Blocks,
+            },
+            ariaLabel: "Foldworks navigation",
+            variant: "inset",
+            collapsible: "icon",
+          },
+          h,
         ),
-      ],
-    ),
-  };
+    demo === "Workflow" || demo === "FormBuilder" ? childRegion(model, "Overlay", h) : null,
+    h.div
+      .class(className(styles.srOnly))
+      .attr("aria-live", "assertive")
+      .children(activeAnnouncement(model)),
+  );
 };

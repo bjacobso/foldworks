@@ -1,7 +1,8 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { Check, Copy, Link, RotateCcw, Shuffle } from "@lucide/icons";
 import {
+  applySx,
   Badge,
   Button,
   CodeBlock,
@@ -23,63 +24,52 @@ import { ExportFormat, type Model } from "./model";
 import { fontStacks, resolveTheme } from "./palette";
 import { preview } from "./preview";
 import { editableTokens } from "./serialization";
-import { className, styles } from "./styles";
+import { styles } from "./styles";
 
 const radiusNumber = (value: string): number =>
   value.endsWith("px") ? parseFloat(value) / 16 : parseFloat(value) || 0;
-const contrastBadge = (fg: string, bg: string, h: HtmlBuilder<Message>): Html => {
+
+const contrastBadge = (fg: string, bg: string, h: Html.H<Message>): View.Content<Message> => {
   const ratio = contrast(fg, bg);
-  return h.span(
-    [
-      h.Class(
-        className(
-          styles.contrast,
-          ...(ratio !== undefined && ratio < 4.5 ? [styles.contrastFail] : []),
-        ),
-      ),
-      h.Title(
-        ratio === undefined ? "Contrast unavailable" : `WCAG normal text: ${ratio.toFixed(2)}:1`,
-      ),
-    ],
-    [contrastLabel(ratio)],
-  );
+  return h.span
+    .pipe(applySx(styles.contrast, ratio !== undefined && ratio < 4.5 && styles.contrastFail))
+    .attr(
+      "title",
+      ratio === undefined ? "Contrast unavailable" : `WCAG normal text: ${ratio.toFixed(2)}:1`,
+    )
+    .children(contrastLabel(ratio));
 };
+
 const colorField = (
   label: string,
   value: string,
   onInput: (value: string) => Message,
-  h: HtmlBuilder<Message>,
-  extra: Html = h.empty,
-): Html =>
-  h.div(
-    [h.Class(className(styles.control))],
-    [
-      h.span([h.Class(className(styles.label))], [label]),
-      h.div(
-        [h.Class(className(styles.colorRow))],
-        [
-          h.input([
-            h.Type("color"),
-            h.Class(className(styles.colorInput)),
-            h.Value(toHex(value)),
-            h.AriaLabel(`${label} color`),
-            h.OnInput(onInput),
-          ]),
-          Input.view({ value, onInput, ariaLabel: label, sx: styles.colorText }, h),
-          extra,
-        ],
-      ),
-      ...(parseColor(value)
-        ? []
-        : [h.span([h.Class(className(styles.invalid))], ["Enter hex, rgb, or oklch."])]),
-    ],
+  h: Html.H<Message>,
+  extra: View.Content<Message> | null = null,
+): View.Content<Message> =>
+  h.div.pipe(applySx(styles.control)).children(
+    h.span.pipe(applySx(styles.label)).children(label),
+    h.div.pipe(applySx(styles.colorRow)).children(
+      h.input
+        .attr("type", "color")
+        .pipe(applySx(styles.colorInput))
+        .value(toHex(value))
+        .attr("aria-label", `${label} color`)
+        .on("input", ({ value: next }) => onInput(next)),
+      Input.view({ value, onInput, ariaLabel: label, sx: styles.colorText }, h),
+      extra,
+    ),
+    ...(parseColor(value)
+      ? []
+      : [h.span.pipe(applySx(styles.invalid)).children("Enter hex, rgb, or oklch.")]),
   );
+
 const section = (
   name: string,
-  children: readonly (Html | string)[],
+  children: readonly (View.Content<Message> | string)[],
   model: Model,
-  h: HtmlBuilder<Message>,
-): Html =>
+  h: Html.H<Message>,
+): View.Content<Message> =>
   Disclosure.view(
     {
       id: `theme-section-${slugify(name)}`,
@@ -96,46 +86,37 @@ const section = (
     h,
   );
 
-const rail = (model: Model, tokens: Tokens, h: HtmlBuilder<Message>): Html => {
+const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Message> => {
   const theme = model.working;
-  return h.aside(
-    [h.Class(className(styles.rail)), h.AriaLabel("Theme controls")],
-    [
+  return h.aside
+    .pipe(applySx(styles.rail))
+    .attr("aria-label", "Theme controls")
+    .children(
       section(
         "Start from",
         [
-          h.p([h.Class(className(styles.hint))], ["A foundation to make your own."]),
-          h.div(
-            [h.Class(className(styles.chips))],
-            ThemeName.literals.map((preset) =>
-              h.button(
-                [
-                  h.Type("button"),
-                  h.Class(
-                    className(
-                      styles.chip,
-                      ...(theme.preset === preset ? [styles.chipSelected] : []),
-                    ),
-                  ),
-                  h.AriaPressed(theme.preset === preset ? "true" : "false"),
-                  h.AriaLabel(`Start from ${preset}`),
-                  h.OnClick(Message.SelectedPreset({ preset })),
-                ],
-                [
-                  h.div(
-                    [h.Class(className(styles.swatches)), h.AriaHidden(true)],
-                    ["primary", "background", "accent", "chart-1", "chart-2"].map((token) =>
-                      h.span([
-                        h.Class(className(styles.swatch)),
-                        h.Style({
+          h.p.pipe(applySx(styles.hint)).children("A foundation to make your own."),
+          h.div.pipe(applySx(styles.chips)).children(
+            ...ThemeName.literals.map((preset) =>
+              h.button
+                .attr("type", "button")
+                .pipe(applySx(styles.chip, theme.preset === preset && styles.chipSelected))
+                .attr("aria-pressed", theme.preset === preset ? "true" : "false")
+                .attr("aria-label", `Start from ${preset}`)
+                .on("click", Message.SelectedPreset({ preset }))
+                .children(
+                  h.div
+                    .pipe(applySx(styles.swatches))
+                    .attr("aria-hidden", "true")
+                    .children(
+                      ...["primary", "background", "accent", "chart-1", "chart-2"].map((token) =>
+                        h.span.pipe(applySx(styles.swatch)).style({
                           backgroundColor: model.presets[preset]?.light[token] ?? "transparent",
                         }),
-                      ]),
+                      ),
                     ),
-                  ),
                   preset === "Fluent2" ? "Fluent 2" : preset,
-                ],
-              ),
+                ),
             ),
           ),
         ],
@@ -176,80 +157,71 @@ const rail = (model: Model, tokens: Tokens, h: HtmlBuilder<Message>): Html => {
             h,
             contrastBadge(tokens["accent-foreground"]!, tokens.accent!, h),
           ),
-          h.div(
-            [h.Class(className(styles.split))],
-            [
-              h.span([h.Class(className(styles.label))], ["Editing tokens"]),
-              SegmentedControl.view(
-                {
-                  value: model.editMode,
-                  ariaLabel: "Token mode",
-                  options: [
-                    { value: "light", label: "Light" },
-                    { value: "dark", label: "Dark" },
-                  ],
-                  onChange: (value) => Message.ChangedEditMode({ value }),
-                },
-                h,
-              ),
-            ],
+          h.div.pipe(applySx(styles.split)).children(
+            h.span.pipe(applySx(styles.label)).children("Editing tokens"),
+            SegmentedControl.view(
+              {
+                value: model.editMode,
+                ariaLabel: "Token mode",
+                options: [
+                  { value: "light", label: "Light" },
+                  { value: "dark", label: "Dark" },
+                ],
+                onChange: (value) => Message.ChangedEditMode({ value }),
+              },
+              h,
+            ),
           ),
-          h.div(
-            [h.Class(className(styles.row))],
-            contrastPairs
-              .slice(0, 3)
-              .map(([label, fg, bg]) =>
-                h.div(
-                  [h.Class(className(styles.row))],
-                  [
-                    h.span([h.Class(className(styles.hint))], [label]),
-                    contrastBadge(tokens[fg]!, tokens[bg]!, h),
-                  ],
+          h.div
+            .pipe(applySx(styles.row))
+            .children(
+              ...contrastPairs
+                .slice(0, 3)
+                .map(([label, fg, bg]) =>
+                  h.div
+                    .pipe(applySx(styles.row))
+                    .children(
+                      h.span.pipe(applySx(styles.hint)).children(label),
+                      contrastBadge(tokens[fg]!, tokens[bg]!, h),
+                    ),
                 ),
-              ),
-          ),
+            ),
           section(
             "Advanced",
             [
-              h.p(
-                [h.Class(className(styles.hint))],
-                ["Overrides affect this mode. Reset a token to follow the palette again."],
-              ),
-              h.div(
-                [h.Class(className(styles.advanced))],
-                editableTokens.map((token) => {
+              h.p
+                .pipe(applySx(styles.hint))
+                .children("Overrides affect this mode. Reset a token to follow the palette again."),
+              h.div.pipe(applySx(styles.advanced)).children(
+                ...editableTokens.map((token) => {
                   const value = model.drafts[`${model.editMode}:${token}`] ?? tokens[token]!;
                   const pair = contrastPairs.find(([, fg]) => fg === token);
-                  return h.div(
-                    [h.Class(className(styles.control))],
-                    [
-                      h.div(
-                        [h.Class(className(styles.split))],
-                        [
-                          h.span([h.Class(className(styles.tokenLabel))], [`--${token}`]),
-                          ...(pair ? [contrastBadge(tokens[pair[1]]!, tokens[pair[2]]!, h)] : []),
-                        ],
+                  return h.div.pipe(applySx(styles.control)).children(
+                    h.div
+                      .pipe(applySx(styles.split))
+                      .children(
+                        h.span.pipe(applySx(styles.tokenLabel)).children(`--${token}`),
+                        ...(pair ? [contrastBadge(tokens[pair[1]]!, tokens[pair[2]]!, h)] : []),
                       ),
-                      colorField(
-                        token,
-                        value,
-                        (value) => Message.ChangedToken({ token, value }),
-                        h,
-                        theme.overrides[model.editMode][token] ||
-                          model.drafts[`${model.editMode}:${token}`]
-                          ? Button.view(
-                              {
-                                icon: RotateCcw,
-                                size: "icon",
-                                variant: "ghost",
-                                ariaLabel: `Reset ${token}`,
-                                onClick: Message.ResetToken({ token }),
-                              },
-                              h,
-                            )
-                          : h.empty,
-                      ),
-                    ],
+                    colorField(
+                      token,
+                      value,
+                      (value) => Message.ChangedToken({ token, value }),
+                      h,
+                      theme.overrides[model.editMode][token] ||
+                        model.drafts[`${model.editMode}:${token}`]
+                        ? Button.view(
+                            {
+                              icon: RotateCcw,
+                              size: "icon",
+                              variant: "ghost",
+                              ariaLabel: `Reset ${token}`,
+                              onClick: Message.ResetToken({ token }),
+                            },
+                            h,
+                          )
+                        : null,
+                    ),
                   );
                 }),
               ),
@@ -290,7 +262,7 @@ const rail = (model: Model, tokens: Tokens, h: HtmlBuilder<Message>): Html => {
                     },
                     h,
                   )
-                : h.empty,
+                : null,
             ),
           ),
         ],
@@ -300,13 +272,12 @@ const rail = (model: Model, tokens: Tokens, h: HtmlBuilder<Message>): Html => {
       section(
         "Shape",
         [
-          h.div(
-            [h.Class(className(styles.split))],
-            [
-              h.span([h.Class(className(styles.label))], ["Base radius"]),
-              h.strong([], [`${theme.radius ?? radiusNumber(tokens.radius!)}rem`]),
-            ],
-          ),
+          h.div
+            .pipe(applySx(styles.split))
+            .children(
+              h.span.pipe(applySx(styles.label)).children("Base radius"),
+              h.strong.children(`${theme.radius ?? radiusNumber(tokens.radius!)}rem`),
+            ),
           Slider.view(
             {
               ariaLabel: "Base radius",
@@ -318,49 +289,42 @@ const rail = (model: Model, tokens: Tokens, h: HtmlBuilder<Message>): Html => {
             },
             h,
           ),
-          h.div(
-            [h.Class(className(styles.split))],
-            [
-              h.span([h.Class(className(styles.hint))], ["Square"]),
-              h.span([h.Class(className(styles.hint))], ["Rounded"]),
-            ],
-          ),
+          h.div
+            .pipe(applySx(styles.split))
+            .children(
+              h.span.pipe(applySx(styles.hint)).children("Square"),
+              h.span.pipe(applySx(styles.hint)).children("Rounded"),
+            ),
           ...surfaceRadii.map((token) =>
-            h.div(
-              [h.Class(className(styles.control))],
-              [
-                h.div(
-                  [h.Class(className(styles.split))],
-                  [
-                    h.span([h.Class(className(styles.label))], [token.replace("radius-", "")]),
-                    Button.view(
+            h.div.pipe(applySx(styles.control)).children(
+              h.div.pipe(applySx(styles.split)).children(
+                h.span.pipe(applySx(styles.label)).children(token.replace("radius-", "")),
+                Button.view(
+                  {
+                    label: theme.radii[token] ? "Unlinked" : "Linked",
+                    variant: "ghost",
+                    size: "xs",
+                    ariaLabel: `${theme.radii[token] ? "Link" : "Unlink"} ${token}`,
+                    onClick: Message.ToggledRadiusLink({ token }),
+                  },
+                  h,
+                ),
+              ),
+              ...(theme.radii[token]
+                ? [
+                    Slider.view(
                       {
-                        label: theme.radii[token] ? "Unlinked" : "Linked",
-                        variant: "ghost",
-                        size: "xs",
-                        ariaLabel: `${theme.radii[token] ? "Link" : "Unlink"} ${token}`,
-                        onClick: Message.ToggledRadiusLink({ token }),
+                        ariaLabel: token,
+                        value: Math.min(1.25, radiusNumber(tokens[token]!)),
+                        min: 0,
+                        max: 1.25,
+                        step: 0.025,
+                        onChange: (value) => Message.ChangedSurfaceRadius({ token, value }),
                       },
                       h,
                     ),
-                  ],
-                ),
-                ...(theme.radii[token]
-                  ? [
-                      Slider.view(
-                        {
-                          ariaLabel: token,
-                          value: Math.min(1.25, radiusNumber(tokens[token]!)),
-                          min: 0,
-                          max: 1.25,
-                          step: 0.025,
-                          onChange: (value) => Message.ChangedSurfaceRadius({ token, value }),
-                        },
-                        h,
-                      ),
-                    ]
-                  : []),
-              ],
+                  ]
+                : []),
             ),
           ),
         ],
@@ -383,10 +347,9 @@ const rail = (model: Model, tokens: Tokens, h: HtmlBuilder<Message>): Html => {
             },
             h,
           ),
-          h.p(
-            [h.Class(className(styles.hint))],
-            ["System stacks and the demo's existing Inter font."],
-          ),
+          h.p
+            .pipe(applySx(styles.hint))
+            .children("System stacks and the demo's existing Inter font."),
         ],
         model,
         h,
@@ -422,220 +385,197 @@ const rail = (model: Model, tokens: Tokens, h: HtmlBuilder<Message>): Html => {
         model,
         h,
       ),
-    ],
-  );
+    );
 };
-const exportDialog = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.submodel({
-    slotId: "theme-export-dialog",
-    model: model.dialog,
-    view: Stateful.Dialog.view,
-    toParentMessage: (message) => Message.GotDialogMessage({ message }),
-    viewInputs: Stateful.Dialog.styledViewInputs(
-      {
-        title: "Take your theme with you",
-        description: "Copy, paste, and make it yours. Both modes are included.",
-        slotProps: { panel: { sx: styles.exportPanel } },
-        content: ({ initialFocus }, h) => [
-          h.div(
-            [h.Class(className(styles.exportStack))],
-            [
-              Field.input(
+
+const exportDialog = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  Stateful.Dialog.view(
+    {
+      key: "theme-export-dialog",
+      id: "theme-export",
+      open: model.exportOpen,
+      onClose: () => Message.CloseExport(),
+      title: "Take your theme with you",
+      description: "Copy, paste, and make it yours. Both modes are included.",
+      slotProps: { panel: { sx: styles.exportPanel } },
+      content: ({ initialFocus }, child) => [
+        h.div.pipe(applySx(styles.exportStack)).children(
+          Field.input(
+            {
+              id: "theme-export-name",
+              label: "Theme name",
+              value: model.working.name,
+              onInput: (value) => Message.ChangedName({ value }),
+              slotProps: {
+                control: { modify: (el) => initialFocus(el as never) as never },
+              },
+            },
+            child,
+          ),
+          h.p
+            .pipe(applySx(styles.hint))
+            .children(`Selector: [data-theme="${slugify(model.working.name)}"]`),
+          TabBar.view(
+            {
+              id: "theme-export-tabs",
+              semantics: "tablist",
+              ariaLabel: "Export format",
+              value: model.exportFormat,
+              panelId: "theme-export-code",
+              tabs: ExportFormat.literals.map((value) => ({ value, label: value })),
+              onChange: (value) => Message.ChangedExportFormat({ value }),
+            },
+            child,
+          ),
+          child.div
+            .attr("role", "tabpanel")
+            .id("theme-export-code")
+            .attr("aria-labelledby", TabBar.tabId("theme-export-tabs", model.exportFormat))
+            .children(
+              CodeBlock.view(
                 {
-                  id: "theme-export-name",
-                  label: "Theme name",
-                  value: model.working.name,
-                  onInput: (value) => Message.ChangedName({ value }),
-                  slotProps: { control: { attributes: initialFocus } },
+                  code: exportTheme(model.working, model.exportFormat),
+                  title: model.exportFormat,
+                  language: model.exportFormat === "JSON tokens" ? "json" : "css",
+                  maxHeight: "min(52vh, 470px)",
+                  copy: {
+                    onCopy: Message.CopyExport(),
+                    isCopied: model.copied === model.exportFormat,
+                  },
                 },
-                h,
+                child,
               ),
-              h.p(
-                [h.Class(className(styles.hint))],
-                [`Selector: [data-theme="${slugify(model.working.name)}"]`],
-              ),
-              TabBar.view(
-                {
-                  id: "theme-export-tabs",
-                  semantics: "tablist",
-                  ariaLabel: "Export format",
-                  value: model.exportFormat,
-                  panelId: "theme-export-code",
-                  tabs: ExportFormat.literals.map((value) => ({ value, label: value })),
-                  onChange: (value) => Message.ChangedExportFormat({ value }),
-                },
-                h,
-              ),
-              h.div(
-                [
-                  h.Role("tabpanel"),
-                  h.Id("theme-export-code"),
-                  h.Attribute(
-                    "aria-labelledby",
-                    TabBar.tabId("theme-export-tabs", model.exportFormat),
-                  ),
-                ],
-                [
-                  CodeBlock.view(
+            ),
+        ),
+      ],
+      footer: ({ close }, child) => [
+        Button.view(
+          {
+            label: "Done",
+            variant: "outline",
+            modify: (el) => close(el as never) as never,
+          },
+          child,
+        ),
+      ],
+    },
+    h,
+  );
+
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
+  const resolved = resolveTheme(model.working);
+  return h.div
+    .pipe(applySx(styles.root))
+    .attr("data-theme-builder", "true")
+    .children(
+      h.header.pipe(applySx(styles.header)).children(
+        h.div.children(
+          h.h1.pipe(applySx(styles.title)).children("Theme builder"),
+          h.p
+            .pipe(applySx(styles.subtitle))
+            .children("Find your palette. Shape your interface. Take the CSS."),
+        ),
+        h.div.pipe(applySx(styles.row)).children(
+          Button.view(
+            {
+              label: "Randomize",
+              icon: Shuffle,
+              variant: "ghost",
+              size: "sm",
+              isDisabled: !model.ready,
+              onClick: Message.Randomize(),
+            },
+            h,
+          ),
+          Button.view(
+            {
+              label: "Reset",
+              icon: RotateCcw,
+              variant: "ghost",
+              size: "sm",
+              isDisabled: !model.ready,
+              onClick: Message.Reset(),
+            },
+            h,
+          ),
+          Button.view(
+            {
+              label: model.copied === "share" ? "Copied" : "Share",
+              icon: model.copied === "share" ? Check : Link,
+              variant: "outline",
+              size: "sm",
+              isDisabled: !model.ready,
+              onClick: Message.Share(),
+            },
+            h,
+          ),
+          Button.view(
+            {
+              label: "Copy theme",
+              icon: Copy,
+              size: "sm",
+              isDisabled: !model.ready,
+              onClick: Message.OpenExport(),
+            },
+            h,
+          ),
+        ),
+      ),
+      model.ready
+        ? h.div.pipe(applySx(styles.body)).children(
+            rail(model, resolved[model.editMode], h),
+            h.section
+              .pipe(applySx(styles.canvas))
+              .attr("aria-label", "Live preview")
+              .children(
+                h.div.pipe(applySx(styles.previewToolbar)).children(
+                  h.div
+                    .pipe(applySx(styles.row))
+                    .children(
+                      h.span.pipe(applySx(styles.eyebrow)).children("Live preview"),
+                      Badge.view({ label: "@foldworks/ui", tone: "muted" }, h),
+                    ),
+                  SegmentedControl.view(
                     {
-                      code: exportTheme(model.working, model.exportFormat),
-                      title: model.exportFormat,
-                      language: model.exportFormat === "JSON tokens" ? "json" : "css",
-                      maxHeight: "min(52vh, 470px)",
-                      copy: {
-                        onCopy: Message.CopyExport(),
-                        isCopied: model.copied === model.exportFormat,
-                      },
+                      value: model.previewMode,
+                      ariaLabel: "Preview mode",
+                      options: [
+                        { value: "Light", label: "Light" },
+                        { value: "Dark", label: "Dark" },
+                        { value: "Side-by-side", label: "Side-by-side" },
+                      ],
+                      onChange: (value) => Message.ChangedPreviewMode({ value }),
                     },
                     h,
                   ),
-                ],
-              ),
-            ],
-          ),
-        ],
-        footer: ({ closeButton }, h) => [
-          Button.view({ label: "Done", variant: "outline", attributes: closeButton }, h),
-        ],
-      },
-      h,
-    ),
-  });
-export const view = defineView<Model, Message>((model, h) => {
-  const resolved = resolveTheme(model.working);
-  return h.div(
-    [h.Class(className(styles.root)), h.DataAttribute("theme-builder", "true")],
-    [
-      h.header(
-        [h.Class(className(styles.header))],
-        [
-          h.div(
-            [],
-            [
-              h.h1([h.Class(className(styles.title))], ["Theme builder"]),
-              h.p(
-                [h.Class(className(styles.subtitle))],
-                ["Find your palette. Shape your interface. Take the CSS."],
-              ),
-            ],
-          ),
-          h.div(
-            [h.Class(className(styles.row))],
-            [
-              Button.view(
-                {
-                  label: "Randomize",
-                  icon: Shuffle,
-                  variant: "ghost",
-                  size: "sm",
-                  isDisabled: !model.ready,
-                  onClick: Message.Randomize(),
-                },
-                h,
-              ),
-              Button.view(
-                {
-                  label: "Reset",
-                  icon: RotateCcw,
-                  variant: "ghost",
-                  size: "sm",
-                  isDisabled: !model.ready,
-                  onClick: Message.Reset(),
-                },
-                h,
-              ),
-              Button.view(
-                {
-                  label: model.copied === "share" ? "Copied" : "Share",
-                  icon: model.copied === "share" ? Check : Link,
-                  variant: "outline",
-                  size: "sm",
-                  isDisabled: !model.ready,
-                  onClick: Message.Share(),
-                },
-                h,
-              ),
-              Button.view(
-                {
-                  label: "Copy theme",
-                  icon: Copy,
-                  size: "sm",
-                  isDisabled: !model.ready,
-                  onClick: Message.OpenExport(),
-                },
-                h,
-              ),
-            ],
-          ),
-        ],
-      ),
-      model.ready
-        ? h.div(
-            [h.Class(className(styles.body))],
-            [
-              rail(model, resolved[model.editMode], h),
-              h.section(
-                [h.Class(className(styles.canvas)), h.AriaLabel("Live preview")],
-                [
-                  h.div(
-                    [h.Class(className(styles.previewToolbar))],
-                    [
-                      h.div(
-                        [h.Class(className(styles.row))],
-                        [
-                          h.span([h.Class(className(styles.eyebrow))], ["Live preview"]),
-                          Badge.view({ label: "@foldworks/ui", tone: "muted" }, h),
-                        ],
-                      ),
-                      SegmentedControl.view(
-                        {
-                          value: model.previewMode,
-                          ariaLabel: "Preview mode",
-                          options: [
-                            { value: "Light", label: "Light" },
-                            { value: "Dark", label: "Dark" },
-                            { value: "Side-by-side", label: "Side-by-side" },
-                          ],
-                          onChange: (value) => Message.ChangedPreviewMode({ value }),
-                        },
-                        h,
-                      ),
-                    ],
-                  ),
-                  h.div(
-                    [
-                      h.Class(
-                        className(
-                          styles.previews,
-                          ...(model.previewMode === "Side-by-side" ? [styles.previewsBoth] : []),
-                        ),
-                      ),
-                    ],
-                    (model.previewMode === "Side-by-side"
+                ),
+                h.div
+                  .pipe(
+                    applySx(
+                      styles.previews,
+                      model.previewMode === "Side-by-side" && styles.previewsBoth,
+                    ),
+                  )
+                  .children(
+                    ...(model.previewMode === "Side-by-side"
                       ? (["light", "dark"] as const)
                       : ([model.previewMode === "Dark" ? "dark" : "light"] as const)
                     ).map((mode) => preview(model, mode, resolved[mode], h)),
                   ),
-                  h.div(
-                    [h.Class(className(styles.footer))],
-                    [
-                      h.span(
-                        [h.Class(className(styles.hint))],
-                        ["Real components. Your tokens. Every change, live."],
-                      ),
-                      h.span(
-                        [h.Class(className(styles.hint))],
-                        [`${model.working.preset} foundation · ${model.editMode} tokens`],
-                      ),
-                    ],
+                h.div
+                  .pipe(applySx(styles.footer))
+                  .children(
+                    h.span
+                      .pipe(applySx(styles.hint))
+                      .children("Real components. Your tokens. Every change, live."),
+                    h.span
+                      .pipe(applySx(styles.hint))
+                      .children(`${model.working.preset} foundation · ${model.editMode} tokens`),
                   ),
-                ],
               ),
-            ],
           )
-        : h.p([h.Class(className(styles.hint))], ["Loading theme presets…"]),
+        : h.p.pipe(applySx(styles.hint)).children("Loading theme presets…"),
       exportDialog(model, h),
-      h.p([h.Class(className(styles.srOnly)), h.AriaLive("polite")], [model.announcement]),
-    ],
-  );
-});
+      h.p.pipe(applySx(styles.srOnly)).attr("aria-live", "polite").children(model.announcement),
+    );
+};

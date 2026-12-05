@@ -1,31 +1,15 @@
-import { Runtime } from "foldkit";
+import { Effect, Layer } from "effect";
+import { Router } from "effect/ui";
+import { BrowserHost, BrowserRouter } from "effect/ui/html";
 
-import { Message, Model, init, subscriptions, update, view } from "./main";
+import { App, AppRoute } from "./main";
 
-const application = Runtime.makeApplication({
-  Model,
-  init,
-  update,
-  view,
-  subscriptions,
-  container: document.getElementById("root"),
-  routing: {
-    onUrlRequest: (request) => Message.ClickedLink({ request }),
-    onUrlChange: (url) => Message.ChangedUrl({ url }),
-  },
-  devTools: {
-    Message,
-    show: "Development",
-    position: "BottomRight",
-    // The editor owns large document snapshots; recording each keystroke stalls the demo in development.
-    excludeFromHistory: ["GotCodeEditorMessage"],
-  },
-  // Keep slow-phase warnings useful without sending the whole editor model through Vite's console bridge.
-  slow: {
-    onSlow: ({ _tag, durationMs }) =>
-      console.warn(`[foldkit] Slow ${_tag}: ${durationMs.toFixed(1)}ms`),
-  },
-  viewTransition: ({ previousModel, model }) => previousModel.revision !== model.revision,
-});
+const container = document.getElementById("root");
+if (container === null) throw new Error("Missing #root container.");
 
-Runtime.run(application);
+const routerLayer = BrowserRouter.layer({ routes: AppRoute });
+const appLayer = BrowserHost.mount(App, Router.props(AppRoute), container).pipe(
+  Layer.provide(routerLayer),
+);
+
+Effect.runFork(Layer.launch(appLayer));

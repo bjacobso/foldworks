@@ -1,7 +1,7 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import { Component, Mount, View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-import { Panel, sxAttrs } from "@foldworks/ui";
+import { applySx, Panel } from "@foldworks/ui";
 import { QueryBuilder, validate, type QueryGroup } from "@foldworks/query-builder";
 
 import { attributes, validateValue } from "./configuration";
@@ -9,20 +9,58 @@ import { Message } from "./message";
 import type { Model } from "./model";
 import { styles } from "./styles";
 
-const editor = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.submodel({
-    slotId: "employee-query-builder",
-    model: model.builder,
-    view: QueryBuilder.view,
-    viewInputs: {
-      attributes,
-      maxDepth: 3,
-      label: "Employee filter query",
-      summaryPrefix: "This segment includes employees when",
-      validateValue,
-    },
-    toParentMessage: (message) => Message.GotQueryBuilderMessage({ message }),
+const mapHandler = <A, B>(handler: View.Handler<A, any>, f: (a: A) => B): View.Handler<B, any> =>
+  typeof handler === "function"
+    ? (payload: unknown) => {
+        const result = (handler as (payload: unknown) => A | undefined)(payload);
+        return result === undefined ? undefined : f(result);
+      }
+    : f(handler);
+
+const mapNode = <A, B>(node: View.Node<A>, f: (a: A) => B): View.Node<B> => {
+  if (node._tag !== "Element") return node as unknown as View.Node<B>;
+  const handlers: Record<string, View.Handler<B, any>> = {};
+  for (const [event, handler] of Object.entries(node.handlers)) {
+    handlers[event] = mapHandler(handler, f);
+  }
+  const owned = node.owned?.map((layer) => {
+    const layerHandlers: Record<string, View.Handler<B, any>> = {};
+    for (const [event, handler] of Object.entries(layer.handlers)) {
+      layerHandlers[event] = mapHandler(handler, f);
+    }
+    return { ...layer, handlers: layerHandlers };
   });
+  return {
+    ...node,
+    handlers,
+    mount:
+      node.mount === undefined
+        ? undefined
+        : Mount.map(node.mount, (value): B | Component.Noop =>
+            value === Component.noop ? Component.noop : f(value as A),
+          ),
+    owned,
+    children: node.children.map((child) => mapNode(child, f)),
+  };
+};
+
+const editor = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  mapNode(
+    View.toNode(
+      QueryBuilder.view(
+        model.builder,
+        {
+          attributes,
+          maxDepth: 3,
+          label: "Employee filter query",
+          summaryPrefix: "This segment includes employees when",
+          validateValue,
+        },
+        h as unknown as Html.H<QueryBuilder.Message>,
+      ),
+    ),
+    (message) => Message.GotQueryBuilderMessage({ message }),
+  );
 
 const queryCounts = (group: QueryGroup): Readonly<{ rules: number; groups: number }> =>
   group.children.reduce(
@@ -39,38 +77,51 @@ const queryCounts = (group: QueryGroup): Readonly<{ rules: number; groups: numbe
     { rules: 0, groups: 0 },
   );
 
-export const view = defineView<Model, Message>((model, h) => {
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const validation = validate(model.builder.query, { attributes, maxDepth: 3, validateValue });
   const counts = queryCounts(model.builder.query);
-  return h.div(
-    [...sxAttrs(h, styles.viewport), h.DataAttribute("query-builder-demo", "true")],
-    [
-      h.div(sxAttrs(h, styles.content), [
-        h.div(sxAttrs(h, styles.hero), [
-          h.div(sxAttrs(h, styles.heroCopy), [
-            h.p(sxAttrs(h, styles.eyebrow), ["Audience logic"]),
-            h.h2(sxAttrs(h, styles.title), ["Build precise employee segments"]),
-            h.p(sxAttrs(h, styles.intro), [
-              "Compose typed filters with nested logic. One Foldkit model drives editing, validation, serialization, and the compact display surface.",
-            ]),
-          ]),
-          h.div(sxAttrs(h, styles.metrics), [
-            h.span(sxAttrs(h, styles.metric), [`${counts.rules} conditions`]),
-            h.span(sxAttrs(h, styles.metric), [
-              `${counts.groups} nested ${counts.groups === 1 ? "group" : "groups"}`,
-            ]),
-            h.span(sxAttrs(h, styles.metric, styles.metricAccent), [
-              h.span([h.AriaHidden(true), ...sxAttrs(h, styles.metricDot)]),
-              validation.isValid ? "Ready to run" : `${validation.issues.length} to resolve`,
-            ]),
-          ]),
-        ]),
-        h.div(sxAttrs(h, styles.preview), [
-          h.span([h.AriaHidden(true), ...sxAttrs(h, styles.previewGlow)]),
-          h.div(sxAttrs(h, styles.previewHeader), [
-            h.p(sxAttrs(h, styles.previewLabel), ["Live query summary"]),
-            h.span(sxAttrs(h, styles.previewHint), ["Read-only · compact density"]),
-          ]),
+  return h.div
+    .pipe(applySx(styles.viewport))
+    .attr("data-query-builder-demo", "true")
+    .children(
+      h.div.pipe(applySx(styles.content)).children(
+        h.div
+          .pipe(applySx(styles.hero))
+          .children(
+            h.div
+              .pipe(applySx(styles.heroCopy))
+              .children(
+                h.p.pipe(applySx(styles.eyebrow)).children("Audience logic"),
+                h.h2.pipe(applySx(styles.title)).children("Build precise employee segments"),
+                h.p
+                  .pipe(applySx(styles.intro))
+                  .children(
+                    "Compose typed filters with nested logic. One Foldkit model drives editing, validation, serialization, and the compact display surface.",
+                  ),
+              ),
+            h.div
+              .pipe(applySx(styles.metrics))
+              .children(
+                h.span.pipe(applySx(styles.metric)).children(`${counts.rules} conditions`),
+                h.span
+                  .pipe(applySx(styles.metric))
+                  .children(`${counts.groups} nested ${counts.groups === 1 ? "group" : "groups"}`),
+                h.span
+                  .pipe(applySx(styles.metric, styles.metricAccent))
+                  .children(
+                    h.span.attr("aria-hidden", "true").pipe(applySx(styles.metricDot)),
+                    validation.isValid ? "Ready to run" : `${validation.issues.length} to resolve`,
+                  ),
+              ),
+          ),
+        h.div.pipe(applySx(styles.preview)).children(
+          h.span.attr("aria-hidden", "true").pipe(applySx(styles.previewGlow)),
+          h.div
+            .pipe(applySx(styles.previewHeader))
+            .children(
+              h.p.pipe(applySx(styles.previewLabel)).children("Live query summary"),
+              h.span.pipe(applySx(styles.previewHint)).children("Read-only · compact density"),
+            ),
           QueryBuilder.readOnlyView(
             {
               query: model.builder.query,
@@ -80,8 +131,8 @@ export const view = defineView<Model, Message>((model, h) => {
             },
             h,
           ),
-        ]),
-        h.div(sxAttrs(h, styles.split), [
+        ),
+        h.div.pipe(applySx(styles.split)).children(
           Panel.view(
             {
               title: "Query editor",
@@ -98,14 +149,15 @@ export const view = defineView<Model, Message>((model, h) => {
               title: "Serializable model",
               description: "Every interaction produces a validated, portable query document.",
               children: [
-                h.pre(sxAttrs(h, styles.code), [JSON.stringify(model.builder.query, null, 2)]),
+                h.pre
+                  .pipe(applySx(styles.code))
+                  .children(JSON.stringify(model.builder.query, null, 2)),
               ],
               sx: styles.codePanel,
             },
             h,
           ),
-        ]),
-      ]),
-    ],
-  );
-});
+        ),
+      ),
+    );
+};

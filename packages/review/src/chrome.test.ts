@@ -1,9 +1,25 @@
+import { Schema } from "effect";
+import type { View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { expect, it } from "vitest";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { CheckList, checkSummary, MergeReadiness, ChangeRequestHeader } from "./chrome";
 import * as Files from "./files";
-const h = inertHtml as unknown as HtmlBuilder<string>;
+
+const render = (renderView: (h: Html.H<string>) => View.Content<string>): Locator.Node => {
+  const Component = Html.component({
+    name: "ReviewChromeTest",
+    model: Schema.Struct({}),
+    message: Schema.String,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) => renderView(h),
+  });
+  return HtmlScene.start(Component, {}).view as Locator.Node;
+};
+
 const files = [
   {
     path: "config/a.json",
@@ -24,9 +40,11 @@ it("aggregates directory counts and filters viewed files without owning them", (
       files,
     }).outMessage,
   ).toMatchObject({ _tag: "RequestedViewed", viewed: true });
-  const html = Files.view({ model, files, toMessage: () => "files" }, h)!;
-  expect(Scene.findAll(html, '[role="tree"]')).toHaveLength(1);
-  expect(Scene.findAll(html, 'input[type="checkbox"]')).toHaveLength(3);
+  const root = render((h) => Files.view({ model, files, toMessage: () => "files" }, h));
+  expect(Locator.attr("role", "tree").all(root)).toHaveLength(1);
+  expect(
+    Locator.and(Locator.tag("input"), Locator.attr("type", "checkbox")).all(root),
+  ).toHaveLength(3);
 });
 it("summarizes all check statuses and provides optional details and rerun intent", () => {
   const checks = [
@@ -34,48 +52,54 @@ it("summarizes all check statuses and provides optional details and rerun intent
     { id: "p", name: "Policy", status: "passed" as const },
   ];
   expect(checkSummary(checks)).toBe("1 failed, 1 passed");
-  const html = CheckList.view(
-    { checks, onRerun: () => "rerun", renderDetails: () => h.p([], ["Local validator"]) },
-    h,
-  )!;
-  expect(Scene.findAll(html, "details")).toHaveLength(2);
-  expect(Scene.findAll(html, "button")).toHaveLength(2);
+  const root = render((h) =>
+    CheckList.view(
+      { checks, onRerun: () => "rerun", renderDetails: () => h.p.children("Local validator") },
+      h,
+    ),
+  );
+  expect(Locator.tag("details").all(root)).toHaveLength(2);
+  expect(Locator.tag("button").all(root)).toHaveLength(2);
 });
 it("uses host merge availability even when displayed requirements differ", () => {
-  const html = MergeReadiness.view(
-    {
-      requirements: [
-        {
-          id: "r",
-          label: "Approval",
-          outcome: "met",
-          reason: "Reviewed",
-          children: [{ id: "c", label: "Owner", outcome: "met", reason: "Confirmed" }],
-        },
-      ],
-      canMerge: false,
-      onMerge: "merge",
-      strategies: [{ id: "custom", label: "Apply configuration" }],
-      strategy: "custom",
-      onStrategyChange: () => "strategy",
-    },
-    h,
-  )!;
-  expect(Scene.findAll(html, "button[disabled]")).toHaveLength(1);
-  expect(Scene.findAll(html, "select")).toHaveLength(1);
-  expect(
-    Scene.findAll(
-      ChangeRequestHeader.view(
-        {
-          title: "Enable flag",
-          status: "draft",
-          author: { id: "a", name: "Author" },
-          baseLabel: "saved",
-          headLabel: "draft",
-        },
-        h,
-      )!,
-      "header",
+  const root = render((h) =>
+    MergeReadiness.view(
+      {
+        requirements: [
+          {
+            id: "r",
+            label: "Approval",
+            outcome: "met",
+            reason: "Reviewed",
+            children: [{ id: "c", label: "Owner", outcome: "met", reason: "Confirmed" }],
+          },
+        ],
+        canMerge: false,
+        onMerge: "merge",
+        strategies: [{ id: "custom", label: "Apply configuration" }],
+        strategy: "custom",
+        onStrategyChange: () => "strategy",
+      },
+      h,
     ),
+  );
+  expect(
+    Locator.tag("button")
+      .all(root)
+      .filter((node) => node.attrs?.disabled !== undefined || node.props?.disabled === true),
   ).toHaveLength(1);
+  expect(Locator.tag("select").all(root)).toHaveLength(1);
+  const headerRoot = render((h) =>
+    ChangeRequestHeader.view(
+      {
+        title: "Enable flag",
+        status: "draft",
+        author: { id: "a", name: "Author" },
+        baseLabel: "saved",
+        headLabel: "draft",
+      },
+      h,
+    ),
+  );
+  expect(Locator.tag("header").all(headerRoot)).toHaveLength(1);
 });

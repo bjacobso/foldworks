@@ -1,6 +1,6 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
-export const Message = defineMessageUnion({
+import { UiSchema } from "effect/ui";
+export const Message = UiSchema.TaggedEnum({
   Searched: { query: S.String },
   FilteredModules: { query: S.String },
   SelectedExplorer: { id: S.String },

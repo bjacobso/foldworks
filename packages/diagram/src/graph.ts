@@ -1,7 +1,6 @@
 import { Effect, Option, Schema as S } from "effect";
-import { Command, Subscription, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Command, type Subscription, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
   ancestorIds,
@@ -10,8 +9,8 @@ import {
   type DiagramNode,
   type NoteData,
 } from "./document";
-import { createLayeredLayout, type LayeredDirection } from "./layout";
 import * as Diagram from "./interaction";
+import { createLayeredLayout, type LayeredDirection } from "./layout";
 
 export type GraphTone = "neutral" | "info" | "success" | "warning" | "danger" | "muted";
 export type GraphNodeData = Readonly<{ label: string; description?: string; tone?: GraphTone }>;
@@ -26,7 +25,8 @@ export const Model = S.Struct({
   direction: S.Literals(["Down", "Right"]),
 });
 export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
+
+export const Message = UiSchema.TaggedEnum({
   GotCanvasMessage: { message: Diagram.Message },
   SelectedNode: { id: S.String },
   ActivatedNode: { id: S.String },
@@ -38,7 +38,8 @@ export const Message = defineMessageUnion({
   CompletedFocus: {},
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+
+export const OutMessage = UiSchema.TaggedEnum({
   Selected: { id: S.String },
   ClearedSelection: {},
   Activated: { id: S.String },
@@ -181,38 +182,49 @@ export const navigationTarget = (
   return offset === 0 ? undefined : siblings[at + offset]?.id;
 };
 
-const MeasureCanvas = Command.define("MeasureGraphCanvas", {
-  args: { id: S.String, focusId: S.Option(S.String) },
-  messages: [Message.MeasuredCanvas],
-  execute: ({ id, focusId }) =>
+const MeasureCanvas = Command.make(
+  "MeasureGraphCanvas",
+  { args: { id: S.String, focusId: S.Option(S.String) } },
+  ({ id, focusId }) =>
     Effect.sync(() => {
-      const canvas = document.getElementById(id)?.querySelector<HTMLElement>("[data-graph-canvas]");
+      const canvas =
+        typeof document === "undefined"
+          ? null
+          : document.getElementById(id)?.querySelector<HTMLElement>("[data-graph-canvas]");
       return Message.MeasuredCanvas({
         width: canvas?.clientWidth ?? 800,
         height: canvas?.clientHeight ?? 500,
         focusId,
       });
     }),
-});
-const FocusNode = Command.define("FocusGraphNode", {
-  args: { id: S.String, nodeId: S.String },
-  messages: [Message.CompletedFocus],
-  execute: ({ id, nodeId }) =>
+);
+
+const FocusNode = Command.make(
+  "FocusGraphNode",
+  { args: { id: S.String, nodeId: S.String } },
+  ({ id, nodeId }) =>
     Effect.promise(
       () =>
-        new Promise<typeof Message.CompletedFocus.Type>((resolve) =>
+        new Promise<Message>((resolve) =>
           requestAnimationFrame(() => {
-            document
-              .getElementById(id)
-              ?.querySelector<HTMLElement>(`[data-graph-node="${CSS.escape(nodeId)}"]`)
-              ?.focus({ preventScroll: true });
+            if (typeof document !== "undefined") {
+              document
+                .getElementById(id)
+                ?.querySelector<HTMLElement>(`[data-graph-node="${CSS.escape(nodeId)}"]`)
+                ?.focus({ preventScroll: true });
+            }
             resolve(Message.CompletedFocus());
           }),
         ),
     ),
-});
+);
 
-type UpdateReturn = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
+export type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+  outMessage?: OutMessage;
+}>;
+
 const select = (model: Model, id: string): UpdateReturn => ({
   model: { ...model, canvas: Diagram.select(model.canvas, [id]) },
   outMessage: OutMessage.Selected({ id }),
@@ -220,8 +232,8 @@ const select = (model: Model, id: string): UpdateReturn => ({
 
 /** The host supplies its document; graph interaction never edits it. */
 export const update = (model: Model, message: Message, document: GraphDocument): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
-    GotCanvasMessage: ({ message }) => {
+  Message.match(message, {
+    GotCanvasMessage: ({ message }): UpdateReturn => {
       const result = Diagram.update(model.canvas, message);
       return {
         model: { ...model, canvas: result.model },
@@ -230,16 +242,16 @@ export const update = (model: Model, message: Message, document: GraphDocument):
           : {}),
       };
     },
-    SelectedNode: ({ id }) =>
+    SelectedNode: ({ id }): UpdateReturn =>
       document.nodes.some((node) => node.id === id) ? select(model, id) : { model },
-    ActivatedNode: ({ id }) =>
+    ActivatedNode: ({ id }): UpdateReturn =>
       document.nodes.some((node) => node.id === id)
         ? {
             model: { ...model, canvas: Diagram.select(model.canvas, [id]) },
             outMessage: OutMessage.Activated({ id }),
           }
         : { model },
-    ToggledNode: ({ id }) => {
+    ToggledNode: ({ id }): UpdateReturn => {
       if (!document.nodes.some((node) => node.id === id)) return { model };
       const isExpanded = model.collapsedIds.includes(id);
       const next = {
@@ -253,18 +265,18 @@ export const update = (model: Model, message: Message, document: GraphDocument):
         next.canvas = Diagram.select(model.canvas, [id]);
       return { model: next, outMessage: OutMessage.ChangedExpansion({ id, isExpanded }) };
     },
-    ChangedNeighborhood: ({ id, hops }) => ({
+    ChangedNeighborhood: ({ id, hops }): UpdateReturn => ({
       model: {
         ...model,
         focusId: id,
         hops: Number.isFinite(hops) ? Math.max(0, Math.floor(hops)) : 1,
       },
     }),
-    RequestedFit: () => ({
+    RequestedFit: (): UpdateReturn => ({
       model,
-      commands: [MeasureCanvas({ id: model.canvas.id, focusId: Option.none() })],
+      commands: [MeasureCanvas.make({ id: model.canvas.id, focusId: Option.none() })],
     }),
-    RequestedFocus: ({ id }) => {
+    RequestedFocus: ({ id }): UpdateReturn => {
       if (!document.nodes.some((node) => node.id === id)) return { model };
       const ancestors = ancestorIds(document.nodes, id);
       const next = {
@@ -276,12 +288,12 @@ export const update = (model: Model, message: Message, document: GraphDocument):
       return {
         model: next,
         commands: [
-          MeasureCanvas({ id: model.canvas.id, focusId: Option.some(id) }),
-          FocusNode({ id: model.canvas.id, nodeId: id }),
+          MeasureCanvas.make({ id: model.canvas.id, focusId: Option.some(id) }),
+          FocusNode.make({ id: model.canvas.id, nodeId: id }),
         ],
       };
     },
-    MeasuredCanvas: ({ width, height, focusId }) => {
+    MeasuredCanvas: ({ width, height, focusId }): UpdateReturn => {
       const scene = layout(visibleDocument(model, document), model.direction);
       const focused = Option.isSome(focusId) ? scene.nodes.get(focusId.value) : undefined;
       const bounds = focused ?? scene.bounds;
@@ -292,18 +304,17 @@ export const update = (model: Model, message: Message, document: GraphDocument):
         },
       };
     },
-    CompletedFocus: () => ({ model }),
+    CompletedFocus: (): UpdateReturn => ({ model }),
   });
 
-const canvasSubscriptions = Subscription.lift(Diagram.subscriptions)<Model, Message>({
-  read: (model) => Option.some(model.canvas),
-  toParentMessage: (message) => Message.GotCanvasMessage({ message }),
-});
-
-export const subscriptions = {
-  graphDocumentPointer: canvasSubscriptions.documentPointer,
-  graphDocumentEscape: canvasSubscriptions.documentEscape,
-};
+export const subscriptions = <ParentMessage = Message>(
+  model: Model,
+  toParentMessage: (message: Message) => ParentMessage = (message) =>
+    message as unknown as ParentMessage,
+): ReadonlyArray<Subscription.Subscription<ParentMessage>> =>
+  Diagram.subscriptions(model.canvas, (message) =>
+    toParentMessage(Message.GotCanvasMessage({ message })),
+  );
 
 export type ViewConfig<ParentMessage> = Readonly<{
   model: Model;
@@ -316,8 +327,8 @@ export type ViewConfig<ParentMessage> = Readonly<{
 
 export const view = <ParentMessage>(
   config: ViewConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { model, toParentMessage: send } = config;
   const document = visibleDocument(model, config.document);
   const scene = layout(document, model.direction);
@@ -327,285 +338,258 @@ export const view = <ParentMessage>(
   const selected = document.nodes.some((node) => node.id === candidate)
     ? candidate
     : document.nodes[0]?.id;
-  const nodeAttrs = (node: DiagramNode<GraphNodeData>, isList = false) => [
-    h.Type("button"),
-    h.DataAttribute(isList ? "graph-list-node" : "graph-node", node.id),
-    h.DataAttribute(
-      isList ? "graph-list-dom-id" : "graph-dom-id",
-      `${encodeURIComponent(model.canvas.id)}:${encodeURIComponent(node.id)}`,
-    ),
-    h.DataAttribute("tone", node.data.tone ?? "neutral"),
-    h.AriaPressed(model.canvas.selection.includes(node.id) ? "true" : "false"),
-    h.AriaLabel(
-      node.data.description === undefined
-        ? node.data.label
-        : `${node.data.label}: ${node.data.description}`,
-    ),
-    h.OnClick(send(Message.SelectedNode({ id: node.id }))),
-    h.OnDoubleClick(send(Message.ActivatedNode({ id: node.id }))),
-    h.OnKeyDownFocus((key) => {
-      if (key === "Enter")
-        return Option.some({
-          focusSelector: `[data-${isList ? "graph-list-dom-id" : "graph-dom-id"}="${encodeURIComponent(model.canvas.id)}:${encodeURIComponent(node.id)}"]`,
-          message: send(Message.ActivatedNode({ id: node.id })),
-        });
-      const target = navigationTarget(document, node.id, key, model.direction);
-      return target === undefined
-        ? Option.none()
-        : Option.some({
-            focusSelector: `[data-${isList ? "graph-list-dom-id" : "graph-dom-id"}="${encodeURIComponent(model.canvas.id)}:${encodeURIComponent(target)}"]`,
-            message: send(Message.SelectedNode({ id: target })),
-          });
-    }),
-  ];
+
+  const focusDomSelector = (selector: string) => {
+    if (typeof globalThis.document === "undefined") return;
+    const element = globalThis.document.querySelector(selector);
+    if (typeof HTMLElement !== "undefined" && element instanceof HTMLElement) {
+      element.focus();
+    }
+  };
+
+  const nodeButton = (node: DiagramNode<GraphNodeData>, isList = false) =>
+    h.button
+      .attr("type", "button")
+      .attr(isList ? "data-graph-list-node" : "data-graph-node", node.id)
+      .attr(
+        isList ? "data-graph-list-dom-id" : "data-graph-dom-id",
+        `${encodeURIComponent(model.canvas.id)}:${encodeURIComponent(node.id)}`,
+      )
+      .attr("data-tone", node.data.tone ?? "neutral")
+      .attr("aria-pressed", model.canvas.selection.includes(node.id) ? "true" : "false")
+      .attr(
+        "aria-label",
+        node.data.description === undefined
+          ? node.data.label
+          : `${node.data.label}: ${node.data.description}`,
+      )
+      .on("click", send(Message.SelectedNode({ id: node.id })))
+      .on("dblclick", send(Message.ActivatedNode({ id: node.id })))
+      .on(
+        "keydown",
+        (event: Html.KeyPayload) => {
+          if (event.key === "Enter") {
+            focusDomSelector(
+              `[data-${isList ? "graph-list-dom-id" : "graph-dom-id"}="${encodeURIComponent(model.canvas.id)}:${encodeURIComponent(node.id)}"]`,
+            );
+            return send(Message.ActivatedNode({ id: node.id }));
+          }
+          const target = navigationTarget(document, node.id, event.key, model.direction);
+          if (target === undefined) return undefined;
+          focusDomSelector(
+            `[data-${isList ? "graph-list-dom-id" : "graph-dom-id"}="${encodeURIComponent(model.canvas.id)}:${encodeURIComponent(target)}"]`,
+          );
+          return send(Message.SelectedNode({ id: target }));
+        },
+        { preventDefault: true },
+      );
+
   const canvasSend = (message: Diagram.Message) => send(Message.GotCanvasMessage({ message }));
-  return h.section(
-    [h.Id(model.canvas.id), h.Class("fw-graph"), h.AriaLabel(config.label ?? "Graph")],
-    [
-      h.div(
-        [h.Class("fw-graph__toolbar"), h.Role("toolbar"), h.AriaLabel("Graph controls")],
-        [
-          h.button([h.Type("button"), h.OnClick(send(Message.RequestedFit()))], ["Fit graph"]),
-          h.button(
-            [h.Type("button"), h.OnClick(canvasSend(Diagram.Message.ClickedZoomOut()))],
-            ["Zoom out"],
-          ),
-          h.button(
-            [h.Type("button"), h.OnClick(canvasSend(Diagram.Message.ClickedZoomIn()))],
-            ["Zoom in"],
-          ),
+
+  return h.section
+    .id(model.canvas.id)
+    .class("fw-graph")
+    .attr("aria-label", config.label ?? "Graph")
+    .children(
+      h.div
+        .class("fw-graph__toolbar")
+        .attr("role", "toolbar")
+        .attr("aria-label", "Graph controls")
+        .children(
+          h.button
+            .attr("type", "button")
+            .on("click", send(Message.RequestedFit()))
+            .children("Fit graph"),
+          h.button
+            .attr("type", "button")
+            .on("click", canvasSend(Diagram.Message.ClickedZoomOut()))
+            .children("Zoom out"),
+          h.button
+            .attr("type", "button")
+            .on("click", canvasSend(Diagram.Message.ClickedZoomIn()))
+            .children("Zoom in"),
           ...(Option.isNone(model.focusId)
             ? []
             : [
-                h.button(
-                  [
-                    h.Type("button"),
-                    h.OnClick(
-                      send(
-                        Message.ChangedNeighborhood({ id: model.focusId, hops: model.hops + 1 }),
-                      ),
+                h.button
+                  .attr("type", "button")
+                  .on(
+                    "click",
+                    send(Message.ChangedNeighborhood({ id: model.focusId, hops: model.hops + 1 })),
+                  )
+                  .children("Expand neighborhood"),
+                h.button
+                  .attr("type", "button")
+                  .disabled(model.hops <= 0)
+                  .on(
+                    "click",
+                    send(
+                      Message.ChangedNeighborhood({
+                        id: model.focusId,
+                        hops: Math.max(0, model.hops - 1),
+                      }),
                     ),
-                  ],
-                  ["Expand neighborhood"],
-                ),
-                h.button(
-                  [
-                    h.Type("button"),
-                    h.Disabled(model.hops <= 0),
-                    h.OnClick(
-                      send(
-                        Message.ChangedNeighborhood({
-                          id: model.focusId,
-                          hops: Math.max(0, model.hops - 1),
-                        }),
-                      ),
-                    ),
-                  ],
-                  ["Collapse neighborhood"],
-                ),
-                h.button(
-                  [
-                    h.Type("button"),
-                    h.OnClick(
-                      send(Message.ChangedNeighborhood({ id: Option.none(), hops: model.hops })),
-                    ),
-                  ],
-                  ["Show all"],
-                ),
+                  )
+                  .children("Collapse neighborhood"),
+                h.button
+                  .attr("type", "button")
+                  .on(
+                    "click",
+                    send(Message.ChangedNeighborhood({ id: Option.none(), hops: model.hops })),
+                  )
+                  .children("Show all"),
               ]),
-        ],
-      ),
-      h.div(
-        [
-          h.Class("fw-graph__canvas"),
-          h.DataAttribute("graph-canvas", "true"),
-          h.Style({ height: `${config.height ?? 500}px` }),
-        ],
-        [
-          h.div(
-            [
-              ...Diagram.canvasAttributes({ model: model.canvas, toParentMessage: canvasSend }, h),
-              h.Class("fw-graph__background"),
-            ],
-            [],
-          ),
-          h.div(
-            [
-              h.Class("fw-graph__world"),
-              h.Style({ transform: Diagram.worldTransform(model.canvas) }),
-            ],
-            [
-              h.svg(
-                [
-                  h.Class("fw-graph__edges"),
-                  h.AriaHidden(true),
-                  h.Width(String(Math.max(1, scene.bounds.x + scene.bounds.width))),
-                  h.Height(String(Math.max(1, scene.bounds.y + scene.bounds.height))),
-                ],
-                scene.edges.flatMap((edge) => {
-                  const data = edgeById.get(edge.id)?.data;
-                  const points = edge.points;
-                  const last = points.at(-1);
-                  const previous = points.at(-2);
-                  const arrow =
-                    last === undefined || previous === undefined
-                      ? []
-                      : (() => {
-                          const angle = Math.atan2(last.y - previous.y, last.x - previous.x);
-                          const back = {
-                            x: last.x - 9 * Math.cos(angle),
-                            y: last.y - 9 * Math.sin(angle),
-                          };
-                          return [
-                            h.polyline(
-                              [
-                                h.Points(
-                                  `${back.x + 4 * Math.sin(angle)},${back.y - 4 * Math.cos(angle)} ${last.x},${last.y} ${back.x - 4 * Math.sin(angle)},${back.y + 4 * Math.cos(angle)}`,
-                                ),
-                              ],
-                              [],
-                            ),
-                          ];
-                        })();
-                  return [
-                    h.g(
-                      [h.DataAttribute("tone", data?.tone ?? "neutral")],
-                      [
-                        h.polyline(
-                          [h.Points(points.map((point) => `${point.x},${point.y}`).join(" "))],
-                          [],
+        ),
+      h.div
+        .class("fw-graph__canvas")
+        .attr("data-graph-canvas", "true")
+        .style({ height: `${config.height ?? 500}px` })
+        .children(
+          h.div
+            .pipe(Diagram.canvasAttributes({ model: model.canvas, toParentMessage: canvasSend }))
+            .class("fw-graph__background"),
+          h.div
+            .class("fw-graph__world")
+            .style({ transform: Diagram.worldTransform(model.canvas) })
+            .children(
+              h.svg
+                .class("fw-graph__edges")
+                .attr("aria-hidden", "true")
+                .attr("width", String(Math.max(1, scene.bounds.x + scene.bounds.width)))
+                .attr("height", String(Math.max(1, scene.bounds.y + scene.bounds.height)))
+                .children(
+                  ...scene.edges.flatMap((edge) => {
+                    const data = edgeById.get(edge.id)?.data;
+                    const points = edge.points;
+                    const last = points.at(-1);
+                    const previous = points.at(-2);
+                    const arrow =
+                      last === undefined || previous === undefined
+                        ? []
+                        : (() => {
+                            const angle = Math.atan2(last.y - previous.y, last.x - previous.x);
+                            const back = {
+                              x: last.x - 9 * Math.cos(angle),
+                              y: last.y - 9 * Math.sin(angle),
+                            };
+                            return [
+                              h.polyline.attr(
+                                "points",
+                                `${back.x + 4 * Math.sin(angle)},${back.y - 4 * Math.cos(angle)} ${last.x},${last.y} ${back.x - 4 * Math.sin(angle)},${back.y + 4 * Math.cos(angle)}`,
+                              ),
+                            ];
+                          })();
+                    return [
+                      h.g
+                        .attr("data-tone", data?.tone ?? "neutral")
+                        .children(
+                          h.polyline.attr(
+                            "points",
+                            points.map((point) => `${point.x},${point.y}`).join(" "),
+                          ),
+                          ...arrow,
                         ),
-                        ...arrow,
-                      ],
-                    ),
-                  ];
-                }),
-              ),
+                    ];
+                  }),
+                ),
               ...[...scene.nodes.values()].map((position) => {
                 const node = nodeById.get(position.id)!;
                 const hasChildren = config.document.nodes.some(
                   (child) => child.parentId === node.id,
                 );
-                return h.keyed("div")(
-                  node.id,
-                  [
-                    h.Class("fw-graph__node"),
-                    h.DataAttribute("container", position.isContainer ? "true" : "false"),
-                    h.DataAttribute("tone", node.data.tone ?? "neutral"),
-                    h.Style({
-                      left: `${position.x}px`,
-                      top: `${position.y}px`,
-                      width: `${position.width}px`,
-                      height: `${position.height}px`,
-                    }),
-                  ],
-                  [
-                    h.button(
-                      [
-                        ...nodeAttrs(node),
-                        h.Class("fw-graph__node-label"),
-                        h.Tabindex(node.id === selected ? 0 : -1),
-                      ],
-                      [node.data.label],
-                    ),
+                return h.div
+                  .key(node.id)
+                  .class("fw-graph__node")
+                  .attr("data-container", position.isContainer ? "true" : "false")
+                  .attr("data-tone", node.data.tone ?? "neutral")
+                  .style({
+                    left: `${position.x}px`,
+                    top: `${position.y}px`,
+                    width: `${position.width}px`,
+                    height: `${position.height}px`,
+                  })
+                  .children(
+                    nodeButton(node)
+                      .class("fw-graph__node-label")
+                      .attr("tabindex", node.id === selected ? "0" : "-1")
+                      .children(node.data.label),
                     ...(hasChildren
                       ? [
-                          h.button(
-                            [
-                              h.Type("button"),
-                              h.Class("fw-graph__disclosure"),
-                              h.AriaLabel(
-                                `${model.collapsedIds.includes(node.id) ? "Expand" : "Collapse"} ${node.data.label}`,
-                              ),
-                              h.AriaExpanded(!model.collapsedIds.includes(node.id)),
-                              h.OnClick(send(Message.ToggledNode({ id: node.id }))),
-                            ],
-                            [model.collapsedIds.includes(node.id) ? "+" : "−"],
-                          ),
+                          h.button
+                            .attr("type", "button")
+                            .class("fw-graph__disclosure")
+                            .attr(
+                              "aria-label",
+                              `${model.collapsedIds.includes(node.id) ? "Expand" : "Collapse"} ${node.data.label}`,
+                            )
+                            .attr(
+                              "aria-expanded",
+                              model.collapsedIds.includes(node.id) ? "false" : "true",
+                            )
+                            .on("click", send(Message.ToggledNode({ id: node.id })))
+                            .children(model.collapsedIds.includes(node.id) ? "+" : "−"),
                         ]
                       : []),
-                  ],
-                );
+                  );
               }),
               // Labels paint above node headers; compound edges can pass through them.
-              h.svg(
-                [
-                  h.Class("fw-graph__edges"),
-                  h.AriaHidden(true),
-                  h.Width(String(Math.max(1, scene.bounds.x + scene.bounds.width))),
-                  h.Height(String(Math.max(1, scene.bounds.y + scene.bounds.height))),
-                ],
-                scene.edges.flatMap((edge) => {
-                  const data = edgeById.get(edge.id)?.data;
-                  return data?.label === undefined || edge.labelPosition === undefined
-                    ? []
-                    : [
-                        h.g(
-                          [h.DataAttribute("tone", data.tone ?? "neutral")],
-                          [
-                            h.text(
-                              [
-                                h.X(String(edge.labelPosition.x)),
-                                h.Y(String(edge.labelPosition.y - 6)),
-                                h.TextAnchor("middle"),
-                              ],
-                              [data.label],
-                            ),
-                          ],
-                        ),
-                      ];
-                }),
-              ),
-            ],
-          ),
-        ],
-      ),
+              h.svg
+                .class("fw-graph__edges")
+                .attr("aria-hidden", "true")
+                .attr("width", String(Math.max(1, scene.bounds.x + scene.bounds.width)))
+                .attr("height", String(Math.max(1, scene.bounds.y + scene.bounds.height)))
+                .children(
+                  ...scene.edges.flatMap((edge) => {
+                    const data = edgeById.get(edge.id)?.data;
+                    return data?.label === undefined || edge.labelPosition === undefined
+                      ? []
+                      : [
+                          h.g.attr("data-tone", data.tone ?? "neutral").children(
+                            h.svgText
+                              .attr("x", String(edge.labelPosition.x))
+                              .attr("y", String(edge.labelPosition.y - 6))
+                              .attr("text-anchor", "middle")
+                              .children(data.label),
+                          ),
+                        ];
+                  }),
+                ),
+            ),
+        ),
       ...(config.showList === false
         ? []
         : [
-            h.details(
-              [h.Class("fw-graph__list")],
-              [
-                h.summary([], ["Graph as a list"]),
-                h.ul(
-                  [],
-                  document.nodes.map((node) =>
-                    h.li(
-                      [],
-                      [
-                        h.button([...nodeAttrs(node, true)], [node.data.label]),
-                        ...(config.document.nodes.some((child) => child.parentId === node.id)
-                          ? [
-                              h.button(
-                                [
-                                  h.Type("button"),
-                                  h.AriaExpanded(!model.collapsedIds.includes(node.id)),
-                                  h.OnClick(send(Message.ToggledNode({ id: node.id }))),
-                                ],
-                                [model.collapsedIds.includes(node.id) ? "Expand" : "Collapse"],
-                              ),
-                            ]
-                          : []),
-                        h.ul(
-                          [],
-                          document.edges
-                            .filter((edge) => edge.source.nodeId === node.id)
-                            .map((edge) =>
-                              h.li(
-                                [],
-                                [
-                                  `${edge.data.label ?? "To"}: ${document.nodes.find((target) => target.id === edge.target.nodeId)?.data.label ?? edge.target.nodeId}`,
-                                ],
-                              ),
-                            ),
+            h.details.class("fw-graph__list").children(
+              h.summary.children("Graph as a list"),
+              h.ul.children(
+                ...document.nodes.map((node) =>
+                  h.li.children(
+                    nodeButton(node, true).children(node.data.label),
+                    ...(config.document.nodes.some((child) => child.parentId === node.id)
+                      ? [
+                          h.button
+                            .attr("type", "button")
+                            .attr(
+                              "aria-expanded",
+                              model.collapsedIds.includes(node.id) ? "false" : "true",
+                            )
+                            .on("click", send(Message.ToggledNode({ id: node.id })))
+                            .children(model.collapsedIds.includes(node.id) ? "Expand" : "Collapse"),
+                        ]
+                      : []),
+                    h.ul.children(
+                      ...document.edges
+                        .filter((edge) => edge.source.nodeId === node.id)
+                        .map((edge) =>
+                          h.li.children(
+                            `${edge.data.label ?? "To"}: ${document.nodes.find((target) => target.id === edge.target.nodeId)?.data.label ?? edge.target.nodeId}`,
+                          ),
                         ),
-                      ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ]),
-    ],
-  );
+    );
 };

@@ -1,9 +1,11 @@
-import { Option } from "effect";
-import { inertHtml as h } from "foldkit/html";
-import { Scene } from "foldkit/test";
-import { DragAndDrop } from "@foldkit/ui";
+import { Effect, Option, Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
 
+import * as DragAndDrop from "./interaction";
 import { Message } from "./message";
 import { init } from "./model";
 import {
@@ -340,8 +342,8 @@ describe("QueryBuilder submodel", () => {
           itemId: ruleItemId("rule-a"),
           containerId: source,
           index: 0,
-          screenX: 10,
-          screenY: 10,
+          clientX: 10,
+          clientY: 10,
         }),
       }),
     ).model;
@@ -349,8 +351,6 @@ describe("QueryBuilder submodel", () => {
       pressed,
       Message.GotInteractionMessage({
         message: DragAndDrop.Message.MovedPointer({
-          screenX: 10,
-          screenY: 30,
           clientX: 10,
           clientY: 30,
           maybeDropTarget: Option.some({ containerId: destination, index: 0 }),
@@ -375,16 +375,27 @@ describe("QueryBuilder submodel", () => {
   });
 
   it("renders a dense readable summary without editor controls", () => {
-    const html = readOnlyView({ query: validQuery, attributes }, h);
-    if (html === null) throw new Error("Expected query summary");
+    const NoopMessage = UiSchema.TaggedEnum({ Noop: {} });
+    const Summary = Html.component({
+      name: "QuerySummaryDemo",
+      model: S.Struct({}),
+      message: NoopMessage,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) => readOnlyView({ query: validQuery, attributes }, h),
+    });
 
-    expect(Scene.textContent(html)).toContain(
-      'Applies when Name contains "Acme" and (Headcount > 50 or Status is "Active").',
-    );
-    expect(Scene.textContent(html)).toContain("NamecontainsAcme");
-    expect(Scene.findAll(html, "details")).toHaveLength(1);
-    expect(Scene.findAll(html, "input")).toHaveLength(0);
-    expect(Scene.findAll(html, "button")).toHaveLength(0);
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Summary, {});
+      s.expect(Locator.attr("data-query-readonly", "true")).toHaveText(
+        /Applies when Name contains "Acme" and \(Headcount > 50 or Status is "Active"\)\./,
+      );
+      s.expect(Locator.attr("data-query-readonly", "true")).toHaveText(/Name\s*contains\s*Acme/);
+      s.expect(Locator.tag("details")).toHaveCount(1);
+      s.expect(Locator.tag("input")).toBeAbsent();
+      s.expect(Locator.tag("button")).toBeAbsent();
+    }).pipe(Effect.scoped, Effect.runSync);
   });
 
   it("describes queries as one plain-language sentence", () => {

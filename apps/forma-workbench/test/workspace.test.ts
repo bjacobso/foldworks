@@ -5,6 +5,7 @@ import { CodeEditor } from "@foldworks/code-editor";
 import { Outliner } from "@foldworks/outliner";
 import * as Workspace from "../src/workbench/workspace.js";
 import * as Workbench from "../src/workbench/workbench.js";
+import { isHostCommand } from "../src/workbench/host-command.js";
 import { completeAt, viewOf, sourceDiagnostics } from "../src/workbench/adapter.js";
 import { capabilities, posted } from "./support/program.js";
 
@@ -53,6 +54,7 @@ const exercise = (
         Effect.gen(function* () {
           model = result.model;
           for (const command of result.commands ?? []) {
+            if (!isHostCommand(command)) continue;
             const message = yield* command.effect;
             yield* accept(Workspace.update(model, message));
           }

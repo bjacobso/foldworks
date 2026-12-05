@@ -48,13 +48,11 @@
   },
   "devDependencies": {
     "effect": "catalog:",
-    "foldkit": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "effect": "catalog:peers",
-    "foldkit": "catalog:peers"
+    "effect": "catalog:peers"
   },
   "dependencies": {
     "@foldworks/diff-viewer": "workspace:*",

@@ -1,5 +1,5 @@
 import { CodeEditor } from "@foldworks/code-editor";
-import { Command } from "foldkit";
+import { Command } from "effect/ui";
 import { completeAt, sourceDiagnostics, sourceTokens } from "./adapter.js";
 import { ParseSource } from "./commands.js";
 import { Message } from "./message.js";
@@ -12,7 +12,7 @@ export const sourceOperation = (model: Model, operation: CodeEditor.Operation): 
   return {
     model: { ...model, source: result.model },
     commands: (result.commands ?? []).map((command) =>
-      Command.mapMessage(command, (message) => Message.GotSourceMessage({ message })),
+      Command.map(command, (message) => Message.GotSourceMessage({ message })),
     ),
   };
 };
@@ -49,7 +49,7 @@ export const editSource = (model: Model, message: CodeEditor.Message): UpdateRet
   const child = CodeEditor.update(model.source, message);
   let next: Model = { ...model, source: child.model };
   const commands: Array<NonNullable<UpdateReturn["commands"]>[number]> = (child.commands ?? []).map(
-    (command) => Command.mapMessage(command, (message) => Message.GotSourceMessage({ message })),
+    (command) => Command.map(command, (message) => Message.GotSourceMessage({ message })),
   );
   const event = child.outMessage;
   if (event?._tag === "ChangedDocument" && model.document !== null) {

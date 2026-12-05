@@ -1,4 +1,5 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 export type TextDiffPart = Readonly<{
   kind: "equal" | "addition" | "removal";
@@ -78,9 +79,9 @@ export type ProseDiffConfig = Readonly<{
 }>;
 
 export const ProseDiff = {
-  view: <Message>(config: ProseDiffConfig, h: HtmlBuilder<Message>): Html => {
+  view: <Message>(config: ProseDiffConfig, h: Html.H<Message>): View.Content<Message> => {
     const parts = diffText(config.oldText, config.newText, config.options);
-    const content = (side?: "old" | "new") =>
+    const content = (side?: "old" | "new"): ReadonlyArray<View.Content<Message>> =>
       parts
         .filter((part) =>
           side === "old"
@@ -89,38 +90,37 @@ export const ProseDiff = {
               ? part.kind !== "removal"
               : true,
         )
-        .map((part) => {
-          const attrs = [h.Class("fk-prose-diff__part"), h.DataAttribute("kind", part.kind)];
-          return part.kind === "addition"
-            ? h.ins(attrs, [part.text])
+        .map((part) =>
+          part.kind === "addition"
+            ? h.ins.class("fk-prose-diff__part").attr("data-kind", part.kind).children(part.text)
             : part.kind === "removal"
-              ? h.del(attrs, [part.text])
-              : h.span(attrs, [part.text]);
-        });
-    return h.section(
-      [
-        h.Class("fk-prose-diff"),
-        h.DataAttribute("mode", config.mode ?? "inline"),
-        h.AriaLabel(config.label ?? "Text comparison"),
-      ],
-      config.mode === "split"
-        ? [
-            h.div(
-              [h.Class("fk-prose-diff__column")],
-              [
-                h.h3([], [config.oldLabel ?? "Original"]),
-                h.div([h.Class("fk-prose-diff__text")], content("old")),
-              ],
-            ),
-            h.div(
-              [h.Class("fk-prose-diff__column")],
-              [
-                h.h3([], [config.newLabel ?? "Revised"]),
-                h.div([h.Class("fk-prose-diff__text")], content("new")),
-              ],
-            ),
-          ]
-        : [h.div([h.Class("fk-prose-diff__text")], content())],
-    );
+              ? h.del.class("fk-prose-diff__part").attr("data-kind", part.kind).children(part.text)
+              : h.span
+                  .class("fk-prose-diff__part")
+                  .attr("data-kind", part.kind)
+                  .children(part.text),
+        );
+    return h.section
+      .class("fk-prose-diff")
+      .attr("data-mode", config.mode ?? "inline")
+      .attr("aria-label", config.label ?? "Text comparison")
+      .children(
+        ...(config.mode === "split"
+          ? [
+              h.div
+                .class("fk-prose-diff__column")
+                .children(
+                  h.h3.children(config.oldLabel ?? "Original"),
+                  h.div.class("fk-prose-diff__text").children(...content("old")),
+                ),
+              h.div
+                .class("fk-prose-diff__column")
+                .children(
+                  h.h3.children(config.newLabel ?? "Revised"),
+                  h.div.class("fk-prose-diff__text").children(...content("new")),
+                ),
+            ]
+          : [h.div.class("fk-prose-diff__text").children(...content())]),
+      );
   },
 };

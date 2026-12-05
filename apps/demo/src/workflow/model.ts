@@ -1,6 +1,5 @@
 import { Option, Schema as S } from "effect";
 
-import { Dialog } from "@foldkit/ui";
 import { History } from "@foldworks/history";
 import { Workflow } from "@foldworks/workflow";
 import { nextWorkflowId } from "../document-ids";
@@ -48,9 +47,7 @@ export const WorkflowNode = S.Struct({
     S.Struct({
       id: S.String,
       label: S.String,
-      elements: S.Array(
-        S.suspend((): S.Codec<WorkflowNode> => WorkflowNode),
-      ),
+      elements: S.Array(S.suspend((): S.Codec<WorkflowNode> => WorkflowNode)),
     }),
   ),
 });
@@ -70,7 +67,10 @@ export const Model = S.Struct({
   document: WorkflowDocument,
   workflowHistory: WorkflowHistory,
   workflow: Workflow.Model,
-  inspector: Dialog.Model,
+  inspector: S.Struct({
+    id: S.String,
+    isOpen: S.Boolean,
+  }),
   selectedNodeId: S.Option(S.String),
   nextId: S.Number,
   revision: S.Number,
@@ -98,44 +98,22 @@ export const initialDocument: WorkflowDocument = {
     label: "",
     elements: [
       node("node-start", "start", "Start", "There is no text", "default"),
-      node(
-        "node-condition",
-        "condition",
-        "Condition",
-        "There is no text",
-        "default",
-        [
-          { id: "flow:condition:then", label: "Then", elements: [] },
-          {
-            id: "flow:condition:else",
-            label: "Else",
-            elements: [
-              node(
-                "node-switch",
-                "switch",
-                "Switch",
-                "",
-                "compact",
-                [
-                  {
-                    id: "flow:switch:default",
-                    label: "Default",
-                    elements: [
-                      node(
-                        "node-action",
-                        "action",
-                        "Action",
-                        "There is no text",
-                        "default",
-                      ),
-                    ],
-                  },
-                ],
-              ),
-            ],
-          },
-        ],
-      ),
+      node("node-condition", "condition", "Condition", "There is no text", "default", [
+        { id: "flow:condition:then", label: "Then", elements: [] },
+        {
+          id: "flow:condition:else",
+          label: "Else",
+          elements: [
+            node("node-switch", "switch", "Switch", "", "compact", [
+              {
+                id: "flow:switch:default",
+                label: "Default",
+                elements: [node("node-action", "action", "Action", "There is no text", "default")],
+              },
+            ]),
+          ],
+        },
+      ]),
       node("node-end", "end", "End", "There is no text", "default"),
     ],
   },
@@ -151,7 +129,7 @@ export const init = (
     id: "workflow-drag-and-drop",
     orientation,
   }),
-  inspector: Dialog.init({ id: "node-inspector", isAnimated: true }),
+  inspector: { id: "node-inspector", isOpen: false },
   selectedNodeId: Option.none(),
   nextId: nextWorkflowId(document),
   revision: 0,

@@ -1,9 +1,9 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 import { ActiveEdit, CellIssue, Draft, EditValue, Submission } from "./editing-model";
 import { CellAddress } from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   StartedEditing: ActiveEdit.fields,
   ChangedEdit: { input: S.String, value: EditValue, error: S.String },
   CommittedEdit: {
@@ -58,5 +58,5 @@ export const Message = defineMessageUnion({
 });
 export type Message = typeof Message.Type;
 
-export const OutMessage = defineMessageUnion({ SubmittedEdits: Submission.fields });
+export const OutMessage = UiSchema.TaggedEnum({ SubmittedEdits: Submission.fields });
 export type OutMessage = typeof OutMessage.Type;

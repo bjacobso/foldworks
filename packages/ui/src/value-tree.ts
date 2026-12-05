@@ -1,12 +1,11 @@
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Dom, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Effect, Schema as S } from "effect";
+import { Command, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronDown, ChevronRight } from "@lucide/icons";
 
 import * as Icon from "./icon";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx } from "./sx";
 import { colors, radii, space, typography } from "./tokens.stylex.js";
 
 /**
@@ -38,7 +37,7 @@ export const Model = S.Struct({
 });
 export type Model = typeof Model.Type;
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   Toggled: { id: S.String },
   Activated: { id: S.String },
   Navigated: { key: S.String },
@@ -47,7 +46,7 @@ export const Message = defineMessageUnion({
 });
 export type Message = typeof Message.Type;
 
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   /**
    * A node without loaded children was expanded. Supply its `children`. It is
    * sent again if the node is reopened before they arrive, so treat it as
@@ -61,7 +60,11 @@ export const OutMessage = defineMessageUnion({
 export type OutMessage = typeof OutMessage.Type;
 
 export type Config = Readonly<{ nodes: ReadonlyArray<ValueNode> }>;
-type Result = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
+export type Result = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+  outMessage?: OutMessage;
+}>;
 
 export const init = (
   config: Readonly<{ id: string; expandedIds?: ReadonlyArray<string> }>,
@@ -129,26 +132,22 @@ export const visibleRows = (model: Model, nodes: ReadonlyArray<ValueNode>): Read
 const domId = (tree: string, node: string) =>
   `${encodeURIComponent(tree)}-value-${encodeURIComponent(node)}`;
 
-const Focus = Command.define("FocusValueTree", {
-  args: { id: S.String, item: S.NullOr(S.String) },
-  messages: [Message.CompletedFocus],
-  execute: ({ id, item }) =>
-    Dom.focus(`#${CSS.escape(id)}`).pipe(
-      Effect.andThen(
-        item
-          ? Dom.scrollIntoViewIfNotVisible(`#${CSS.escape(domId(id, item))}`, {
-              block: "nearest",
-              when: "Commit",
-            })
-          : Effect.void,
-      ),
-      Effect.ignore,
-      Effect.as(Message.CompletedFocus()),
-    ),
-});
+const Focus = Command.make(
+  "FocusValueTree",
+  { args: { id: S.String, item: S.NullOr(S.String) } },
+  ({ id, item }) =>
+    Effect.sync(() => {
+      if (typeof document === "undefined") return;
+      const target = document.getElementById(id);
+      if (target instanceof HTMLElement) target.focus();
+      if (item) {
+        document.getElementById(domId(id, item))?.scrollIntoView({ block: "nearest" });
+      }
+    }).pipe(Effect.as(Message.CompletedFocus())),
+);
 const focus = (model: Model): Result => ({
   model,
-  commands: [Focus({ id: model.id, item: model.activeId })],
+  commands: [Focus.make({ id: model.id, item: model.activeId })],
 });
 
 const find = (nodes: ReadonlyArray<ValueNode>, id: string): ValueNode | undefined => {
@@ -194,11 +193,11 @@ const activeIndex = (rows: ReadonlyArray<Row>, activeId: string | null): number 
 };
 
 export const update = (model: Model, message: Message, config: Config): Result =>
-  Message.match<Result>(message, {
-    CompletedFocus: () => ({ model }),
-    Toggled: ({ id }) => toggle(model, id, config),
-    Activated: ({ id }) => ({ model: { ...model, activeId: id } }),
-    ClickedMore: ({ id }) => {
+  Message.match(message, {
+    CompletedFocus: (): Result => ({ model }),
+    Toggled: ({ id }): Result => toggle(model, id, config),
+    Activated: ({ id }): Result => ({ model: { ...model, activeId: id } }),
+    ClickedMore: ({ id }): Result => {
       const node = find(config.nodes, id);
       return node === undefined
         ? { model }
@@ -207,7 +206,7 @@ export const update = (model: Model, message: Message, config: Config): Result =
             outMessage: OutMessage.RequestedMore({ id, loaded: node.children?.length ?? 0 }),
           };
     },
-    Navigated: ({ key }) => {
+    Navigated: ({ key }): Result => {
       const rows = visibleRows(model, config.nodes);
       if (rows.length === 0) return { model };
       const index = activeIndex(rows, model.activeId);
@@ -325,8 +324,8 @@ export type ViewConfig<ParentMessage> = Config &
  */
 export const view = <ParentMessage>(
   config: ViewConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { model, toParentMessage } = config;
   const rows = visibleRows(model, config.nodes);
   const activeId = rows.some((row) => rowId(row) === model.activeId)
@@ -334,112 +333,111 @@ export const view = <ParentMessage>(
     : rows[0] === undefined
       ? null
       : rowId(rows[0]);
-  const indent = (level: number) => h.Style({ paddingInlineStart: `${4 + (level - 1) * 16}px` });
-  const item = (row: Row): Html => {
+  const item = (row: Row): View.Content<ParentMessage> => {
     const id = rowId(row);
-    const common = [
-      h.Id(domId(model.id, id)),
-      h.Role("treeitem"),
-      h.AriaLevel(row.level),
-      ...sxAttrs(h, styles.row, id === activeId && styles.active),
-      indent(row.level),
-    ];
+    const base = h.div
+      .id(domId(model.id, id))
+      .attr("role", "treeitem")
+      .attr("aria-level", String(row.level))
+      .pipe(applySx(styles.row, id === activeId && styles.active))
+      .pipe((el) => appendInlineStyle(el, { paddingInlineStart: `${4 + (row.level - 1) * 16}px` }));
     switch (row._tag) {
       case "Value": {
         const { node } = row;
         const expandable = opens(node);
         const expanded = expandable && model.expandedIds.includes(node.id);
         const label = `${node.key === undefined ? "" : `${node.key}: `}${node.preview}`;
-        return h.div(
-          [
-            ...common,
-            h.AriaLabel(label),
-            h.AriaPosinset(row.position + 1),
-            h.AriaSetsize(row.size),
-            ...(expandable ? [h.AriaExpanded(expanded)] : []),
-            h.DataAttribute("value-node", node.id),
-            ...(node.kind === undefined ? [] : [h.DataAttribute("kind", node.kind)]),
-            h.OnClick(
-              toParentMessage(
-                expandable ? Message.Toggled({ id: node.id }) : Message.Activated({ id: node.id }),
-              ),
+        let el = base
+          .attr("aria-label", label)
+          .attr("aria-posinset", String(row.position + 1))
+          .attr("aria-setsize", String(row.size))
+          .attr("data-value-node", node.id)
+          .on(
+            "click",
+            toParentMessage(
+              expandable ? Message.Toggled({ id: node.id }) : Message.Activated({ id: node.id }),
             ),
-          ],
-          [
-            h.span(
-              [...sxAttrs(h, styles.toggle), h.AriaHidden(true)],
-              expandable
+          );
+        if (expandable) {
+          el = el.attr("aria-expanded", `${expanded}`);
+        }
+        if (node.kind !== undefined) {
+          el = el.attr("data-kind", node.kind);
+        }
+        return el.children(
+          h.span
+            .pipe(applySx(styles.toggle))
+            .attr("aria-hidden", "true")
+            .children(
+              ...(expandable
                 ? [Icon.view({ icon: expanded ? ChevronDown : ChevronRight, size: 12 }, h)]
-                : [],
+                : []),
             ),
-            ...(node.key === undefined ? [] : [h.span(sxAttrs(h, styles.key), [`${node.key}:`])]),
-            h.span(
-              [...sxAttrs(h, styles.preview, kindStyle(node.kind)), h.Title(node.preview)],
-              [node.preview],
-            ),
-          ],
+          ...(node.key === undefined
+            ? []
+            : [h.span.pipe(applySx(styles.key)).children(`${node.key}:`)]),
+          h.span
+            .pipe(applySx(styles.preview, kindStyle(node.kind)))
+            .attr("title", node.preview)
+            .children(node.preview),
         );
       }
       case "More":
-        return h.div(
-          [
-            ...common,
-            h.AriaLabel(`Show ${row.count} more`),
-            h.DataAttribute("value-more", row.parentId),
+        return (
+          base
+            .attr("aria-label", `Show ${row.count} more`)
+            .attr("data-value-more", row.parentId)
             // The row is the control, so the tree's items hold nothing interactive.
-            h.OnClick(toParentMessage(Message.ClickedMore({ id: row.parentId }))),
-          ],
-          [
-            h.span([...sxAttrs(h, styles.toggle), h.AriaHidden(true)], []),
-            h.span(sxAttrs(h, styles.more), [`Show ${row.count} more`]),
-          ],
+            .on("click", toParentMessage(Message.ClickedMore({ id: row.parentId })))
+            .children(
+              h.span.pipe(applySx(styles.toggle)).attr("aria-hidden", "true"),
+              h.span.pipe(applySx(styles.more)).children(`Show ${row.count} more`),
+            )
         );
       case "Loading":
-      case "Empty":
-        return h.div(
-          [
-            ...common,
-            h.AriaLabel(row._tag === "Loading" ? "Loading" : "Empty"),
-            ...(row._tag === "Loading" ? [h.AriaBusy(true)] : []),
-            h.OnClick(toParentMessage(Message.Activated({ id }))),
-          ],
-          [
-            h.span([...sxAttrs(h, styles.toggle), h.AriaHidden(true)], []),
-            h.span(sxAttrs(h, styles.status), [row._tag === "Loading" ? "Loading…" : "empty"]),
-          ],
+      case "Empty": {
+        let el = base
+          .attr("aria-label", row._tag === "Loading" ? "Loading" : "Empty")
+          .on("click", toParentMessage(Message.Activated({ id })));
+        if (row._tag === "Loading") {
+          el = el.attr("aria-busy", "true");
+        }
+        return el.children(
+          h.span.pipe(applySx(styles.toggle)).attr("aria-hidden", "true"),
+          h.span
+            .pipe(applySx(styles.status))
+            .children(row._tag === "Loading" ? "Loading…" : "empty"),
         );
+      }
     }
   };
-  return rows.length === 0
-    ? h.p(sxAttrs(h, styles.empty), [config.emptyText ?? "No value."])
-    : h.div(
-        [
-          ...sxAttrs(h, styles.tree),
-          h.Id(model.id),
-          h.Role("tree"),
-          h.AriaLabel(config.label),
-          h.Tabindex(0),
-          ...(activeId === null ? [] : [h.AriaActiveDescendant(domId(model.id, activeId))]),
-          h.OnKeyDownPreventDefault((key, modifiers) =>
-            modifiers.ctrlKey ||
-            modifiers.metaKey ||
-            modifiers.altKey ||
-            ![
-              "ArrowUp",
-              "ArrowDown",
-              "ArrowLeft",
-              "ArrowRight",
-              "Home",
-              "End",
-              "Enter",
-              " ",
-            ].includes(key)
-              ? Option.none()
-              : Option.some(toParentMessage(Message.Navigated({ key }))),
-          ),
-        ],
-        rows.map(item),
-      );
+  if (rows.length === 0) {
+    return h.p.pipe(applySx(styles.empty)).children(config.emptyText ?? "No value.");
+  }
+  let tree = h.div
+    .pipe(applySx(styles.tree))
+    .id(model.id)
+    .attr("role", "tree")
+    .attr("aria-label", config.label)
+    .attr("tabindex", "0");
+  if (activeId !== null) {
+    tree = tree.attr("aria-activedescendant", domId(model.id, activeId));
+  }
+  return tree
+    .on(
+      "keydown",
+      ({ key, ctrl, meta, alt }) =>
+        ctrl ||
+        meta ||
+        alt ||
+        !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Enter", " "].includes(
+          key,
+        )
+          ? undefined
+          : toParentMessage(Message.Navigated({ key })),
+      { preventDefault: true },
+    )
+    .children(...rows.map(item));
 };
 
 export type FromValueOptions = Readonly<{

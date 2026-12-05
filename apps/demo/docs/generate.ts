@@ -2,8 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import ts from "typescript-api";
-import { encodeDocument } from "@foldkit/markdown";
-import { parseMarkdown } from "@foldkit/markdown/vite";
+import { Markdown, MarkdownParser } from "effect/ui/html";
 import type { ApiSymbol, Contract, ModuleDoc, PackageDoc } from "../src/docs/catalog.ts";
 
 const portable = (path: string) => path.split(sep).join("/");
@@ -169,7 +168,7 @@ export const generateCatalog = async (root: string): Promise<ReadonlyArray<Packa
       name: pkg.name,
       version: pkg.version,
       description: pkg.description ?? "",
-      readme: encodeDocument(parseMarkdown(readme)),
+      readme: Markdown.encodeDocument(MarkdownParser.parseMarkdown(readme)),
       entrypoints,
       dependencies: [
         ...new Set([

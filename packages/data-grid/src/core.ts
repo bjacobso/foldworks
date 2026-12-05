@@ -1,5 +1,6 @@
 import { Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import type { Model, SortDirection } from "./model";
 import { sameCell } from "./editing-model";
@@ -84,14 +85,17 @@ export type ColumnDef<Row, ParentMessage = never> = Readonly<{
   tone?: (context: CellContext<Row>) => RowTone | undefined;
   details?: (context: CellContext<Row>) => string | undefined;
   clipboardValue?: (context: CellContext<Row>) => string;
-  renderCell?: (context: CellContext<Row>, h: HtmlBuilder<ParentMessage>) => Html;
+  renderCell?: (context: CellContext<Row>, h: Html.H<ParentMessage>) => View.Content<ParentMessage>;
   renderHeader?: (
     context: HeaderContext<Row, ParentMessage>,
-    h: HtmlBuilder<ParentMessage>,
-  ) => Html;
+    h: Html.H<ParentMessage>,
+  ) => View.Content<ParentMessage>;
   meta?: unknown;
   editor?: CellEditor<Row>;
-  renderEditor?: (context: EditorContext<ParentMessage>, h: HtmlBuilder<ParentMessage>) => Html;
+  renderEditor?: (
+    context: EditorContext<ParentMessage>,
+    h: Html.H<ParentMessage>,
+  ) => View.Content<ParentMessage>;
 }>;
 
 export type TableCell<Row, ParentMessage> = Readonly<{

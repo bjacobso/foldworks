@@ -1,48 +1,46 @@
 import { Effect, Match as M, Option, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
+import { Command } from "effect/ui";
 
 import { Message, OutMessage } from "./message";
 import { ResizeState, type Model, type Sorting } from "./model";
 import { cellId, sameCell, type CellIssue, type Draft } from "./editing-model";
 
-type UpdateReturn = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+  outMessage?: OutMessage;
+}>;
 
-const Focus = Command.define("FocusDataGridEdit", {
-  args: { id: S.String },
-  messages: [Message.CompletedEditFocus],
-  execute: ({ id }) =>
-    Effect.promise(
-      () =>
-        new Promise<ReturnType<typeof Message.CompletedEditFocus>>((resolve) => {
-          requestAnimationFrame(() => {
-            document.getElementById(id)?.focus({ preventScroll: true });
-            resolve(Message.CompletedEditFocus());
-          });
-        }),
-    ),
-});
+const Focus = Command.make("FocusDataGridEdit", { args: { id: S.String } }, ({ id }) =>
+  Effect.promise(
+    () =>
+      new Promise<ReturnType<typeof Message.CompletedEditFocus>>((resolve) => {
+        requestAnimationFrame(() => {
+          document.getElementById(id)?.focus({ preventScroll: true });
+          resolve(Message.CompletedEditFocus());
+        });
+      }),
+  ),
+);
 
 const FOCUS_ATTEMPTS = 4;
 
 // Keyboard jumps can land on a virtual row that mounts on the next render.
-const FocusCell = Command.define("FocusDataGridCell", {
-  args: { id: S.String },
-  messages: [Message.CompletedCellFocus],
-  execute: ({ id }) =>
-    Effect.promise(
-      () =>
-        new Promise<ReturnType<typeof Message.CompletedCellFocus>>((resolve) => {
-          const attempt = (remaining: number) =>
-            requestAnimationFrame(() => {
-              const element = document.getElementById(id);
-              if (element !== null) element.focus();
-              if (element !== null || remaining <= 1) resolve(Message.CompletedCellFocus());
-              else attempt(remaining - 1);
-            });
-          attempt(FOCUS_ATTEMPTS);
-        }),
-    ),
-});
+const FocusCell = Command.make("FocusDataGridCell", { args: { id: S.String } }, ({ id }) =>
+  Effect.promise(
+    () =>
+      new Promise<ReturnType<typeof Message.CompletedCellFocus>>((resolve) => {
+        const attempt = (remaining: number) =>
+          requestAnimationFrame(() => {
+            const element = document.getElementById(id);
+            if (element !== null) element.focus();
+            if (element !== null || remaining <= 1) resolve(Message.CompletedCellFocus());
+            else attempt(remaining - 1);
+          });
+        attempt(FOCUS_ATTEMPTS);
+      }),
+  ),
+);
 
 const submit = (
   model: Model,
@@ -137,7 +135,7 @@ const mergeDrafts = (
   }, current);
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     CompletedEditFocus: () => ({ model }),
     StartedEditing: (edit) => {
       if (
@@ -158,7 +156,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           }),
           saveError: "",
         },
-        commands: [Focus({ id: `${cellId(model.id, edit.rowId, edit.columnId)}:editor` })],
+        commands: [Focus.make({ id: `${cellId(model.id, edit.rowId, edit.columnId)}:editor` })],
       };
     },
     ChangedEdit: ({ input, value, error }) => ({
@@ -173,7 +171,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         ? { model }
         : {
             model: { ...model, activeEdit: Option.none() },
-            commands: [Focus({ id: cellId(model.id, edit.rowId, edit.columnId) })],
+            commands: [Focus.make({ id: cellId(model.id, edit.rowId, edit.columnId) })],
           };
     },
     CommittedEdit: ({ issues, validatedInput, validationError }) => {
@@ -206,7 +204,10 @@ export const update = (model: Model, message: Message): UpdateReturn =>
               next.drafts.filter((draft) => sameCell(draft, edit)),
             )
           : { model: next };
-      return { ...result, commands: [Focus({ id: cellId(model.id, edit.rowId, edit.columnId) })] };
+      return {
+        ...result,
+        commands: [Focus.make({ id: cellId(model.id, edit.rowId, edit.columnId) })],
+      };
     },
     RequestedSave: ({ issues }) => submit(model, issues),
     DiscardedEdits: () =>
@@ -262,7 +263,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
               selectedCell: Option.some({ rowId, columnId }),
               selectionAnchor: Option.some({ rowId, columnId }),
             },
-            commands: [FocusCell({ id: cellId(model.id, rowId, columnId) })],
+            commands: [FocusCell.make({ id: cellId(model.id, rowId, columnId) })],
           },
     CompletedCellFocus: () => ({ model }),
     SelectedRow: ({ rowId }) => ({ model: selectRow(model, rowId) }),
@@ -319,7 +320,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         selectionAnchor: Option.some(anchor),
         saveError: "",
       };
-      const commands = [Focus({ id: cellId(model.id, focus.rowId, focus.columnId) })];
+      const commands = [Focus.make({ id: cellId(model.id, focus.rowId, focus.columnId) })];
       if (model.editingMode === "Batch") return { model: next, commands };
       const requested = drafts.filter((draft) => pasted.some((item) => sameCell(item, draft)));
       const issues = requested.flatMap((draft) =>

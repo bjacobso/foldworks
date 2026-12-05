@@ -1,79 +1,54 @@
 import * as Keyboard from "@foldworks/keyboard";
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Update } from "foldkit";
-import * as Dom from "foldkit/dom";
-import { defineMessageUnion } from "foldkit/message";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { Combobox as KitCombobox } from "effect/ui/kit";
 
+import {
+  applyRoot,
+  applySlot,
+  type Children,
+  type StyledConfig,
+  type WithSlotProps,
+} from "../catalog.shared";
 import { catalogStyles as styles } from "../catalog.styles";
-import type { Children } from "../catalog.shared";
-import { sxAttrs } from "../sx";
 import { statefulStyles } from "../stateful.styles";
+import { applySx } from "../sx";
 
-export const Model = S.Struct({ id: S.String, query: S.String, activeValue: S.Option(S.String) });
-export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
-  ChangedSearch: { query: S.String },
-  Activated: { value: S.String, isKeyboard: S.Boolean },
-  Selected: { value: S.String },
-  IgnoredSelection: {},
-  CompletedScroll: {},
-});
-export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
-  SearchChanged: { query: S.String },
-  Selected: { value: S.String },
-});
-export type OutMessage = typeof OutMessage.Type;
-
-export const init = (config: Readonly<{ id: string; query?: string }>): Model => ({
-  id: config.id, query: config.query ?? "", activeValue: Option.none(),
-});
-
-export const ScrollActive = Command.define("ScrollCommandResult", {
-  args: { id: S.String, value: S.String },
-  messages: [Message.CompletedScroll],
-  execute: ({ id, value }) => Dom.scrollIntoView(
-    `[id="${itemId(id, value)}"]`, { block: "nearest" },
-  ).pipe(Effect.ignore, Effect.as(Message.CompletedScroll())),
-});
-
-export const update = (model: Model, message: Message): Update.ReturnWithOutMessage<Model, Message, OutMessage> =>
-  Message.match(message, {
-    ChangedSearch: ({ query }) => ({
-      model: { ...model, query, activeValue: Option.none() },
-      outMessage: OutMessage.SearchChanged({ query }),
-    }),
-    Activated: ({ value, isKeyboard }) => ({
-      model: { ...model, activeValue: Option.some(value) },
-      commands: isKeyboard ? [ScrollActive({ id: model.id, value })] : [],
-    }),
-    Selected: ({ value }) => ({ model, outMessage: OutMessage.Selected({ value }) }),
-    IgnoredSelection: () => ({ model }),
-    CompletedScroll: () => ({ model }),
-  });
-
-export type Item = Readonly<{
+export type Item<Message = never, R = never> = Readonly<{
   value: string;
   label: string;
   keywords?: ReadonlyArray<string>;
   group?: string;
   isDisabled?: boolean;
-  media?: Children;
+  media?: Children<Message, R>;
   command?: Keyboard.Binding;
 }>;
-export type ViewInputs = Readonly<{
-  items: ReadonlyArray<Item>;
-  ariaLabel: string;
-  placeholder?: string;
-  platform?: Keyboard.Platform;
-  emptyLabel?: string;
-  loop?: boolean;
+
+export type FilterConfig<Message = never, R = never> = Readonly<{
+  items: ReadonlyArray<Item<Message, R>>;
   /** Positive scores match; larger scores rank first. */
-  filter?: (query: string, item: Item) => number;
+  filter?: (query: string, item: Item<Message, R>) => number;
   /** Use for server-filtered results. The parent supplies items when its request completes. */
   shouldFilter?: boolean;
 }>;
+
+export type Slot = "root" | "input" | "list" | "group" | "groupLabel" | "item" | "empty";
+
+export type ViewConfig<Message, R = never> = StyledConfig<Message> &
+  WithSlotProps<Message, Slot> &
+  FilterConfig<Message, R> &
+  Readonly<{
+    key?: string;
+    query: string;
+    ariaLabel: string;
+    placeholder?: string;
+    platform?: Keyboard.Platform;
+    emptyLabel?: string;
+    loop?: boolean;
+    onSearchChange?: (query: string) => Message | undefined;
+    onSelect?: (value: string) => Message | undefined;
+    onHighlight?: (value: string | null) => Message | undefined;
+  }>;
 
 /** Deterministic subsequence matching, with exact and prefix matches ranked first. */
 export const score = (text: string, query: string): number => {
@@ -97,12 +72,20 @@ export const score = (text: string, query: string): number => {
 };
 
 /** Group results by their best match; preserve declaration order for tied scores. */
-export const getResults = (query: string, config: ViewInputs): ReadonlyArray<Item> => {
-  const groups = new Map<string, Array<{ item: Item; score: number }>>();
+export const getResults = <Message = never, R = never>(
+  query: string,
+  config: FilterConfig<Message, R>,
+): ReadonlyArray<Item<Message, R>> => {
+  const groups = new Map<string, Array<{ item: Item<Message, R>; score: number }>>();
   for (const item of config.items) {
-    const rank = config.shouldFilter === false || query.trim() === "" ? 1
-      : config.filter?.(query, item) ?? Math.max(score(item.label, query),
-        ...(item.keywords ?? []).map((keyword) => score(keyword, query)));
+    const rank =
+      config.shouldFilter === false || query.trim() === ""
+        ? 1
+        : (config.filter?.(query, item) ??
+          Math.max(
+            score(item.label, query),
+            ...(item.keywords ?? []).map((keyword) => score(keyword, query)),
+          ));
     if (!Number.isFinite(rank) || rank <= 0) continue;
     const group = item.group ?? "Commands";
     const entries = groups.get(group) ?? [];
@@ -115,63 +98,110 @@ export const getResults = (query: string, config: ViewInputs): ReadonlyArray<Ite
     .flatMap((entries) => entries.map(({ item }) => item));
 };
 
-export const activeItem = (model: Model, items: ReadonlyArray<Item>): Item | undefined =>
-  items.find((item) => !item.isDisabled && Option.contains(model.activeValue, item.value))
-    ?? items.find((item) => !item.isDisabled);
+/** Styled command palette backed by `effect/ui/kit`'s inline `Combobox`. */
+export const view = <Message, R = never>(
+  config: ViewConfig<Message, R>,
+  h: Html.H<Message>,
+): View.Content<Message, R> => {
+  const results = getResults(config.query, config);
+  const byValue = new Map(config.items.map((item) => [item.value, item]));
+  const toKitItem = (item: Item<Message, R>) => ({
+    value: item.value,
+    label: item.label,
+    group: item.group ?? "Commands",
+    ...(item.isDisabled === undefined ? {} : { disabled: item.isDisabled }),
+  });
 
-// Encoding both parts keeps the DOM id stable and safe in attribute selectors.
-const itemId = (id: string, value: string) => `${encodeURIComponent(id)}-item-${encodeURIComponent(value)}`;
+  return KitCombobox(h, {
+    ...(config.key === undefined ? {} : { key: config.key }),
+    props: {
+      open: true,
+      inline: true,
+      inputValue: config.query,
+      items: config.items.map(toKitItem),
+      filter: "none",
+      filteredItems: results.map(toKitItem),
+      autoHighlight: true,
+      placeholder: config.placeholder ?? "Type a command or search…",
+      ...(config.loop === undefined ? {} : { loopFocus: config.loop }),
+    },
+    onEmit: {
+      RequestedOpen: () => undefined,
+      RequestedClose: () => undefined,
+      RequestedInputValue: ({ inputValue }) => config.onSearchChange?.(inputValue),
+      Picked: ({ value }) => (typeof value === "string" ? config.onSelect?.(value) : undefined),
+      Highlighted: ({ value }) => config.onHighlight?.(value),
+      Settled: () => undefined,
+    },
+    view: (parts) =>
+      h.div.pipe(applyRoot(config, styles.surface, styles.command)).children(
+        parts
+          .input(h.input)
+          .attr("aria-label", config.ariaLabel)
+          .pipe(applySlot(config.slotProps?.input, styles.control, styles.focusable)),
+        parts
+          .list(h.div)
+          .attr("aria-label", config.ariaLabel)
+          .pipe(applySlot(config.slotProps?.list, styles.commandList))
+          .children(
+            ...parts.groups.map((group) => {
+              const groupKey = group.key ?? "Commands";
+              return parts
+                .group({ element: h.div, group: groupKey })
+                .pipe(applySlot(config.slotProps?.group))
+                .children(
+                  parts
+                    .groupLabel({ element: h.div, group: groupKey })
+                    .pipe(applySlot(config.slotProps?.groupLabel, styles.menuLabel))
+                    .children(groupKey),
+                  ...group.items.map((kitItem) => {
+                    const item = byValue.get(kitItem.value);
+                    const isActive = parts.highlighted === kitItem.value;
+                    let option = parts
+                      .item({ element: h.div, value: kitItem.value })
+                      .pipe(
+                        applySlot(
+                          config.slotProps?.item,
+                          styles.menuItem,
+                          statefulStyles.selectItem,
+                          isActive && statefulStyles.activeItem,
+                          kitItem.disabled === true && statefulStyles.disabled,
+                        ),
+                      );
+                    if (item?.command !== undefined) {
+                      option = option.attr(
+                        "aria-keyshortcuts",
+                        Keyboard.aria(item.command.shortcut, config.platform ?? "other"),
+                      );
+                    }
+                    return option.children(
+                      ...(item?.media ?? []),
+                      item?.label ?? kitItem.label,
+                      ...(item?.command === undefined
+                        ? []
+                        : [
+                            h.kbd
+                              .pipe(applySx(statefulStyles.menuShortcut))
+                              .children(
+                                Keyboard.display(item.command.shortcut, config.platform ?? "other"),
+                              ),
+                          ]),
+                    );
+                  }),
+                );
+            }),
+          ),
+        parts
+          .empty(h.div)
+          .pipe(applySlot(config.slotProps?.empty, styles.description))
+          .children(config.emptyLabel ?? "No results found."),
+      ),
+  });
+};
 
-export const view = defineView<Model, Message, ViewInputs>((model, inputs, h) => {
-  const items = getResults(model.query, inputs);
-  const active = activeItem(model, items);
-  const enabled = items.filter((item) => !item.isDisabled);
-  const activeIndex = enabled.findIndex((item) => item.value === active?.value);
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const key = item.group ?? "Commands";
-    groups.set(key, [...(groups.get(key) ?? []), item]);
-  }
-  const onKeyDown = (key: string): Option.Option<Message> => {
-    // Consume Enter even without a match so an enclosing form is not submitted accidentally.
-    if (key === "Enter") return Option.some(active === undefined
-      ? Message.IgnoredSelection() : Message.Selected({ value: active.value }));
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key) || enabled.length === 0) return Option.none();
-    const next = key === "Home" ? 0 : key === "End" ? enabled.length - 1
-      : activeIndex + (key === "ArrowDown" ? 1 : -1);
-    const index = inputs.loop === true ? (next + enabled.length) % enabled.length
-      : Math.max(0, Math.min(enabled.length - 1, next));
-    const item = enabled[index];
-    return item === undefined ? Option.none() : Option.some(Message.Activated({ value: item.value, isKeyboard: true }));
-  };
-  return h.div(sxAttrs(h, styles.surface, styles.command), [
-    h.input([
-      ...sxAttrs(h, styles.control, styles.focusable),
-      h.Role("combobox"), h.AriaLabel(inputs.ariaLabel), h.AriaExpanded(true),
-      h.AriaAutocomplete("list"), h.AriaControls(`${model.id}-results`),
-      ...(active === undefined ? [] : [h.AriaActiveDescendant(itemId(model.id, active.value))]),
-      h.Value(model.query), h.Placeholder(inputs.placeholder ?? "Type a command or search…"),
-      h.OnInput((query) => Message.ChangedSearch({ query })), h.OnKeyDownPreventDefault(onKeyDown),
-    ]),
-    h.div([h.Id(`${model.id}-results`), h.Role("listbox"), h.AriaLabel(inputs.ariaLabel), ...sxAttrs(h, styles.commandList)],
-      [...groups].map(([group, entries], index) => h.div([
-        h.Role("group"), h.AriaLabelledBy(`${model.id}-group-${index}`),
-      ], [
-        h.div([h.Id(`${model.id}-group-${index}`), ...sxAttrs(h, styles.menuLabel)], [group]),
-        ...entries.map((item) => h.div([
-          h.Id(itemId(model.id, item.value)), h.Role("option"), h.AriaSelected(item.value === active?.value),
-          h.AriaDisabled(item.isDisabled === true),
-          ...(item.command ? [h.AriaKeyshortcuts(Keyboard.aria(item.command.shortcut, inputs.platform ?? "other"))] : []),
-          ...sxAttrs(h, styles.menuItem, statefulStyles.selectItem,
-            item.value === active?.value && statefulStyles.activeItem, item.isDisabled === true && statefulStyles.disabled),
-          ...(item.isDisabled === true ? [] : [
-            h.OnMouseEnter(Message.Activated({ value: item.value, isKeyboard: false })),
-            h.OnClick(Message.Selected({ value: item.value })),
-          ]),
-        ], [...(item.media ?? []), item.label, ...(item.command ? [h.kbd(sxAttrs(h, statefulStyles.menuShortcut), [Keyboard.display(item.command.shortcut, inputs.platform ?? "other")])] : [])])),
-      ]))),
-    ...(items.length === 0 ? [h.p([h.Role("status"), ...sxAttrs(h, styles.description)], [inputs.emptyLabel ?? "No results found."])] : []),
-  ]);
+export const fromCommand = (command: Keyboard.Binding): Item => ({
+  value: command.id,
+  label: command.label,
+  command,
+  ...(command.isDisabled === undefined ? {} : { isDisabled: command.isDisabled }),
 });
-
-export const fromCommand = (command: Keyboard.Binding): Item => ({ value: command.id, label: command.label, command, ...(command.isDisabled === undefined ? {} : { isDisabled: command.isDisabled }) });

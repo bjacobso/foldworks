@@ -1,7 +1,6 @@
-import { Context, Effect, Layer, Option, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import { defineView } from "foldkit/submodel";
+import { Context, Effect, Layer, Schema as S } from "effect";
+import { Command, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { CodeEditor } from "@foldworks/code-editor";
 import { outlineToSource, type OutlineItem } from "@formalang/ts/syntax";
 import type { LanguageHost, SourceDocument } from "@formalang/host/types";
@@ -11,6 +10,12 @@ import { setPane } from "./source-update.js";
 import { toRows } from "./document.js";
 import { AnalyzeProgram, ReleaseAnalysis } from "./commands.js";
 import { AbortRun } from "./run-commands.js";
+import {
+  defineHostCommand,
+  isHostCommand,
+  mapViewContent,
+  type AnyCommand,
+} from "./host-command.js";
 import {
   FormaHost,
   call,
@@ -94,7 +99,7 @@ export const Model = S.Struct({
 });
 export type Model = typeof Model.Type;
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   OpenProject: { id: S.String },
   OpenFile: { sourceId: S.String },
   OpenLocation: { sourceId: S.String, offset: S.Number, end: S.Number },
@@ -126,7 +131,36 @@ export const Message = defineMessageUnion({
   },
 });
 export type Message = typeof Message.Type;
-type Return = Update.Return<Model, Message, WorkspaceHost>;
+type WorkspaceCommands = ReadonlyArray<AnyCommand<Message, WorkspaceHost>>;
+type Return = Readonly<{
+  model: Model;
+  commands?: WorkspaceCommands;
+}>;
+
+export class RunHostCommand extends Command.Service<RunHostCommand>()(
+  "@formalang/workbench/RunHostCommand",
+  {
+    args: { effect: S.Any },
+    success: Message,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const host = yield* WorkspaceHost;
+      return ({ effect }) =>
+        (effect as Effect.Effect<Message, never, WorkspaceHost>).pipe(
+          Effect.provideService(WorkspaceHost, host),
+        );
+    }),
+  );
+}
+
+export const toUiCommands = (
+  commands: WorkspaceCommands | undefined,
+): ReadonlyArray<Command.Command<Message, RunHostCommand>> =>
+  (commands ?? []).map((command) =>
+    isHostCommand(command) ? RunHostCommand.make({ effect: command.effect }) : command,
+  );
 
 export const activeProject = (model: Model): ProjectModel =>
   model.projects.find((project) => project.id === model.active)!;
@@ -137,9 +171,9 @@ const putProject = (model: Model, project: ProjectModel): Model => ({
   projects: model.projects.map((old) => (old.id === project.id ? project : old)),
 });
 
-const releaseProject = (project: ProjectModel): Update.Commands<Message, WorkspaceHost> => {
+const releaseProject = (project: ProjectModel): WorkspaceCommands => {
   const sessions = new Set<string>();
-  const commands: Update.Commands<Message, WorkspaceHost>[number][] = [];
+  const commands: Array<WorkspaceCommands[number]> = [];
   for (const file of project.files) {
     const editor = file.editor;
     if (!editor) continue;
@@ -165,8 +199,8 @@ const releaseProject = (project: ProjectModel): Update.Commands<Message, Workspa
 const cancelRuns = (
   project: ProjectModel,
   invalidateEdits = false,
-): { project: ProjectModel; commands: Update.Commands<Message, WorkspaceHost> } => {
-  const commands: Update.Commands<Message, WorkspaceHost>[number][] = [];
+): { project: ProjectModel; commands: WorkspaceCommands } => {
+  const commands: Array<WorkspaceCommands[number]> = [];
   return {
     project: {
       ...project,
@@ -256,17 +290,19 @@ const staticCommands = new Set([
 const childCommands = (
   project: ProjectModel,
   sourceId: string,
-  commands: Update.Commands<Workbench.Message, FormaHost> = [],
-): Update.Commands<Message, WorkspaceHost> =>
+  commands: ReadonlyArray<AnyCommand<Workbench.Message, FormaHost>> = [],
+): WorkspaceCommands =>
   commands.map((command) =>
-    Command.mapMessage(
-      Command.mapEffect(command, (effect) =>
-        inFile(project, sourceId, effect, staticCommands.has(command.name)).pipe(
-          Effect.catch((reason) => Effect.succeed(Workbench.Message.FailedProgram({ reason }))),
-        ),
-      ),
-      (message) => tag(project, sourceId, message),
-    ),
+    isHostCommand(command)
+      ? {
+          _tag: "HostCommand" as const,
+          name: command.name,
+          effect: inFile(project, sourceId, command.effect, staticCommands.has(command.name)).pipe(
+            Effect.catch((reason) => Effect.succeed(Workbench.Message.FailedProgram({ reason }))),
+            Effect.map((message) => tag(project, sourceId, message)),
+          ),
+        }
+      : Command.map(command, (message) => tag(project, sourceId, message)),
   );
 
 const showFile = (model: Model, sourceId: string): Return => {
@@ -274,7 +310,7 @@ const showFile = (model: Model, sourceId: string): Return => {
   const file = project.files.find((file) => file.sourceId === sourceId);
   if (!file) return { model: { ...model, notice: `File not found: ${sourceId}` } };
   let editor = file.editor;
-  let commands: Update.Commands<Workbench.Message, FormaHost>;
+  let commands: ReadonlyArray<AnyCommand<Workbench.Message, FormaHost>>;
   if (editor === null) {
     const initialized = Workbench.init({
       id: `${model.id}-${project.id}-${sourceId}`,
@@ -349,10 +385,19 @@ export const init = (config: {
   );
 };
 
-const Evaluate = Command.define("EvaluateFormaRepl", {
-  args: { project: ProjectModel, sourceId: S.String, context: S.String, input: S.String },
-  messages: [Message.ReplResult],
-  execute: ({ project, sourceId, context, input }) =>
+const Evaluate = defineHostCommand(
+  "EvaluateFormaRepl",
+  ({
+    project,
+    sourceId,
+    context,
+    input,
+  }: {
+    project: ProjectModel;
+    sourceId: string;
+    context: string;
+    input: string;
+  }) =>
     inFile(
       project,
       sourceId,
@@ -374,7 +419,7 @@ const Evaluate = Command.define("EvaluateFormaRepl", {
         }),
       ),
     ),
-});
+);
 
 const reveal = (model: Model): Return => {
   const target = model.reveal;
@@ -426,8 +471,8 @@ const reveal = (model: Model): Return => {
 
 export const update = (model: Model, message: Message): Return => {
   const project = activeProject(model);
-  return Message.match<Return>(message, {
-    OpenProject: ({ id }) => {
+  return Message.match(message, {
+    OpenProject: ({ id }): Return => {
       const target = model.projects.find((project) => project.id === id);
       if (!target || target.id === project.id) return { model };
       const canceled = cancelRuns(project);
@@ -712,161 +757,134 @@ export const update = (model: Model, message: Message): Return => {
   });
 };
 
-export const view = defineView<Model, Message>((model, h) => {
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const project = activeProject(model);
   const editor = activeFile(project).editor;
-  return h.div(
-    [h.Class("workspace")],
-    [
-      h.header(
-        [h.Class("workspace__bar")],
-        [
-          h.label(
-            [],
-            [
-              "Example project ",
-              h.select(
-                [
-                  h.AriaLabel("Example project"),
-                  h.Value(project.id),
-                  h.OnChange((id) => Message.OpenProject({ id })),
-                ],
-                model.projects.map((project) => h.option([h.Value(project.id)], [project.title])),
-              ),
-            ],
+  return h.div.class("workspace").children(
+    h.header.class("workspace__bar").children(
+      h.label.children(
+        "Example project ",
+        h.select
+          .attr("aria-label", "Example project")
+          .value(project.id)
+          .on("change", ({ value }) => Message.OpenProject({ id: value }))
+          .children(
+            ...model.projects.map((project) =>
+              h.option.attr("value", project.id).children(project.title),
+            ),
           ),
-          h.button([h.Type("button"), h.OnClick(Message.ResetProject())], ["Reset example"]),
-          h.p([], [project.description]),
-        ],
       ),
-      h.div(
-        [h.Class("workspace__body")],
-        [
-          h.aside(
-            [h.Class("workspace__files"), h.AriaLabel("Project files")],
-            [
-              h.strong([], ["Files"]),
-              ...project.files.map((file) =>
-                h.button(
-                  [
-                    h.Type("button"),
-                    h.AriaPressed(String(file.sourceId === project.active)),
-                    h.OnClick(Message.OpenFile({ sourceId: file.sourceId })),
-                  ],
-                  [file.sourceId],
-                ),
-              ),
-              h.input([
-                h.AriaLabel("New file path"),
-                h.Placeholder("lib/helpers.forma"),
-                h.Value(model.newFile),
-                h.OnInput((value) => Message.SetNewFile({ value })),
-              ]),
-              h.button([h.Type("button"), h.OnClick(Message.AddFile())], ["Add file"]),
-              h.button(
-                [
-                  h.Type("button"),
-                  h.Disabled(model.navigation.length === 0),
-                  h.OnClick(Message.Back()),
-                ],
-                ["← Back"],
-              ),
-              h.p([], ["Import named exports or use a namespace. F12 jumps to a definition."]),
-              ...(editor?.analysis?.diagnostics ?? [])
-                .filter(
-                  (diagnostic) => diagnostic.sourceId && diagnostic.sourceId !== project.active,
-                )
-                .map((diagnostic) =>
-                  h.button(
-                    [
-                      h.Type("button"),
-                      h.Class("workspace__diagnostic"),
-                      h.OnClick(
-                        Message.OpenLocation({
-                          sourceId: diagnostic.sourceId!,
-                          offset: diagnostic.start,
-                          end: diagnostic.end,
-                        }),
-                      ),
-                    ],
-                    [`${diagnostic.sourceId}: ${diagnostic.message}`],
-                  ),
-                ),
-              ...(model.notice ? [h.p([h.Role("alert")], [model.notice])] : []),
-            ],
+      h.button.attr("type", "button").on("click", Message.ResetProject()).children("Reset example"),
+      h.p.children(project.description),
+    ),
+    h.div.class("workspace__body").children(
+      h.aside
+        .class("workspace__files")
+        .attr("aria-label", "Project files")
+        .children(
+          h.strong.children("Files"),
+          ...project.files.map((file) =>
+            h.button
+              .attr("type", "button")
+              .attr("aria-pressed", file.sourceId === project.active ? "true" : "false")
+              .on("click", Message.OpenFile({ sourceId: file.sourceId }))
+              .children(file.sourceId),
           ),
-          h.main(
-            [h.Class("workspace__authoring")],
-            editor
-              ? [
-                  h.submodel({
-                    slotId: editor.id,
-                    view: Workbench.view,
-                    model: editor,
-                    toParentMessage: (message) => tag(project, project.active, message),
+          h.input
+            .attr("aria-label", "New file path")
+            .attr("placeholder", "lib/helpers.forma")
+            .value(model.newFile)
+            .on("input", ({ value }) => Message.SetNewFile({ value })),
+          h.button.attr("type", "button").on("click", Message.AddFile()).children("Add file"),
+          h.button
+            .attr("type", "button")
+            .disabled(model.navigation.length === 0)
+            .on("click", Message.Back())
+            .children("← Back"),
+          h.p.children("Import named exports or use a namespace. F12 jumps to a definition."),
+          ...(editor?.analysis?.diagnostics ?? [])
+            .filter((diagnostic) => diagnostic.sourceId && diagnostic.sourceId !== project.active)
+            .map((diagnostic) =>
+              h.button
+                .attr("type", "button")
+                .class("workspace__diagnostic")
+                .on(
+                  "click",
+                  Message.OpenLocation({
+                    sourceId: diagnostic.sourceId!,
+                    offset: diagnostic.start,
+                    end: diagnostic.end,
                   }),
-                ]
-              : [],
-          ),
-          h.aside(
-            [h.Class("workspace__repl"), h.AriaLabel("REPL")],
-            [
-              h.header(
-                [],
-                [
-                  h.strong([], ["REPL"]),
-                  h.button([h.Type("button"), h.OnClick(Message.ClearRepl())], ["Clear"]),
-                ],
-              ),
-              h.p(
-                [],
-                [
-                  `In ${project.active}. Pure definitions are replayed against current files; Run approves capabilities.`,
-                ],
-              ),
-              h.div(
-                [h.Class("workspace__transcript"), h.Role("log"), h.AriaLabel("REPL history")],
-                project.transcript.map((entry) =>
-                  h.div(
-                    [h.Class(entry.ok ? "repl-entry" : "repl-entry repl-entry--error")],
-                    [
-                      h.small([], [entry.sourceId]),
-                      h.pre([], [`› ${entry.input}`]),
-                      h.pre([], [entry.output]),
-                      ...(entry.type ? [h.small([], [`Type: ${entry.type}`])] : []),
-                    ],
-                  ),
+                )
+                .children(`${diagnostic.sourceId}: ${diagnostic.message}`),
+            ),
+          ...(model.notice ? [h.p.attr("role", "alert").children(model.notice)] : []),
+        ),
+      h.main
+        .class("workspace__authoring")
+        .children(
+          ...(editor
+            ? [
+                mapViewContent(
+                  editor.id,
+                  Workbench.view(editor, h as unknown as Html.H<Workbench.Message>),
+                  (message) => tag(project, project.active, message),
                 ),
-              ),
-              h.textarea([
-                h.AriaLabel("REPL input"),
-                h.Value(project.replInput),
-                h.Rows(5),
-                h.OnInput((value) => Message.SetReplInput({ value })),
-                h.OnKeyDownPreventDefault((key, modifiers) =>
-                  key === "Enter" && (modifiers.ctrlKey || modifiers.metaKey)
-                    ? Option.some(Message.SubmitRepl())
-                    : Option.none(),
-                ),
-              ]),
-              h.button(
-                [
-                  h.Type("button"),
-                  h.Disabled(
-                    project.replBusy ||
-                      !editor?.analysis ||
-                      editor.sourceDirty ||
-                      editor.analysis.revision !== editor.outline.revision,
-                  ),
-                  h.OnClick(Message.SubmitRepl()),
-                ],
-                [project.replBusy ? "Evaluating…" : "Evaluate"],
-              ),
-              h.small([], ["Ctrl / ⌘ + Enter · Definitions stay in the REPL until Clear."]),
-            ],
+              ]
+            : []),
+        ),
+      h.aside
+        .class("workspace__repl")
+        .attr("aria-label", "REPL")
+        .children(
+          h.header.children(
+            h.strong.children("REPL"),
+            h.button.attr("type", "button").on("click", Message.ClearRepl()).children("Clear"),
           ),
-        ],
-      ),
-    ],
+          h.p.children(
+            `In ${project.active}. Pure definitions are replayed against current files; Run approves capabilities.`,
+          ),
+          h.div
+            .class("workspace__transcript")
+            .attr("role", "log")
+            .attr("aria-label", "REPL history")
+            .children(
+              ...project.transcript.map((entry) =>
+                h.div
+                  .class(entry.ok ? "repl-entry" : "repl-entry repl-entry--error")
+                  .children(
+                    h.small.children(entry.sourceId),
+                    h.pre.children(`› ${entry.input}`),
+                    h.pre.children(entry.output),
+                    ...(entry.type ? [h.small.children(`Type: ${entry.type}`)] : []),
+                  ),
+              ),
+            ),
+          h.textarea
+            .attr("aria-label", "REPL input")
+            .value(project.replInput)
+            .attr("rows", "5")
+            .on("input", ({ value }) => Message.SetReplInput({ value }))
+            .on(
+              "keydown",
+              (event: Html.KeyPayload) =>
+                event.key === "Enter" && (event.ctrl || event.meta)
+                  ? Message.SubmitRepl()
+                  : undefined,
+              { preventDefault: true },
+            ),
+          h.button
+            .attr("type", "button")
+            .disabled(
+              project.replBusy ||
+                !editor?.analysis ||
+                editor.sourceDirty ||
+                editor.analysis.revision !== editor.outline.revision,
+            )
+            .on("click", Message.SubmitRepl())
+            .children(project.replBusy ? "Evaluating…" : "Evaluate"),
+          h.small.children("Ctrl / ⌘ + Enter · Definitions stay in the REPL until Clear."),
+        ),
+    ),
   );
-});
+};

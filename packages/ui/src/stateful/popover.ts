@@ -1,38 +1,115 @@
-import type * as Popover from "@foldkit/ui/popover";
-import type { HtmlBuilder } from "foldkit/html";
+import type { Component, View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import {
+  Popover as KitPopover,
+  type DialogModal,
+  type PopoverDismissReason,
+  type PopoverOpenReason,
+} from "effect/ui/kit";
 
+import {
+  applyRoot,
+  applySlot,
+  type Children,
+  type StyledConfig,
+  type WithSlotProps,
+} from "../catalog.shared";
 import { catalogStyles } from "../catalog.styles";
-import { rootAttrs, slotAttrs, type Children, type StyledConfig, type WithSlotProps } from "../catalog.shared";
 import { statefulStyles as styles } from "../stateful.styles";
 import * as Layer from "./layer";
 
-export * from "@foldkit/ui/popover";
+export { Popover as Headless, PopoverTrigger } from "effect/ui/kit";
+export type {
+  PopoverAlign as Align,
+  PopoverDismissReason as DismissReason,
+  PopoverEvents as Events,
+  PopoverInstant as Instant,
+  PopoverOpenReason as OpenReason,
+  PopoverProps as Props,
+  PopoverSide as Side,
+  PopoverTriggerProps as TriggerProps,
+} from "effect/ui/kit";
 
+export type Parts = Component.Headless.Parts<typeof KitPopover>;
 export type Slot = "root" | "trigger" | "backdrop" | "panel" | "arrow";
 
-export type StyledViewInputs<Message> = StyledConfig<Message> & WithSlotProps<Message, Slot> & Readonly<{
-  trigger: Children; content: Children; ariaLabel?: string; isDisabled?: boolean;
-  anchor?: Popover.AnchorConfig; focusSelector?: string; showArrow?: boolean;
-}>;
+export type ViewConfig<Message, R = never> = StyledConfig<Message> &
+  WithSlotProps<Message, Slot> &
+  Readonly<{
+    key?: string;
+    open: boolean;
+    trigger: Children<Message, R>;
+    content: Children<Message, R>;
+    ariaLabel?: string;
+    isDisabled?: boolean;
+    modal?: DialogModal;
+    openOnHover?: boolean;
+    delay?: number;
+    closeDelay?: number;
+    keepMounted?: boolean;
+    initialFocus?: boolean;
+    finalFocus?: boolean;
+    id?: string;
+    showArrow?: boolean;
+    anchor?: Layer.PositionerOptions;
+    onOpen?: (triggerId: string | null, reason: PopoverOpenReason) => Message | undefined;
+    onClose?: (reason: PopoverDismissReason) => Message | undefined;
+    onSettled?: (open: boolean) => Message | undefined;
+  }>;
 
-export const styledViewInputs = <Message>(config: StyledViewInputs<Message>, h: HtmlBuilder<Message>): Popover.ViewInputs => ({
-  anchor: Layer.anchor(config.anchor),
-  ...(config.ariaLabel === undefined ? {} : { ariaLabel: config.ariaLabel }),
-  ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
-  ...(config.focusSelector === undefined ? {} : { focusSelector: config.focusSelector }),
-  ...(config.showArrow === true ? { arrowPadding: 8 } : {}),
-  toView: ({ button, panel, backdrop, arrow, isVisible }) => h.span(rootAttrs(config, h, styles.layerRoot), [
-    h.button([...button, ...slotAttrs(config.slotProps?.trigger, h,
-      catalogStyles.toggle, catalogStyles.focusable)], config.trigger),
-    ...(isVisible ? [
-      h.div([...backdrop, ...slotAttrs(config.slotProps?.backdrop, h, styles.layerBackdrop)]),
-      h.div([...panel, h.Role("dialog"), h.AriaLabel(config.ariaLabel ?? "Popover"),
-        ...slotAttrs(config.slotProps?.panel, h, styles.layerPanel, styles.transition)], [
-        ...config.content,
-        ...(config.showArrow === true
-          ? [h.span([...arrow, ...slotAttrs(config.slotProps?.arrow, h, styles.layerArrow)])]
-          : []),
-      ]),
-    ] : []),
-  ]),
-});
+/** Styled popover backed by `effect/ui/kit`'s headless `Popover`. */
+export const view = <Message, R = never>(
+  config: ViewConfig<Message, R>,
+  h: Html.H<Message>,
+): View.Content<Message, R> => {
+  const position = Layer.anchor({
+    ...(config.showArrow === true ? { arrowPadding: 8 } : {}),
+    ...config.anchor,
+  });
+
+  return KitPopover(h, {
+    ...(config.key === undefined ? {} : { key: config.key }),
+    props: {
+      ...position,
+      open: config.open,
+      ...(config.modal === undefined ? {} : { modal: config.modal }),
+      ...(config.keepMounted === undefined ? {} : { keepMounted: config.keepMounted }),
+      ...(config.initialFocus === undefined ? {} : { initialFocus: config.initialFocus }),
+      ...(config.finalFocus === undefined ? {} : { finalFocus: config.finalFocus }),
+      ...(config.id === undefined ? {} : { id: config.id }),
+    },
+    onEmit: {
+      RequestedOpen: ({ triggerId, reason }) => config.onOpen?.(triggerId, reason),
+      RequestedClose: ({ reason }) => config.onClose?.(reason),
+      Settled: ({ open }) => config.onSettled?.(open),
+    },
+    view: (parts) =>
+      h.span.pipe(applyRoot(config, styles.layerRoot)).children(
+        parts
+          .trigger({
+            element: h.button,
+            ...(config.openOnHover === undefined ? {} : { openOnHover: config.openOnHover }),
+            ...(config.delay === undefined ? {} : { delay: config.delay }),
+            ...(config.closeDelay === undefined ? {} : { closeDelay: config.closeDelay }),
+            ...(config.isDisabled === undefined ? {} : { disabled: config.isDisabled }),
+          })
+          .pipe(applySlot(config.slotProps?.trigger, catalogStyles.toggle, catalogStyles.focusable))
+          .children(...config.trigger),
+        parts.portal(h.div)?.children(
+          parts.backdrop(h.div)?.pipe(applySlot(config.slotProps?.backdrop, styles.layerBackdrop)),
+          parts.positioner(h.div).children(
+            parts
+              .popup(h.div)
+              .attr("aria-label", config.ariaLabel ?? "Popover")
+              .pipe(applySlot(config.slotProps?.panel, styles.layerPanel, styles.transition))
+              .children(
+                ...config.content,
+                ...(config.showArrow === true
+                  ? [parts.arrow(h.div).pipe(applySlot(config.slotProps?.arrow, styles.layerArrow))]
+                  : []),
+              ),
+          ),
+        ),
+      ),
+  });
+};

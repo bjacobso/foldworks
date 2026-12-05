@@ -5,38 +5,31 @@ packages:
   - packages/packages/*
 
 catalog:
-  "@effect/platform-browser": 4.1.1
-  "@effect/platform-node": 4.1.1
+  "@effect/platform-browser": 4.2.0
+  "@effect/platform-node": 4.2.0
+  "@effect/ui-devtools": 4.2.0
   "@modelcontextprotocol/ext-apps": 2.0.0
   "@playwright/test": 1.62.1
-  "@foldkit/devtools": 0.170.0
-  "@foldkit/markdown": 0.15.0
-  "@foldkit/ui": 0.170.0
-  "@foldkit/vite-plugin": 0.29.0
   "@lucide/icons": 1.40.0
   "@stylexjs/stylex": 0.19.0
   "@stylexjs/unplugin": 0.19.0
   "@types/node": 24.13.3
   dejavu-fonts-ttf: 2.37.3
-  effect: 4.1.1
-  foldkit: 0.170.0
+  effect: 4.2.0
   inter-font: 3.19.0
   playwright: 1.62.1
   pdf-lib: 1.17.1
   pdfjs-dist: 6.3.289
   typescript: 7.0.2
   vite: 8.2.2
-  vitest: 5.0.3
+  vitest: 5.1.2
 
 catalogs:
   peers:
-    "@foldkit/ui": ^0.170.0
     "@stylexjs/stylex": ^0.19.0
-    effect: ^4.1.1
-    foldkit: ^0.170.0
+    effect: ^4.2.0
 
 engineStrict: true
 
 patchedDependencies:
   alchemy@2.0.0-beta.84: patches/alchemy@2.0.0-beta.84.patch
-  foldkit@0.170.0: patches/foldkit@0.170.0.patch

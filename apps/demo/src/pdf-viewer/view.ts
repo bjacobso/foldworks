@@ -1,12 +1,11 @@
 import { Option } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { RefreshCw } from "@lucide/icons";
 import { PdfViewer, type PdfOverlay, type PdfOverlayTone } from "@foldworks/pdf-viewer";
-import { Alert, Badge, Button, Toggle } from "@foldworks/ui";
+import { Alert, applySx, Badge, Button, Toggle } from "@foldworks/ui";
 
-import { className } from "../workflow/styles";
 import { sampleFields, type FieldStatus, type SampleField } from "./fixture";
 import { Message } from "./message";
 import type { Model, StatusFilter } from "./model";
@@ -51,7 +50,11 @@ const overlays = (model: Model): ReadonlyArray<PdfOverlay<Message>> =>
       }))
     : [];
 
-const filterChip = (model: Model, filter: StatusFilter, h: HtmlBuilder<Message>): Html => {
+const filterChip = (
+  model: Model,
+  filter: StatusFilter,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const count =
     filter === "all"
       ? sampleFields.length
@@ -66,54 +69,45 @@ const filterChip = (model: Model, filter: StatusFilter, h: HtmlBuilder<Message>)
   );
 };
 
-const fieldRow = (model: Model, field: SampleField, h: HtmlBuilder<Message>): Html => {
+const fieldRow = (model: Model, field: SampleField, h: Html.H<Message>): View.Content<Message> => {
   const selected = Option.contains(model.selectedKey, field.key);
-  return h.keyed("li")(
-    field.key,
-    [],
-    [
-      h.button(
-        [
-          h.Type("button"),
-          h.Class(className(styles.field, selected && styles.fieldSelected)),
-          h.AriaPressed(selected ? "true" : "false"),
-          h.OnClick(Message.SelectedField({ key: field.key })),
-        ],
-        [
-          h.span([h.Class(className(styles.swatch, styles[field.status])), h.AriaHidden(true)], []),
-          h.span(
-            [h.Class(className(styles.fieldCopy))],
-            [
-              h.span([h.Class(className(styles.fieldLabel))], [field.label]),
-              h.span(
-                [h.Class(className(styles.fieldMeta))],
-                [
-                  `Page ${field.pageIndex + 1}${field.value === undefined ? "" : ` · ${field.value}`}`,
-                ],
+  return h.li.key(field.key).children(
+    h.button
+      .pipe(applySx(styles.field, selected && styles.fieldSelected))
+      .attr("type", "button")
+      .attr("aria-pressed", selected ? "true" : "false")
+      .on("click", Message.SelectedField({ key: field.key }))
+      .children(
+        h.span.pipe(applySx(styles.swatch, styles[field.status])).attr("aria-hidden", "true"),
+        h.span
+          .pipe(applySx(styles.fieldCopy))
+          .children(
+            h.span.pipe(applySx(styles.fieldLabel)).children(field.label),
+            h.span
+              .pipe(applySx(styles.fieldMeta))
+              .children(
+                `Page ${field.pageIndex + 1}${field.value === undefined ? "" : ` · ${field.value}`}`,
               ),
-            ],
           ),
-          Badge.view({ label: statusLabel[field.status], tone: statusBadgeTone(field.status) }, h),
-        ],
+        Badge.view({ label: statusLabel[field.status], tone: statusBadgeTone(field.status) }, h),
       ),
-    ],
   );
 };
 
-const selectedDetails = (model: Model, h: HtmlBuilder<Message>): Html => {
+const selectedDetails = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const field = sampleFields.find((candidate) => Option.contains(model.selectedKey, candidate.key));
   if (field === undefined) {
-    return h.p(
-      [h.Class(className(styles.description))],
-      [
+    return h.p
+      .pipe(applySx(styles.description))
+      .children(
         "Select a widget on the page or in the list. The list scrolls the viewer with PdfViewer.scrollTo.",
-      ],
-    );
+      );
   }
   const round = (value: number) => Math.round(value * 10) / 10;
-  return h.pre(
-    [h.Class(className(styles.details)), h.AriaLabel(`${field.label} geometry`)],
-    [
+  return h.pre
+    .pipe(applySx(styles.details))
+    .attr("aria-label", `${field.label} geometry`)
+    .children(
       [
         `key     ${field.key}`,
         `page    ${field.pageIndex + 1}`,
@@ -121,97 +115,88 @@ const selectedDetails = (model: Model, h: HtmlBuilder<Message>): Html => {
         `        ${round(field.rect.width)} × ${round(field.rect.height)} pt`,
         "        (user space, bottom-left)",
       ].join("\n"),
-    ],
-  );
+    );
 };
 
-const panel = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.aside(
-    [h.Class(className(styles.panel)), h.AriaLabel("Widget statuses")],
-    [
-      h.h2([h.Class(className(styles.heading))], ["Widget statuses"]),
-      h.p(
-        [h.Class(className(styles.description))],
-        [
+const panel = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.aside
+    .pipe(applySx(styles.panel))
+    .attr("aria-label", "Widget statuses")
+    .children(
+      h.h2.pipe(applySx(styles.heading)).children("Widget statuses"),
+      h.p
+        .pipe(applySx(styles.description))
+        .children(
           "Rectangles come straight from PDF user space. The viewer maps them through each page's crop box and rotation.",
-        ],
-      ),
-      h.div(
-        [h.Class(className(styles.filters)), h.Role("group"), h.AriaLabel("Filter by status")],
-        [filterChip(model, "all", h), ...statuses.map((status) => filterChip(model, status, h))],
-      ),
-      h.div(
-        [h.Class(className(styles.filters))],
-        [
-          Toggle.view(
-            {
-              label: "Show overlays",
-              isPressed: model.showOverlays,
-              onToggle: (isVisible) => Message.ToggledOverlays({ isVisible }),
-            },
-            h,
-          ),
-        ],
+        ),
+      h.div
+        .pipe(applySx(styles.filters))
+        .attr("role", "group")
+        .attr("aria-label", "Filter by status")
+        .children(
+          filterChip(model, "all", h),
+          ...statuses.map((status) => filterChip(model, status, h)),
+        ),
+      h.div.pipe(applySx(styles.filters)).children(
+        Toggle.view(
+          {
+            label: "Show overlays",
+            isPressed: model.showOverlays,
+            onToggle: (isVisible) => Message.ToggledOverlays({ isVisible }),
+          },
+          h,
+        ),
       ),
       selectedDetails(model, h),
-      h.ul(
-        [h.Class(className(styles.list))],
-        visibleFields(model).map((field) => fieldRow(model, field, h)),
-      ),
-    ],
-  );
+      h.ul
+        .pipe(applySx(styles.list))
+        .children(...visibleFields(model).map((field) => fieldRow(model, field, h))),
+    );
 
-export const view = defineView<Model, Message>((model, h) =>
-  h.div(
-    [h.Class(className(styles.viewport))],
-    [
-      h.div(
-        [h.Class(className(styles.viewerCard))],
-        [
-          PdfViewer.view(
-            {
-              model: model.viewer,
-              toParentMessage: (message) => Message.GotViewerMessage({ message }),
-              label: "Synthetic onboarding packet",
-              selectableText: true,
-              overlays: overlays(model),
-              watermark: "Synthetic",
-              banner:
-                model.generateError === ""
-                  ? Alert.view(
-                      {
-                        title: "Synthetic preview",
-                        description:
-                          "Every value on these pages was generated for the demo. It is not a real submission.",
-                      },
-                      h,
-                    )
-                  : Alert.view(
-                      {
-                        title: "The sample PDF could not be generated",
-                        description: model.generateError,
-                        tone: "danger",
-                      },
-                      h,
-                    ),
-              actions: [
-                Button.view(
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(styles.viewport)).children(
+    h.div.pipe(applySx(styles.viewerCard)).children(
+      PdfViewer.view(
+        {
+          model: model.viewer,
+          toParentMessage: (message) => Message.GotViewerMessage({ message }),
+          label: "Synthetic onboarding packet",
+          selectableText: true,
+          overlays: overlays(model),
+          watermark: "Synthetic",
+          banner:
+            model.generateError === ""
+              ? Alert.view(
                   {
-                    icon: RefreshCw,
-                    ariaLabel: "Regenerate sample PDF",
-                    variant: "ghost",
-                    size: "icon",
-                    onClick: Message.RequestedSample(),
+                    title: "Synthetic preview",
+                    description:
+                      "Every value on these pages was generated for the demo. It is not a real submission.",
+                  },
+                  h,
+                )
+              : Alert.view(
+                  {
+                    title: "The sample PDF could not be generated",
+                    description: model.generateError,
+                    tone: "danger",
                   },
                   h,
                 ),
-              ],
-            },
-            h,
-          ),
-        ],
+          actions: [
+            Button.view(
+              {
+                icon: RefreshCw,
+                ariaLabel: "Regenerate sample PDF",
+                variant: "ghost",
+                size: "icon",
+                onClick: Message.RequestedSample(),
+              },
+              h,
+            ),
+          ],
+        },
+        h,
       ),
-      panel(model, h),
-    ],
-  ),
-);
+    ),
+    panel(model, h),
+  );

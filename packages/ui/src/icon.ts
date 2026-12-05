@@ -1,40 +1,40 @@
 import type { LucideIconData, LucideIconNode } from "@lucide/icons";
-import type { Html, HtmlBuilder, TagName } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-import { rootAttrs, type StyledConfig, type WithSlotProps } from "./catalog.shared";
+import { applyRoot, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 
 export type { LucideIconData as IconData } from "@lucide/icons";
 
-export type ViewConfig<Message> = StyledConfig<Message> & WithSlotProps<Message, "root"> & Readonly<{
-  icon: LucideIconData;
-  size?: number;
-  strokeWidth?: number;
-  absoluteStrokeWidth?: boolean;
-  label?: string;
-}>;
+export type ViewConfig<Message> = StyledConfig<Message> &
+  WithSlotProps<Message, "root"> &
+  Readonly<{
+    icon: LucideIconData;
+    size?: number;
+    strokeWidth?: number;
+    absoluteStrokeWidth?: boolean;
+    label?: string;
+  }>;
 
 const nodeView = <Message>(
   iconName: string,
   node: LucideIconNode,
   path: string,
   absoluteStrokeWidth: boolean,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const [tag, properties, children = []] = node;
   const key = properties.key ?? path;
-  const attributes = Object.entries(properties)
-    .filter(([name]) => name !== "key")
-    .map(([name, value]) => h.Attribute(name, value));
-
-  return h.keyed(tag as TagName)(
-    `${iconName}-${key}`,
-    [
-      ...attributes,
-      ...(absoluteStrokeWidth
-        ? [h.Attribute("vector-effect", "non-scaling-stroke")]
-        : []),
-    ],
-    children.map((child, index) =>
+  let el = h.el(tag).key(`${iconName}-${key}`);
+  for (const [name, value] of Object.entries(properties)) {
+    if (name === "key" || value === undefined) continue;
+    el = el.attr(name, String(value));
+  }
+  if (absoluteStrokeWidth) {
+    el = el.attr("vector-effect", "non-scaling-stroke");
+  }
+  return el.children(
+    ...children.map((child, index) =>
       nodeView(iconName, child, `${path}-${index}`, absoluteStrokeWidth, h),
     ),
   );
@@ -42,40 +42,35 @@ const nodeView = <Message>(
 
 export const view = <Message>(
   config: ViewConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const sourceWidth = "size" in config.icon ? config.icon.size : config.icon.width;
   const sourceHeight = "size" in config.icon ? config.icon.size : config.icon.height;
   const size = config.size ?? 16;
   const label = config.label;
 
-  return h.svg(
-    [
-      h.Style({ display: "block", "flex-shrink": "0" }),
-      h.Attribute("xmlns", "http://www.w3.org/2000/svg"),
-      h.ViewBox(`0 0 ${sourceWidth} ${sourceHeight}`),
-      h.Width(`${size}`),
-      h.Height(`${size}`),
-      h.Attribute("fill", "none"),
-      h.Attribute("stroke", "currentColor"),
-      h.Attribute("stroke-width", `${config.strokeWidth ?? 2}`),
-      h.Attribute("stroke-linecap", "round"),
-      h.Attribute("stroke-linejoin", "round"),
-      h.Attribute("focusable", "false"),
-      h.DataAttribute("lucide-icon", config.icon.name),
-      ...(label === undefined
-        ? [h.AriaHidden(true)]
-        : [h.Role("img"), h.AriaLabel(label)]),
-      ...rootAttrs(config, h),
-    ],
-    config.icon.node.map((node, index) =>
-      nodeView(
-        config.icon.name,
-        node,
-        `${index}`,
-        config.absoluteStrokeWidth ?? false,
-        h,
-      ),
+  let svg = h.svg
+    .style({ display: "block", flexShrink: "0" })
+    .attr("xmlns", "http://www.w3.org/2000/svg")
+    .attr("viewBox", `0 0 ${sourceWidth} ${sourceHeight}`)
+    .attr("width", `${size}`)
+    .attr("height", `${size}`)
+    .attr("fill", "none")
+    .attr("stroke", "currentColor")
+    .attr("stroke-width", `${config.strokeWidth ?? 2}`)
+    .attr("stroke-linecap", "round")
+    .attr("stroke-linejoin", "round")
+    .attr("data-lucide-icon", config.icon.name);
+
+  if (label === undefined) {
+    svg = svg.attr("aria-hidden", "true");
+  } else {
+    svg = svg.attr("role", "img").attr("aria-label", label);
+  }
+
+  return applyRoot(config)(svg).children(
+    ...config.icon.node.map((node, index) =>
+      nodeView(config.icon.name, node, `${index}`, config.absoluteStrokeWidth ?? false, h),
     ),
   );
 };

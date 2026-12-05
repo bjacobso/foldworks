@@ -1,7 +1,9 @@
-import { Context, Option, Result, Schema as S } from "effect";
+import { Context, Result, Schema as S } from "effect";
+import { View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { Tool } from "effect/ai";
-import { inertHtml as h, type Html } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -37,11 +39,17 @@ const spec = {
   },
 };
 
-const find = (html: Html, selector: string) => {
-  if (html === null) throw new Error("Expected rendered HTML");
-  const node = Option.getOrUndefined(Scene.find(html, selector));
-  if (node === undefined) throw new Error(`Expected ${selector}`);
-  return node;
+const renderView = <Message = never>(renderFn: (h: Html.H<Message>) => View.Content<Message>) => {
+  const Component = Html.component({
+    name: "TestGenUiView",
+    model: S.Struct({}),
+    message: S.Any as S.Codec<Message, any, never, never>,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) => renderFn(h),
+  });
+  return HtmlScene.start(Component, {}).view;
 };
 
 describe("generative UI", () => {
@@ -78,16 +86,18 @@ describe("generative UI", () => {
   });
 
   it("renders registered Foldworks components", () => {
-    const html = render(
-      {
-        spec,
-        registry: foldworksRegistry<never>(),
-        toMessage: () => undefined as never,
-      },
-      h,
+    const html = renderView((h) =>
+      render(
+        {
+          spec,
+          registry: foldworksRegistry<never>(),
+          toMessage: () => undefined as never,
+        },
+        h,
+      ),
     );
-    expect(find(html, "section")).toBeDefined();
-    expect(find(html, "button")).toBeDefined();
+    expect(Locator.get(html as Locator.Node, Locator.tag("section"))).toBeDefined();
+    expect(Locator.get(html as Locator.Node, Locator.tag("button"))).toBeDefined();
   });
 
   it("derives generation instructions from the same schemas", () => {
@@ -119,25 +129,27 @@ describe("generative UI", () => {
 
   it("turns declared events into inert host-owned action intents", () => {
     let intent: unknown;
-    render(
-      {
-        spec: {
-          version: "1",
-          root: "button",
-          elements: { button: spec.elements.button },
-        },
-        registry: {
-          Button: (context, builder) => {
-            context.emit("press");
-            return builder.button([], ["Inspect"]);
+    renderView((h) =>
+      render(
+        {
+          spec: {
+            version: "1",
+            root: "button",
+            elements: { button: spec.elements.button },
+          },
+          registry: {
+            Button: (context, builder) => {
+              context.emit("press");
+              return builder.button.children("Inspect");
+            },
+          },
+          toMessage: (next) => {
+            intent = next;
+            return undefined as never;
           },
         },
-        toMessage: (next) => {
-          intent = next;
-          return undefined as never;
-        },
-      },
-      h,
+        h,
+      ),
     );
     expect(intent).toEqual({
       action: "inspect_customer",

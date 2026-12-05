@@ -1,21 +1,24 @@
 import { Effect, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
-import { scrollIntoView } from "foldkit/dom";
+import { Command } from "effect/ui";
 import { explorers } from "./explorer";
 import { Message } from "./message";
 import type { Model } from "./model";
 
-const ScrollToSection = Command.define("ScrollToSection", {
-  args: { id: S.String },
-  messages: [Message.CompletedJump],
-  execute: ({ id }) =>
-    scrollIntoView(`#${CSS.escape(id)}`, { block: "start" }).pipe(
-      Effect.ignore,
-      Effect.as(Message.CompletedJump()),
-    ),
-});
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
 
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
+const ScrollToSection = Command.make("ScrollToSection", { args: { id: S.String } }, ({ id }) =>
+  Effect.sync(() => {
+    if (typeof document !== "undefined") {
+      document.getElementById(id)?.scrollIntoView({ block: "start" });
+    }
+    return Message.CompletedJump();
+  }),
+);
+
+export const update = (model: Model, message: Message): UpdateReturn =>
   Message.match(message, {
     Searched: ({ query }) => ({ model: { ...model, query } }),
     FilteredModules: ({ query }) => ({ model: { ...model, moduleQuery: query } }),
@@ -26,6 +29,6 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         : model,
     }),
     Reset: () => ({ model: { ...model, events: [] } }),
-    JumpedTo: ({ id }) => ({ model, commands: [ScrollToSection({ id })] }),
+    JumpedTo: ({ id }) => ({ model, commands: [ScrollToSection.make({ id })] }),
     CompletedJump: () => ({ model }),
   });

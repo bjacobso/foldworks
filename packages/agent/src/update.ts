@@ -1,7 +1,6 @@
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Update } from "foldkit";
+import { Effect, Schema as S } from "effect";
+import { Command } from "effect/ui";
 
-import { ModelSelect } from "./components";
 import { Message } from "./message";
 import {
   init,
@@ -17,10 +16,15 @@ import {
 } from "./model";
 import type { EventEnvelope, StreamEvent } from "./protocol";
 
-const MeasureTranscript = Command.define("MeasureAgentTranscript", {
-  args: { id: S.String },
-  messages: [Message.CompletedMeasureTranscript],
-  execute: ({ id }) =>
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+}>;
+
+const MeasureTranscript = Command.make(
+  "MeasureAgentTranscript",
+  { args: { id: S.String } },
+  ({ id }) =>
     Effect.promise(
       () =>
         new Promise<ReturnType<typeof Message.CompletedMeasureTranscript>>((resolve) => {
@@ -59,12 +63,12 @@ const MeasureTranscript = Command.define("MeasureAgentTranscript", {
           });
         }),
     ),
-});
+);
 
-const ScrollLatest = Command.define("ScrollAgentTranscriptLatest", {
-  args: { id: S.String },
-  messages: [Message.CompletedScrollLatest],
-  execute: ({ id }) =>
+const ScrollLatest = Command.make(
+  "ScrollAgentTranscriptLatest",
+  { args: { id: S.String } },
+  ({ id }) =>
     Effect.promise(
       () =>
         new Promise<ReturnType<typeof Message.CompletedScrollLatest>>((resolve) => {
@@ -75,12 +79,12 @@ const ScrollLatest = Command.define("ScrollAgentTranscriptLatest", {
           });
         }),
     ),
-});
+);
 
-const ScrollToTurn = Command.define("ScrollAgentTranscriptToTurn", {
-  args: { id: S.String, turnId: S.String, previousItemPeek: S.Number },
-  messages: [Message.CompletedScrollToTurn],
-  execute: ({ id, turnId, previousItemPeek }) =>
+const ScrollToTurn = Command.make(
+  "ScrollAgentTranscriptToTurn",
+  { args: { id: S.String, turnId: S.String, previousItemPeek: S.Number } },
+  ({ id, turnId, previousItemPeek }) =>
     Effect.promise(
       () =>
         new Promise<ReturnType<typeof Message.CompletedScrollToTurn>>((resolve) => {
@@ -101,24 +105,23 @@ const ScrollToTurn = Command.define("ScrollAgentTranscriptToTurn", {
           });
         }),
     ),
-});
+);
 
-const CopyTurn = Command.define("CopyAgentTurn", {
-  args: { turnId: S.String, text: S.String },
-  messages: [Message.CompletedCopyTurn],
-  execute: ({ turnId, text }) =>
+const CopyTurn = Command.make(
+  "CopyAgentTurn",
+  { args: { turnId: S.String, text: S.String } },
+  ({ turnId, text }) =>
     Effect.promise(async () => {
       await navigator.clipboard.writeText(text);
       return Message.CompletedCopyTurn({ turnId });
     }),
-});
+);
 
-const ClearCopiedTurn = Command.define("ClearCopiedAgentTurn", {
-  args: { turnId: S.String },
-  messages: [Message.ClearedCopiedTurn],
-  execute: ({ turnId }) =>
-    Effect.sleep("2 seconds").pipe(Effect.as(Message.ClearedCopiedTurn({ turnId }))),
-});
+const ClearCopiedTurn = Command.make(
+  "ClearCopiedAgentTurn",
+  { args: { turnId: S.String } },
+  ({ turnId }) => Effect.sleep("2 seconds").pipe(Effect.as(Message.ClearedCopiedTurn({ turnId }))),
+);
 
 const mapParts = (
   model: Model,
@@ -183,11 +186,7 @@ const updateTool = (
     (part) => transform(part as ToolPart),
   );
 
-const startRun = (
-  model: Model,
-  prompt: string,
-  appendUser: boolean,
-): Update.Return<Model, Message> => {
+const startRun = (model: Model, prompt: string, appendUser: boolean): UpdateReturn => {
   const value = prompt.trim();
   if (!value || isActive(model)) return { model };
   const number = model.nextRunNumber;
@@ -225,8 +224,8 @@ const startRun = (
       announcement: "Assistant response started.",
     },
     commands: appendUser
-      ? [ScrollToTurn({ id: transcriptId(model), turnId: userTurnId, previousItemPeek: 64 })]
-      : [ScrollLatest({ id: transcriptId(model) })],
+      ? [ScrollToTurn.make({ id: transcriptId(model), turnId: userTurnId, previousItemPeek: 64 })]
+      : [ScrollLatest.make({ id: transcriptId(model) })],
   };
 };
 
@@ -334,7 +333,7 @@ const applyEvent = (model: Model, event: StreamEvent, sequence: number): Model =
   }
 };
 
-const receive = (model: Model, envelope: EventEnvelope): Update.Return<Model, Message> => {
+const receive = (model: Model, envelope: EventEnvelope): UpdateReturn => {
   if (
     model.runState._tag !== "Streaming" ||
     envelope.event.runId !== model.runState.runId ||
@@ -345,10 +344,10 @@ const receive = (model: Model, envelope: EventEnvelope): Update.Return<Model, Me
   return {
     model: next,
     commands: model.anchoredTurnId
-      ? [MeasureTranscript({ id: transcriptId(model) })]
+      ? [MeasureTranscript.make({ id: transcriptId(model) })]
       : model.isFollowing
-        ? [ScrollLatest({ id: transcriptId(model) })]
-        : [MeasureTranscript({ id: transcriptId(model) })],
+        ? [ScrollLatest.make({ id: transcriptId(model) })]
+        : [MeasureTranscript.make({ id: transcriptId(model) })],
   };
 };
 
@@ -371,26 +370,22 @@ const interrupt = (model: Model): Model => {
   return { ...next, runState: { _tag: "Idle" }, announcement: "Assistant response stopped." };
 };
 
-const foldModelPicker = Update.foldChild({
-  update: ModelSelect.update,
-  read: (model: Model) => Option.some(model.modelPicker),
-  write: (model, modelPicker) => ({ ...model, modelPicker }),
-  toParentMessage: (message) => Message.GotModelPickerMessage({ message }),
-  foldOutMessage: (outMessage) => (model: Model) =>
-    isActive(model)
-      ? { model }
-      : {
-          model: {
-            ...model,
-            selectedModel: outMessage.value,
-            announcement: `${outMessage.value} selected.`,
+export const update = (model: Model, message: Message): UpdateReturn =>
+  Message.match(message, {
+    OpenedModelPicker: () =>
+      isActive(model) ? { model } : { model: { ...model, isModelPickerOpen: true } },
+    ClosedModelPicker: () => ({ model: { ...model, isModelPickerOpen: false } }),
+    SelectedModel: ({ value }) =>
+      isActive(model)
+        ? { model: { ...model, isModelPickerOpen: false } }
+        : {
+            model: {
+              ...model,
+              isModelPickerOpen: false,
+              selectedModel: value,
+              announcement: `${value} selected.`,
+            },
           },
-        },
-});
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    GotModelPickerMessage: ({ message }) => foldModelPicker(model, message),
     ChangedDraft: ({ value }) =>
       isActive(model) ? { model } : { model: { ...model, draft: value } },
     Submitted: () => startRun(model, model.draft, true),
@@ -409,9 +404,9 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         model: {
           ...next,
           runState: {
-            _tag: "Streaming",
+            _tag: "Streaming" as const,
             runId,
-            segment: allowed ? "Approved" : "Denied",
+            segment: allowed ? ("Approved" as const) : ("Denied" as const),
             lastSequence,
           },
           announcement: allowed
@@ -451,11 +446,11 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
     CopiedTurn: ({ turnId }) => {
       const turn = model.transcript.find((candidate) => candidate.id === turnId);
       const text = turn === undefined ? "" : turnText(turn);
-      return text ? { model, commands: [CopyTurn({ turnId, text })] } : { model };
+      return text ? { model, commands: [CopyTurn.make({ turnId, text })] } : { model };
     },
     CompletedCopyTurn: ({ turnId }) => ({
       model: { ...model, copiedTurnId: turnId, announcement: "Response copied." },
-      commands: [ClearCopiedTurn({ turnId })],
+      commands: [ClearCopiedTurn.make({ turnId })],
     }),
     ClearedCopiedTurn: ({ turnId }) => ({
       model: model.copiedTurnId === turnId ? { ...model, copiedTurnId: "" } : model,
@@ -468,21 +463,21 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
     }),
     ScrolledTranscript: () => ({
       model,
-      commands: [MeasureTranscript({ id: transcriptId(model) })],
+      commands: [MeasureTranscript.make({ id: transcriptId(model) })],
     }),
     CompletedMeasureTranscript: ({ isFollowing, currentTurnId, visibleTurnIds }) => ({
       model: { ...model, isFollowing, currentTurnId, visibleTurnIds },
     }),
     JumpedLatest: () => ({
       model: { ...model, isFollowing: true, anchoredTurnId: "" },
-      commands: [ScrollLatest({ id: transcriptId(model) })],
+      commands: [ScrollLatest.make({ id: transcriptId(model) })],
     }),
     JumpedToTurn: ({ turnId }) =>
       model.transcript.some((turn) => turn.id === turnId)
         ? {
             model: { ...model, isFollowing: false, anchoredTurnId: turnId },
             commands: [
-              ScrollToTurn({
+              ScrollToTurn.make({
                 id: transcriptId(model),
                 turnId,
                 previousItemPeek: 64,
@@ -493,6 +488,6 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
     CompletedScrollLatest: () => ({ model }),
     CompletedScrollToTurn: ({ turnId }) => ({
       model: { ...model, currentTurnId: turnId },
-      commands: [MeasureTranscript({ id: transcriptId(model) })],
+      commands: [MeasureTranscript.make({ id: transcriptId(model) })],
     }),
   });

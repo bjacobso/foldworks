@@ -73,7 +73,7 @@ A configuration host usually has a saved version and a draft, not a Git patch.
   check failures map to these.
 - **Expandable context.** Hidden lines between hunks render as an expander when
   the host supplies `onExpandGap(gap)`. A pure `expandContext(file, { oldText,
-newText }, gap, lines)` returns a new `DiffFile` with those lines added as
+  newText }, gap, lines)` returns a new `DiffFile` with those lines added as
   context, so expansion stays host-owned data.
 - **Highlighting hook.** `highlight?: (content, language) => readonly Highlight[]`
   replaces the built-in regex tokenizer when provided. It uses the
@@ -98,8 +98,8 @@ generic so document ranges, grid cells, diagram nodes, and PDF regions can use
 it later.
 
 - **Schemas.** `Comment` `{ id, author: { id, name, avatarUrl? }, body,
-createdAt, editedAt?, pending? }` and `Thread<Anchor>` `{ id, anchor, status:
-"open" | "resolved", comments }`. The thread's display state
+  createdAt, editedAt?, pending? }` and `Thread<Anchor>` `{ id, anchor, status:
+  "open" | "resolved", comments }`. The thread's display state
   (`current | moved | outdated`) is computed by the host or by the diff-viewer
   mapping helpers, not stored.
 - **Submodel.** `ReviewThreads` owns UI state only: which composer is open, draft
@@ -168,7 +168,7 @@ Package: `@foldworks/review`.
   filter, and "show only unviewed". Directory rows aggregate counts. Selecting a
   file sends `SelectedFile`. A flat list mode suits small changes.
 - **`CheckList`.** Rows of `{ id, name, status: queued | running | passed |
-failed | skipped | cancelled | neutral, summary?, duration?, detailsHref? }`
+  failed | skipped | cancelled | neutral, summary?, duration?, detailsHref? }`
   with an aggregate summary ("2 failed, 5 passed"), a re-run action when the
   host provides one, and expandable host-rendered details. Checks are whatever
   the host runs: schema validation, policy evaluation, a dry-run preview, or CI.
@@ -194,7 +194,7 @@ Line diffs are honest but do not say what changed in a configuration value.
 
 - **`diffValues(before, after)`** compares two decoded JSON-like values and
   returns path-level changes `{ path: readonly (string | number)[], kind:
-"added" | "removed" | "changed", before?, after? }`. Arrays of objects with an
+  "added" | "removed" | "changed", before?, after? }`. Arrays of objects with an
   `id` (or a host `key` function) are matched by identity; other arrays are
   compared by index. Identity-matched arrays ignore pure reorder; changed/added
   paths use after indexes and removed paths use before indexes. This is a review

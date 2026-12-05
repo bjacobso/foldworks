@@ -1,4 +1,3 @@
-import { foldkit } from "@foldkit/vite-plugin";
 import { foldworksLayers, foldworksStylexTest } from "@foldworks/ui/vite";
 import stylex from "@stylexjs/unplugin";
 import { defineConfig } from "vite";
@@ -19,13 +18,11 @@ export default defineConfig(({ mode }) => ({
             runtimeInjection: false,
             useCSSLayers: { before: foldworksLayers },
           }),
-          foldkit(),
         ],
   test: { css: { include: [/base\.css/] } },
   optimizeDeps: {
     entries: ["src/entry.ts"],
     exclude: [
-      "@foldkit/ui",
       "@foldworks/agent",
       "@foldworks/code-editor",
       "@foldworks/data-grid",
@@ -38,7 +35,6 @@ export default defineConfig(({ mode }) => ({
       "@foldworks/ui",
       "@foldworks/workflow",
       "effect",
-      "foldkit",
     ],
   },
 }));

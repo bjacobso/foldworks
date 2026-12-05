@@ -1,11 +1,12 @@
 import { Schema as S } from "effect";
-import { Stateful } from "@foldworks/ui";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 
 import { EventEnvelope } from "./protocol";
 
-export const Message = defineMessageUnion({
-  GotModelPickerMessage: { message: Stateful.Select.Message },
+export const Message = UiSchema.TaggedEnum({
+  OpenedModelPicker: {},
+  ClosedModelPicker: {},
+  SelectedModel: { value: S.String },
   ChangedDraft: { value: S.String },
   Submitted: {},
   SelectedSuggestion: { prompt: S.String },

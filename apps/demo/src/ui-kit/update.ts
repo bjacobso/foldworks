@@ -1,330 +1,257 @@
-import * as Desktop from "./desktop";
-import { Command, Update } from "foldkit";
-import { Effect, Option, Schema as S } from "effect";
-import { CodeBlock, Stateful } from "@foldworks/ui";
-import { modifyFields } from "foldkit/struct";
+import { Effect, Schema as S } from "effect";
+import { Command, UiStruct } from "effect/ui";
+import { CodeBlock } from "@foldworks/ui";
 
+import * as Desktop from "./desktop";
 import { Message } from "./message";
 import { catalogSnippet, type Model } from "./model";
-import {
-  AccountTabs,
-  ActionMenu,
-  DepartmentCombobox,
-  DepartmentSelect,
-  ToolCombobox,
-} from "./components";
 
-const CopySnippet = Command.define("CopyCatalogSnippet", {
-  args: { text: S.String },
-  messages: [Message.CompletedCopySnippet],
-  execute: ({ text }) =>
-    CodeBlock.writeClipboard(text).pipe(
-      Effect.map((isCopied) => Message.CompletedCopySnippet({ isCopied })),
-    ),
-});
+export type UpdateResult = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message> | Command.Issued<Message, never, any, any>>;
+}>;
 
-const ClearCopiedSnippet = Command.define("ClearCopiedCatalogSnippet", {
-  messages: [Message.ClearedCopiedSnippet],
-  execute: Effect.sleep("2 seconds").pipe(Effect.as(Message.ClearedCopiedSnippet())),
-});
+const CopySnippet = Command.make("CopyCatalogSnippet", { args: { text: S.String } }, ({ text }) =>
+  CodeBlock.writeClipboard(text).pipe(
+    Effect.map((isCopied) => Message.CompletedCopySnippet({ isCopied })),
+  ),
+);
 
-const foldTabs = Update.foldChild({
-  update: AccountTabs.update,
-  read: (model: Model) => Option.some(model.tabs),
-  write: (model, tabs) => ({ ...model, tabs }),
-  toParentMessage: (message) => Message.GotTabsMessage({ message }),
-  foldOutMessage: (outMessage) => (model: Model) => ({
-    model: {
-      ...model,
-      selectedView: outMessage.value,
-      announcement: `${outMessage.value} view selected.`,
+const ClearCopiedSnippet = Command.make("ClearCopiedCatalogSnippet", {}, () =>
+  Effect.sleep("2 seconds").pipe(Effect.as(Message.ClearedCopiedSnippet())),
+);
+
+export const update = (model: Model, message: Message): UpdateResult =>
+  Message.match(message, {
+    GotDesktop: ({ message: desktopMessage }) => {
+      const result = Desktop.update(model.desktop, desktopMessage);
+      return {
+        model: { ...model, desktop: result.model },
+        ...(result.commands && result.commands.length > 0
+          ? {
+              commands: result.commands.map((command) =>
+                Command.map(command, (childMessage) =>
+                  Message.GotDesktop({ message: childMessage }),
+                ),
+              ),
+            }
+          : {}),
+      };
     },
-  }),
-});
-
-const foldDialog = Update.foldChild({
-  update: Stateful.Dialog.update,
-  read: (model: Model) => Option.some(model.dialog),
-  write: (model, dialog) => ({ ...model, dialog }),
-  toParentMessage: (message) => Message.GotDialogMessage({ message }),
-  foldOutMessage: (outMessage: Stateful.Dialog.OutMessage) => (model: Model) => ({
-    model: {
-      ...model,
-      announcement: `Dialog ${outMessage._tag === "Opened" ? "opened" : "closed"}.`,
-    },
-  }),
-});
-
-const foldSelect = Update.foldChild({
-  update: DepartmentSelect.update,
-  read: (model: Model) => Option.some(model.departmentSelect),
-  write: (model, departmentSelect) => ({ ...model, departmentSelect }),
-  toParentMessage: (message) => Message.GotSelectMessage({ message }),
-  foldOutMessage: (outMessage) => (model: Model) => ({
-    model: {
-      ...model,
-      department: outMessage.value,
-      announcement: `${outMessage.value} department selected.`,
-    },
-  }),
-});
-
-const foldCommand = Update.foldChild({
-  update: Stateful.Command.update,
-  read: (model: Model) => Option.some(model.command),
-  write: (model, command) => ({ ...model, command }),
-  toParentMessage: (message) => Message.GotCommandMessage({ message }),
-  foldOutMessage: (outMessage: Stateful.Command.OutMessage) => (model: Model) => ({
-    model:
-      outMessage._tag === "Selected"
-        ? { ...model, announcement: `${outMessage.value} command selected.` }
-        : model,
-  }),
-});
-
-const foldActionMenu = Update.foldChild({
-  update: ActionMenu.update,
-  read: (model: Model) => Option.some(model.actionMenu),
-  write: (model, actionMenu) => ({ ...model, actionMenu }),
-  toParentMessage: (message) => Message.GotActionMenuMessage({ message }),
-  foldOutMessage: (outMessage) => (model: Model) => ({
-    model: { ...model, announcement: `${outMessage.value} selected from the stateful menu.` },
-  }),
-});
-
-const foldPopover = Update.foldChild({
-  update: Stateful.Popover.update,
-  read: (model: Model) => Option.some(model.popover),
-  write: (model, popover) => ({ ...model, popover }),
-  toParentMessage: (message) => Message.GotPopoverMessage({ message }),
-  foldOutMessage: (outMessage: Stateful.Popover.OutMessage) => (model: Model) => ({
-    model: {
-      ...model,
-      announcement: `Stateful popover ${outMessage._tag === "Opened" ? "opened" : "closed"}.`,
-    },
-  }),
-});
-
-const foldTooltip = Update.foldChild({
-  update: Stateful.Tooltip.update,
-  read: (model: Model) => Option.some(model.tooltip),
-  write: (model, tooltip) => ({ ...model, tooltip }),
-  toParentMessage: (message) => Message.GotTooltipMessage({ message }),
-  foldOutMessage: (outMessage: Stateful.Tooltip.OutMessage) => (model: Model) => ({
-    model: {
-      ...model,
-      announcement: `Stateful tooltip ${outMessage._tag === "Shown" ? "shown" : "hidden"}.`,
-    },
-  }),
-});
-
-const foldCombobox = Update.foldChild({
-  update: DepartmentCombobox.update,
-  read: (model: Model) => Option.some(model.departmentCombobox),
-  write: (model, departmentCombobox) => ({ ...model, departmentCombobox }),
-  toParentMessage: (message) => Message.GotComboboxMessage({ message }),
-  foldOutMessage: (outMessage) => (model: Model) => ({
-    model:
-      outMessage._tag === "Selected"
-        ? {
-            ...model,
-            department: outMessage.value,
-            announcement: `${outMessage.value} selected from the combobox.`,
-          }
-        : { ...model, announcement: "Combobox selection cleared." },
-  }),
-});
-
-const foldMultiCombobox = Update.foldChild({
-  update: ToolCombobox.update,
-  read: (model: Model) => Option.some(model.toolCombobox),
-  write: (model, toolCombobox) => ({ ...model, toolCombobox }),
-  toParentMessage: (message) => Message.GotMultiComboboxMessage({ message }),
-  foldOutMessage: (outMessage) => (model: Model) => {
-    if (outMessage._tag !== "Selected") return { model };
-    const isSelected = model.selectedTools.includes(outMessage.value);
-    return {
-      model: {
-        ...model,
-        selectedTools: isSelected
-          ? model.selectedTools.filter((value) => value !== outMessage.value)
-          : [...model.selectedTools, outMessage.value],
-        announcement: `${outMessage.value} ${isSelected ? "removed from" : "added to"} the selected tools.`,
-      },
-    };
-  },
-});
-
-const foldToast = Update.foldChild({
-  update: Stateful.Toast.update,
-  read: (model: Model) => Option.some(model.toasts),
-  write: (model, toasts) => ({ ...model, toasts }),
-  toParentMessage: (message) => Message.GotToastMessage({ message }),
-  foldOutMessage: (outMessage: Stateful.Toast.OutMessage) => (model: Model) => ({
-    model: { ...model, announcement: `${outMessage.payload.title} toast dismissed.` },
-  }),
-});
-
-const showToast = (variant: Stateful.Toast.Variant) =>
-  Update.foldChildStep({
-    update: (toasts: Stateful.Toast.Model) =>
-      Stateful.Toast.show(toasts, {
-        payload: {
-          title: `${variant} notification`,
-          description: "Hover to pause the timer or use Dismiss to remove it.",
-        },
-        variant,
+    SetDialogOpen: ({ open }) => ({
+      model: UiStruct.evolve(model, {
+        isDialogOpen: open,
+        announcement: `Dialog ${open ? "opened" : "closed"}.`,
       }),
-    read: (model: Model) => Option.some(model.toasts),
-    write: (model, toasts) => ({ ...model, toasts, announcement: `${variant} toast shown.` }),
-    toParentMessage: (message) => Message.GotToastMessage({ message }),
-    foldOutMessage: (_outMessage: Stateful.Toast.OutMessage) => (model: Model) => ({ model }),
-  });
-
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    GotDesktop: ({ message }) =>
-      Update.foldChild({
-        update: Desktop.update,
-        read: (model: Model) => Option.some(model.desktop),
-        write: (model, desktop) => ({ ...model, desktop }),
-        toParentMessage: (message) => Message.GotDesktop({ message }),
-      })(model, message),
-    GotTabsMessage: ({ message }) => foldTabs(model, message),
-    GotDialogMessage: ({ message }) => foldDialog(model, message),
-    GotSelectMessage: ({ message }) => foldSelect(model, message),
-    GotCommandMessage: ({ message }) => foldCommand(model, message),
-    GotActionMenuMessage: ({ message }) => foldActionMenu(model, message),
-    GotPopoverMessage: ({ message }) => foldPopover(model, message),
-    GotTooltipMessage: ({ message }) => foldTooltip(model, message),
-    GotComboboxMessage: ({ message }) => foldCombobox(model, message),
-    GotMultiComboboxMessage: ({ message }) => foldMultiCombobox(model, message),
-    GotToastMessage: ({ message }) => foldToast(model, message),
-    ChangedName: ({ value }) => ({ model: modifyFields(model, { name: () => value }) }),
-    ChangedEmail: ({ value }) => ({ model: modifyFields(model, { email: () => value }) }),
-    ChangedNotes: ({ value }) => ({ model: modifyFields(model, { notes: () => value }) }),
+    }),
+    SetDepartmentSelectOpen: ({ open }) => ({
+      model: UiStruct.evolve(model, {
+        isDepartmentSelectOpen: open,
+      }),
+    }),
+    ChangedStatefulCommandQuery: ({ query }) => ({
+      model: UiStruct.evolve(model, { statefulCommandQuery: query }),
+    }),
+    SelectedCommand: ({ value }) => ({
+      model: UiStruct.evolve(model, {
+        announcement: `${value} command selected.`,
+      }),
+    }),
+    SetActionMenuOpen: ({ open }) => ({
+      model: UiStruct.evolve(model, { isActionMenuOpen: open }),
+    }),
+    SelectedActionMenu: ({ value }) => ({
+      model: UiStruct.evolve(model, {
+        isActionMenuOpen: false,
+        announcement: `${value} selected from the stateful menu.`,
+      }),
+    }),
+    SetPopoverOpen: ({ open }) => ({
+      model: UiStruct.evolve(model, {
+        isPopoverOpen: open,
+        announcement: `Stateful popover ${open ? "opened" : "closed"}.`,
+      }),
+    }),
+    SetTooltipOpen: ({ open }) => ({
+      model: UiStruct.evolve(model, {
+        isTooltipOpen: open,
+        announcement: `Stateful tooltip ${open ? "shown" : "hidden"}.`,
+      }),
+    }),
+    SetDepartmentComboboxOpen: ({ open }) => ({
+      model: UiStruct.evolve(model, { isDepartmentComboboxOpen: open }),
+    }),
+    ChangedDepartmentComboboxQuery: ({ query }) => ({
+      model: UiStruct.evolve(model, { departmentComboboxQuery: query }),
+    }),
+    SelectedDepartmentCombobox: ({ value }) => ({
+      model:
+        value === null
+          ? UiStruct.evolve(model, {
+              isDepartmentComboboxOpen: false,
+              departmentComboboxQuery: "",
+              announcement: "Combobox selection cleared.",
+            })
+          : UiStruct.evolve(model, {
+              isDepartmentComboboxOpen: false,
+              department: value,
+              departmentComboboxQuery: value,
+              announcement: `${value} selected from the combobox.`,
+            }),
+    }),
+    SetToolComboboxOpen: ({ open }) => ({
+      model: UiStruct.evolve(model, { isToolComboboxOpen: open }),
+    }),
+    ChangedToolComboboxQuery: ({ query }) => ({
+      model: UiStruct.evolve(model, { toolComboboxQuery: query }),
+    }),
+    SelectedToolsCombobox: ({ values }) => ({
+      model: UiStruct.evolve(model, {
+        selectedTools: values,
+        announcement: `Selected tools updated (${values.length}).`,
+      }),
+    }),
+    RequestedToast: ({ variant }) => ({
+      model: UiStruct.evolve(model, {
+        toastCount: (count) => count + 1,
+        announcement: `${variant} toast shown.`,
+      }),
+    }),
+    DismissedToast: ({ id }) => ({
+      model: UiStruct.evolve(model, {
+        announcement: `Toast ${id} dismissed.`,
+      }),
+    }),
+    ChangedName: ({ value }) => ({ model: UiStruct.evolve(model, { name: value }) }),
+    ChangedEmail: ({ value }) => ({ model: UiStruct.evolve(model, { email: value }) }),
+    ChangedNotes: ({ value }) => ({ model: UiStruct.evolve(model, { notes: value }) }),
     SelectedAnswerPresentation: ({ value }) => ({
-      model: modifyFields(model, {
-        answerPresentation: () => value,
-        announcement: () =>
+      model: UiStruct.evolve(model, {
+        answerPresentation: value,
+        announcement:
           value === "value" ? "Showing read-only answers." : "Showing editable controls.",
       }),
     }),
     CommittedReference: ({ value }) => ({
-      model: modifyFields(model, {
-        committedReference: () => value,
-        announcement: () => `Reference ${value} committed.`,
+      model: UiStruct.evolve(model, {
+        committedReference: value,
+        announcement: `Reference ${value} committed.`,
       }),
     }),
-    ChangedZoom: ({ zoom }) => ({
-      model: modifyFields(model, {
-        zoom: () => Math.min(200, Math.max(50, zoom)),
-        announcement: () => `Zoom ${Math.min(200, Math.max(50, zoom))}%.`,
-      }),
-    }),
+    ChangedZoom: ({ zoom }) => {
+      const clamped = Math.min(200, Math.max(50, zoom));
+      return {
+        model: UiStruct.evolve(model, {
+          zoom: clamped,
+          announcement: `Zoom ${clamped}%.`,
+        }),
+      };
+    },
     SelectedDepartment: ({ value }) => ({
-      model: modifyFields(model, {
-        department: () => value,
-        openComponent: () => "",
-        announcement: () => `${value} department selected.`,
+      model: UiStruct.evolve(model, {
+        department: value,
+        isDepartmentSelectOpen: false,
+        openComponent: "",
+        announcement: `${value} department selected.`,
       }),
     }),
     SelectedFoundationStep: ({ value }) => ({
-      model: modifyFields(model, {
-        foundationStep: () => value,
-        announcement: () => `${value} step selected.`,
+      model: UiStruct.evolve(model, {
+        foundationStep: value,
+        announcement: `${value} step selected.`,
       }),
     }),
     RemovedTool: ({ value }) => ({
-      model: modifyFields(model, {
+      model: UiStruct.evolve(model, {
         selectedTools: (values) => values.filter((selected) => selected !== value),
-        announcement: () => `${value} removed from the selected tools.`,
+        announcement: `${value} removed from the selected tools.`,
       }),
     }),
-    RequestedToast: ({ variant }) => showToast(variant)(model),
     SelectedView: ({ value }) => ({
-      model: modifyFields(model, {
-        selectedView: () => value,
-        announcement: () => `${value} view selected.`,
+      model: UiStruct.evolve(model, {
+        selectedView: value,
+        announcement: `${value} view selected.`,
       }),
     }),
     ToggledUpdates: ({ isChecked }) => ({
-      model: modifyFields(model, {
-        receivesUpdates: () => isChecked,
-        announcement: () => `Product updates ${isChecked ? "enabled" : "disabled"}.`,
+      model: UiStruct.evolve(model, {
+        receivesUpdates: isChecked,
+        announcement: `Product updates ${isChecked ? "enabled" : "disabled"}.`,
       }),
     }),
     ToggledSecurityAlerts: ({ isChecked }) => ({
-      model: modifyFields(model, {
-        securityAlerts: () => isChecked,
-        announcement: () => `Security alerts ${isChecked ? "enabled" : "disabled"}.`,
+      model: UiStruct.evolve(model, {
+        securityAlerts: isChecked,
+        announcement: `Security alerts ${isChecked ? "enabled" : "disabled"}.`,
       }),
     }),
     ToggledTerms: ({ isChecked }) => ({
-      model: modifyFields(model, {
-        termsAccepted: () => isChecked,
-        announcement: () => `Workspace terms ${isChecked ? "accepted" : "cleared"}.`,
+      model: UiStruct.evolve(model, {
+        termsAccepted: isChecked,
+        announcement: `Workspace terms ${isChecked ? "accepted" : "cleared"}.`,
       }),
     }),
     ToggledMixedPermissions: ({ isChecked }) => ({
-      model: modifyFields(model, {
-        mixedPermissions: () => isChecked,
-        announcement: () => `Team permissions ${isChecked ? "selected" : "cleared"}.`,
+      model: UiStruct.evolve(model, {
+        mixedPermissions: isChecked,
+        announcement: `Team permissions ${isChecked ? "selected" : "cleared"}.`,
       }),
     }),
     ToggledDetails: ({ isOpen }) => ({
-      model: modifyFields(model, {
-        isDetailsOpen: () => isOpen,
-        announcement: () => `Disclosure ${isOpen ? "expanded" : "collapsed"}.`,
+      model: UiStruct.evolve(model, {
+        isDetailsOpen: isOpen,
+        announcement: `Disclosure ${isOpen ? "expanded" : "collapsed"}.`,
       }),
     }),
     ToggledComponent: ({ component, isOpen }) => ({
-      model: modifyFields(model, {
-        openComponent: () => (isOpen ? component : ""),
-        announcement: () => `${component} ${isOpen ? "opened" : "closed"}.`,
+      model: UiStruct.evolve(model, {
+        openComponent: isOpen ? component : "",
+        announcement: `${component} ${isOpen ? "opened" : "closed"}.`,
       }),
     }),
     ChangedSlider: ({ value }) => ({
-      model: modifyFields(model, {
-        sliderValue: () => value,
-        announcement: () => `Slider changed to ${value}.`,
+      model: UiStruct.evolve(model, {
+        sliderValue: value,
+        announcement: `Slider changed to ${value}.`,
       }),
     }),
     ChangedOtp: ({ value }) => ({
-      model: modifyFields(model, { otp: () => value }),
+      model: UiStruct.evolve(model, { otp: value }),
     }),
     ChangedCommandQuery: ({ value }) => ({
-      model: modifyFields(model, { commandQuery: () => value }),
+      model: UiStruct.evolve(model, { commandQuery: value }),
     }),
     SelectedPage: ({ page }) => ({
-      model: modifyFields(model, {
-        page: () => page,
-        announcement: () => `Page ${page} selected.`,
+      model: UiStruct.evolve(model, {
+        page,
+        announcement: `Page ${page} selected.`,
       }),
     }),
     SelectedCalendarDay: ({ day }) => ({
-      model: modifyFields(model, {
-        selectedCalendarDay: () => day,
-        announcement: () => `September ${day} selected.`,
+      model: UiStruct.evolve(model, {
+        selectedCalendarDay: day,
+        announcement: `September ${day} selected.`,
       }),
     }),
     ClickedAction: ({ action }) => ({
-      model: modifyFields(model, { announcement: () => `${action} button selected.` }),
+      model: UiStruct.evolve(model, { announcement: `${action} button selected.` }),
     }),
     ClickedCopySnippet: () => ({
       model,
-      commands: [CopySnippet({ text: catalogSnippet })],
+      commands: [CopySnippet.make({ text: catalogSnippet })],
     }),
     CompletedCopySnippet: ({ isCopied }) =>
       isCopied
         ? {
-            model: modifyFields(model, { isSnippetCopied: () => true }),
-            commands: [ClearCopiedSnippet()],
+            model: UiStruct.evolve(model, { isSnippetCopied: true }),
+            commands: [ClearCopiedSnippet.make()],
           }
         : {
-            model: modifyFields(model, { announcement: () => "Clipboard access is unavailable." }),
+            model: UiStruct.evolve(model, {
+              announcement: "Clipboard access is unavailable.",
+            }),
           },
     ClearedCopiedSnippet: () => ({
-      model: modifyFields(model, { isSnippetCopied: () => false }),
+      model: UiStruct.evolve(model, { isSnippetCopied: false }),
     }),
   });

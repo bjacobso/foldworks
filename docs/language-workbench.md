@@ -239,7 +239,7 @@ other primitive here builds on.
 ## Code editor
 
 - **Highlighting.** `Operation.SetSemanticTokens({ uri, session, revision,
-tokens })` paints token kinds over the built-in lexer, as `data-kind`. Like
+  tokens })` paints token kinds over the built-in lexer, as `data-kind`. Like
   `SetDiagnostics`, a batch for another revision is ignored. Unlike
   diagnostics, accepted tokens shift with later edits until the next batch, so
   most highlighting stays put while an asynchronous service catches up; a

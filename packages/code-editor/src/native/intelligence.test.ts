@@ -1,8 +1,10 @@
-import { Option } from "effect";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
-import { describe, expect, it } from "vitest";
 import { Completion } from "@foldworks/text-intelligence";
+import { Schema as S } from "effect";
+import type { Command } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
+import { describe, expect, it } from "vitest";
 import { Operation, documentVersion } from "../contracts";
 import { init, type Model } from "./model";
 import { Message } from "./message";
@@ -31,6 +33,10 @@ const typed = (model: Model, text: string, caret = text.length) =>
       groupId: 0,
     }),
   ).model;
+const requestOf = (command: Command.Command<Message> | undefined): Request => {
+  if (command === undefined || !("args" in command)) throw new Error("Expected issued command");
+  return (command.args as { request: Request }).request;
+};
 const select = (model: Model, head: number) =>
   update(
     model,
@@ -109,7 +115,7 @@ describe("host text intelligence", () => {
     const narrowed = typed(offered, "(tota");
     expect(narrowed.completion).toEqual({ from: 1, to: 5, items, index: 0 });
     const accepted = update(narrowed, Message.Run({ action: "complete" }));
-    const request = accepted.commands![0]!.args!.request as Request;
+    const request = requestOf(accepted.commands![0]);
     expect(request.edits).toEqual([{ from: 1, to: 5, insert: "total" }]);
     expect(request.selection).toEqual({ anchor: 6, head: 6 });
     expect(select(offered, 0).completion).toBeNull();
@@ -161,7 +167,7 @@ describe("host text intelligence", () => {
       model,
       Operation.Reveal({ expected: documentVersion(model.document), range: { from: 4, to: 5 } }),
     );
-    const request = result.commands![0]!.args!.request as Request;
+    const request = requestOf(result.commands![0]);
     expect(request).toMatchObject({
       kind: "reveal",
       focus: false,
@@ -185,26 +191,31 @@ describe("host text intelligence", () => {
       tokens,
       Message.Hovered({ session: 0, lease: "test", revision: 0, offset: 7, source: "Pointer" }),
     ).model;
-    const h = inertHtml as unknown as HtmlBuilder<Message>;
-    const html = view(
-      {
-        model: hovered,
-        label: "Source",
-        toParentMessage: (message) => message,
-        highlights: [{ from: 0, to: 9, kind: "focus" }],
-        hover: ({ offset }) =>
-          offset >= 6 ? { from: 6, to: 9, content: h.p([], ["A local"]) } : null,
-      },
-      h,
-    );
-    if (html === null) throw new Error("Expected editor HTML");
-    const kinds = Scene.findAll(html, ".native-token--semantic").map((node) =>
-      Option.getOrUndefined(Scene.attr(node, "data-kind")),
-    );
-    expect(kinds).toEqual(["function"]);
-    expect(Scene.findAll(html, ".native-editor__line--highlighted")).toHaveLength(1);
-    expect(Scene.textContent(Option.getOrThrow(Scene.find(html, "#ed-hover")))).toBe("A local");
-    expect(Scene.textContent(Option.getOrThrow(Scene.find(html, ".fw-text-hovered")))).toBe("tax");
+    const Component = Html.component({
+      name: "NativeEditorIntelligenceTest",
+      model: S.Struct({}),
+      message: Message,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        view(
+          {
+            model: hovered,
+            label: "Source",
+            toParentMessage: (message) => message,
+            highlights: [{ from: 0, to: 9, kind: "focus" }],
+            hover: ({ offset }) =>
+              offset >= 6 ? { from: 6, to: 9, content: h.p.children("A local") } : null,
+          },
+          h,
+        ),
+    });
+    const s = HtmlScene.start(Component, {});
+    s.expect(Locator.className("native-token--semantic")).toHaveAttribute("data-kind", "function");
+    s.expect(Locator.className("native-editor__line--highlighted")).toHaveCount(1);
+    s.expect(Locator.attr("id", "ed-hover")).toHaveText("A local");
+    s.expect(Locator.className("fw-text-hovered")).toHaveText("tax");
   });
 
   it("keeps a host's diagnostics when the editor mounts, and leaves focus alone for host edits", () => {
@@ -231,7 +242,7 @@ describe("host text intelligence", () => {
         edits: [{ from: 1, to: 1, insert: "y" }],
       }),
     );
-    expect(edited.commands![0]!.args!.request as Request).toMatchObject({
+    expect(requestOf(edited.commands![0])).toMatchObject({
       focus: false,
       reveal: false,
     });

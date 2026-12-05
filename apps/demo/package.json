@@ -14,8 +14,6 @@
     "test:visual:update": "playwright test --config playwright.visual.config.ts --update-snapshots"
   },
   "dependencies": {
-    "@foldkit/markdown": "catalog:",
-    "@foldkit/ui": "catalog:",
     "@foldworks/agent": "workspace:*",
     "@foldworks/code-editor": "workspace:*",
     "@foldworks/data-grid": "workspace:*",
@@ -38,14 +36,12 @@
     "@lucide/icons": "catalog:",
     "@stylexjs/stylex": "catalog:",
     "effect": "catalog:",
-    "foldkit": "catalog:",
-    "pdf-lib": "catalog:",
-    "@foldworks/review": "workspace:*"
+    "@foldworks/review": "workspace:*",
+    "pdf-lib": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-browser": "catalog:",
-    "@foldkit/devtools": "catalog:",
-    "@foldkit/vite-plugin": "catalog:",
+    "@effect/ui-devtools": "catalog:",
     "@playwright/test": "catalog:",
     "@stylexjs/unplugin": "catalog:",
     "@types/node": "catalog:",

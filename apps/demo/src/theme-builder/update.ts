@@ -1,6 +1,6 @@
-import { Command, Update } from "foldkit";
-import { Effect, Option, Schema as S } from "effect";
-import { CodeBlock, Stateful } from "@foldworks/ui";
+import { Effect, Schema as S } from "effect";
+import { Command } from "effect/ui";
+import { CodeBlock } from "@foldworks/ui";
 import { ThemeName } from "../theme";
 import { Message } from "./message";
 import { fromPreset, WorkingTheme, type Model } from "./model";
@@ -16,9 +16,13 @@ import {
 } from "./serialization";
 import { exportTheme } from "./export";
 
-const LoadPresets = Command.define("ReadThemeBuilderPresets", {
-  messages: [Message.Loaded],
-  execute: Effect.sync(() => {
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
+
+const LoadPresets = Command.make("ReadThemeBuilderPresets", {}, () =>
+  Effect.sync(() => {
     const presets: Record<string, { light: Record<string, string>; dark: Record<string, string> }> =
       {};
     const probe = document.createElement("div");
@@ -66,65 +70,58 @@ const LoadPresets = Command.define("ReadThemeBuilderPresets", {
           : "",
     });
   }),
-});
-const Persist = Command.define("PersistThemeBuilder", {
-  args: { json: S.String },
-  messages: [Message.Persisted],
-  execute: ({ json }) =>
-    Effect.sync(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, json);
-        return Message.Persisted({ succeeded: true });
-      } catch {
-        return Message.Persisted({ succeeded: false });
-      }
-    }),
-});
-const Random = Command.define("RandomizeThemeBuilder", {
-  messages: [Message.Randomized],
-  execute: Effect.sync(() => Message.Randomized({ seed: Math.random() })),
-});
-const Copy = Command.define("CopyThemeBuilder", {
-  args: { text: S.String, kind: S.String },
-  messages: [Message.Copied],
-  execute: ({ text, kind }) =>
+);
+
+const Persist = Command.make("PersistThemeBuilder", { args: { json: S.String } }, ({ json }) =>
+  Effect.sync(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, json);
+      return Message.Persisted({ succeeded: true });
+    } catch {
+      return Message.Persisted({ succeeded: false });
+    }
+  }),
+);
+
+const Random = Command.make("RandomizeThemeBuilder", {}, () =>
+  Effect.sync(() => Message.Randomized({ seed: Math.random() })),
+);
+
+const Copy = Command.make(
+  "CopyThemeBuilder",
+  { args: { text: S.String, kind: S.String } },
+  ({ text, kind }) =>
     CodeBlock.writeClipboard(text).pipe(
       Effect.map((succeeded) => Message.Copied({ kind, succeeded })),
     ),
-});
-const Share = Command.define("ShareThemeBuilder", {
-  args: { theme: WorkingTheme },
-  messages: [Message.Copied],
-  execute: ({ theme }) =>
-    Effect.sync(() => {
-      const url = new URL(window.location.href);
-      url.hash = themeHash(theme);
-      window.history.replaceState(window.history.state, "", url);
-      return url.href;
-    }).pipe(
-      Effect.flatMap(CodeBlock.writeClipboard),
-      Effect.map((succeeded) => Message.Copied({ kind: "share", succeeded })),
-    ),
-});
-const ClearCopied = Command.define("ClearThemeBuilderCopy", {
-  args: { kind: S.String },
-  messages: [Message.ClearCopied],
-  execute: ({ kind }) => Effect.sleep("2 seconds").pipe(Effect.as(Message.ClearCopied({ kind }))),
-});
-const persist = (model: Model, working: WorkingTheme): Update.Return<Model, Message> => ({
+);
+
+const Share = Command.make("ShareThemeBuilder", { args: { theme: WorkingTheme } }, ({ theme }) =>
+  Effect.sync(() => {
+    const url = new URL(window.location.href);
+    url.hash = themeHash(theme);
+    window.history.replaceState(window.history.state, "", url);
+    return url.href;
+  }).pipe(
+    Effect.flatMap(CodeBlock.writeClipboard),
+    Effect.map((succeeded) => Message.Copied({ kind: "share", succeeded })),
+  ),
+);
+
+const ClearCopied = Command.make(
+  "ClearThemeBuilderCopy",
+  { args: { kind: S.String } },
+  ({ kind }) => Effect.sleep("2 seconds").pipe(Effect.as(Message.ClearCopied({ kind }))),
+);
+
+const persist = (model: Model, working: WorkingTheme): UpdateReturn => ({
   model: { ...model, working, copied: "" },
-  commands: [Persist({ json: serializeTheme(working) })],
+  commands: [Persist.make({ json: serializeTheme(working) })],
 });
-const foldDialog = Update.foldChild({
-  update: Stateful.Dialog.update,
-  read: (model: Model) => Option.some(model.dialog),
-  write: (model, dialog) => ({ ...model, dialog }),
-  toParentMessage: (message) => Message.GotDialogMessage({ message }),
-  foldOutMessage: (_message: Stateful.Dialog.OutMessage) => (model: Model) => ({ model }),
-});
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
-    Initialize: () => ({ model, commands: [LoadPresets()] }),
+
+export const update = (model: Model, message: Message): UpdateReturn =>
+  Message.match(message, {
+    Initialize: () => ({ model, commands: [LoadPresets.make()] }),
     Loaded: ({ presets, restored, warning }) =>
       persist(
         { ...model, presets, ready: true, drafts: {}, announcement: warning },
@@ -189,7 +186,11 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
     ChangedElevation: ({ value }) => persist(model, { ...model.working, elevation: value }),
     ToggledOutlined: ({ value }) => persist(model, { ...model.working, outlined: value }),
     ChangedPreviewMode: ({ value }) => ({
-      model: { ...model, previewMode: value, editMode: value === "Dark" ? "dark" : "light" },
+      model: {
+        ...model,
+        previewMode: value,
+        editMode: value === "Dark" ? ("dark" as const) : ("light" as const),
+      },
     }),
     ChangedEditMode: ({ value }) => ({ model: { ...model, editMode: value } }),
     ToggledSection: ({ section, isOpen }) => ({
@@ -200,22 +201,25 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
           : model.sections.filter((x) => x !== section),
       },
     }),
-    Randomize: () => ({ model, commands: [Random()] }),
+    Randomize: () => ({ model, commands: [Random.make()] }),
     Randomized: ({ seed }) => persist({ ...model, drafts: {} }, randomTheme(model.working, seed)),
     Reset: () =>
       persist(
         { ...model, drafts: {} },
         fromPreset(model.working.preset, model.presets[model.working.preset]!),
       ),
-    Share: () => ({ model, commands: [Share({ theme: model.working })] }),
-    OpenExport: () => foldDialog(model, Stateful.Dialog.Message.RequestedOpen()),
-    GotDialogMessage: ({ message }) => foldDialog(model, message),
+    Share: () => ({ model, commands: [Share.make({ theme: model.working })] }),
+    OpenExport: () => ({ model: { ...model, exportOpen: true } }),
+    CloseExport: () => ({ model: { ...model, exportOpen: false } }),
     ChangedExportFormat: ({ value }) => ({ model: { ...model, exportFormat: value, copied: "" } }),
     ChangedName: ({ value }) => persist(model, { ...model.working, name: value.slice(0, 100) }),
     CopyExport: () => ({
       model,
       commands: [
-        Copy({ text: exportTheme(model.working, model.exportFormat), kind: model.exportFormat }),
+        Copy.make({
+          text: exportTheme(model.working, model.exportFormat),
+          kind: model.exportFormat,
+        }),
       ],
     }),
     Copied: ({ kind, succeeded }) => ({
@@ -230,7 +234,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
             ? "Theme link is in the address bar. Clipboard access is unavailable."
             : "Clipboard access is unavailable; select and copy the code.",
       },
-      commands: succeeded ? [ClearCopied({ kind })] : [],
+      commands: succeeded ? [ClearCopied.make({ kind })] : [],
     }),
     ClearCopied: ({ kind }) => ({
       model: model.copied === kind ? { ...model, copied: "" } : model,

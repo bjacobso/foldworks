@@ -1,3 +1,5 @@
+import { Component, Mount, View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import {
   ArrowUpRight,
   Bot,
@@ -23,13 +25,60 @@ import {
   SplitView,
   TreeDiff,
 } from "@foldworks/ui";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
 import { decorations } from "../outliner/mentions";
 import { contextFor, dateInputFor, statusOf, type Model, type Thread } from "./model";
 import { Message } from "./message";
 
 const outlineMessage = (message: Outliner.Message) => Message.GotOutlineMessage({ message });
+
+const mapHandler = <A, B>(handler: View.Handler<A, any>, f: (a: A) => B): View.Handler<B, any> =>
+  typeof handler === "function"
+    ? (payload: unknown) => {
+        const result = (handler as (payload: unknown) => A | undefined)(payload);
+        return result === undefined ? undefined : f(result);
+      }
+    : f(handler);
+
+const mapOutlinerNode = (
+  node: View.Node<Outliner.Message>,
+  hostNodes: WeakSet<object>,
+): View.Node<Message> => {
+  if (hostNodes.has(node)) return node as unknown as View.Node<Message>;
+  if (node._tag === "Child") {
+    return {
+      ...node,
+      onEmit: (event: unknown) => {
+        const result = node.onEmit(event);
+        return result === undefined ? undefined : outlineMessage(result);
+      },
+    } as unknown as View.Node<Message>;
+  }
+  if (node._tag !== "Element") return node as unknown as View.Node<Message>;
+  const handlers: Record<string, View.Handler<Message, any>> = {};
+  for (const [event, handler] of Object.entries(node.handlers)) {
+    handlers[event] = mapHandler(handler, outlineMessage);
+  }
+  const owned = node.owned?.map((layer) => {
+    const layerHandlers: Record<string, View.Handler<Message, any>> = {};
+    for (const [event, handler] of Object.entries(layer.handlers)) {
+      layerHandlers[event] = mapHandler(handler, outlineMessage);
+    }
+    return { ...layer, handlers: layerHandlers };
+  });
+  return {
+    ...node,
+    handlers,
+    mount:
+      node.mount === undefined
+        ? undefined
+        : Mount.map(node.mount, (value): Message | Component.Noop =>
+            Component.isNoop(value) ? Component.noop : outlineMessage(value as Outliner.Message),
+          ),
+    owned,
+    children: node.children.map((child) => mapOutlinerNode(child, hostNodes)),
+  };
+};
+
 const toneFor = (status: string): Badge.Tone =>
   status === "Working"
     ? "info"
@@ -40,8 +89,10 @@ const toneFor = (status: string): Badge.Tone =>
         : status === "Failed"
           ? "danger"
           : "muted";
-const badge = (status: string, h: HtmlBuilder<Message>): Html =>
+
+const badge = (status: string, h: Html.H<Message>): View.Content<Message> =>
   Badge.view({ label: status, tone: toneFor(status), dot: true }, h);
+
 const dateLabel = (value: string): string => {
   const date = new Date(`${value}T00:00:00Z`);
   return Number.isNaN(date.getTime())
@@ -51,7 +102,7 @@ const dateLabel = (value: string): string => {
       );
 };
 
-const accessory = (model: Model, row: Row, h: HtmlBuilder<Message>): Html => {
+const accessory = (model: Model, row: Row, h: Html.H<Message>): View.Content<Message> => {
   const thread = model.threads[row.id];
   const descendants = walk(find(model.outline.items, row.id)?.children ?? []).flatMap((child) =>
     model.threads[child.id] ? [model.threads[child.id]!] : [],
@@ -59,137 +110,161 @@ const accessory = (model: Model, row: Row, h: HtmlBuilder<Message>): Html => {
   const needing = descendants.filter((child) => statusOf(child) === "Needs you").length;
   const working = descendants.filter((child) => statusOf(child) === "Working").length;
   const date = model.dates[row.id];
-  return h.div(
-    [h.Class("orchestrator__accessory")],
-    [
-      ...(date
-        ? [h.span([h.Class("orchestrator__date"), h.Title(`Due ${date}`)], [dateLabel(date)])]
-        : []),
-      ...(thread
-        ? [
-            Button.view(
-              {
-                label: statusOf(thread),
-                ariaLabel: `Open thread: ${row.text}`,
-                variant: "ghost",
-                size: "xs",
-                attributes: [
-                  h.DataAttribute("thread-status", statusOf(thread)),
-                  h.DataAttribute("thread-id", row.id),
-                ],
-                onClick: Message.OpenedNode({ id: row.id }),
-                children: [
-                  h.span([
-                    h.Class(
-                      `orchestrator__dot orchestrator__dot--${statusOf(thread).toLowerCase().replaceAll(" ", "-")}`,
-                    ),
-                    h.AriaHidden(true),
-                  ]),
-                ],
+  return h.div.class("orchestrator__accessory").children(
+    ...(date
+      ? [h.span.class("orchestrator__date").attr("title", `Due ${date}`).children(dateLabel(date))]
+      : []),
+    ...(thread
+      ? [
+          Button.view(
+            {
+              label: statusOf(thread),
+              ariaLabel: `Open thread: ${row.text}`,
+              variant: "ghost",
+              size: "xs",
+              attrs: {
+                "data-thread-status": statusOf(thread),
+                "data-thread-id": row.id,
               },
-              h,
-            ),
+              onClick: Message.OpenedNode({ id: row.id }),
+              children: [
+                h.span
+                  .class(
+                    `orchestrator__dot orchestrator__dot--${statusOf(thread).toLowerCase().replaceAll(" ", "-")}`,
+                  )
+                  .attr("aria-hidden", "true"),
+              ],
+            },
+            h,
+          ),
+        ]
+      : needing || working
+        ? [
+            h.span
+              .class("orchestrator__rollup")
+              .attr("title", "Activity in this branch")
+              .children(needing ? `${needing} needs you` : `${working} working`),
           ]
-        : needing || working
-          ? [
-              h.span(
-                [h.Class("orchestrator__rollup"), h.Title("Activity in this branch")],
-                [needing ? `${needing} needs you` : `${working} working`],
+        : [
+            h.span.class("orchestrator__open-note").children(
+              Button.view(
+                {
+                  icon: ArrowUpRight,
+                  ariaLabel: `Open details: ${row.text}`,
+                  variant: "ghost",
+                  size: "xs",
+                  onClick: Message.OpenedNode({ id: row.id }),
+                },
+                h,
               ),
-            ]
-          : [
-              h.span(
-                [h.Class("orchestrator__open-note")],
-                [
-                  Button.view(
-                    {
-                      icon: ArrowUpRight,
-                      ariaLabel: `Open details: ${row.text}`,
-                      variant: "ghost",
-                      size: "xs",
-                      onClick: Message.OpenedNode({ id: row.id }),
-                    },
-                    h,
-                  ),
-                ],
-              ),
-            ]),
-    ],
+            ),
+          ]),
   );
 };
 
-const folded = (model: Model, row: Row, h: HtmlBuilder<Message>) => {
+const folded = (
+  model: Model,
+  row: Row,
+  h: Html.H<Message>,
+): Readonly<{ label: string; content: View.Content<Message> }> | null => {
   const thread = model.threads[row.id];
   if (!thread || !model.showFoldedViews) return null;
   return {
     label: `${row.text} summary`,
-    content: h.div(
-      [h.Class("orchestrator__folded")],
-      [
-        h.p([], [thread.result || thread.summary]),
-        h.div(
-          [h.Class("orchestrator__row")],
-          [
-            h.span(
-              [h.Class("orchestrator__muted")],
-              [
-                thread.prompt
-                  ? `${thread.context.length} context sources`
-                  : `${contextFor(model, row.id).length} context sources available`,
-              ],
-            ),
-            Button.view(
-              {
-                label: thread.agent.transcript.length ? "Open thread" : "Start task",
-                icon: thread.agent.transcript.length ? ArrowUpRight : Play,
-                variant: "ghost",
-                size: "xs",
-                onClick: thread.agent.transcript.length
-                  ? Message.OpenedNode({ id: row.id })
-                  : Message.StartedThread({ id: row.id }),
-              },
-              h,
-            ),
-          ],
+    content: h.div.class("orchestrator__folded").children(
+      h.p.children(thread.result || thread.summary),
+      h.div.class("orchestrator__row").children(
+        h.span
+          .class("orchestrator__muted")
+          .children(
+            thread.prompt
+              ? `${thread.context.length} context sources`
+              : `${contextFor(model, row.id).length} context sources available`,
+          ),
+        Button.view(
+          {
+            label: thread.agent.transcript.length ? "Open thread" : "Start task",
+            icon: thread.agent.transcript.length ? ArrowUpRight : Play,
+            variant: "ghost",
+            size: "xs",
+            onClick: thread.agent.transcript.length
+              ? Message.OpenedNode({ id: row.id })
+              : Message.StartedThread({ id: row.id }),
+          },
+          h,
         ),
-      ],
+      ),
     ),
   };
 };
 
-const outlinePane = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.section(
-    [h.Class("orchestrator__document"), h.AriaLabel("Workspace outline")],
-    [
-      h.div(
-        [h.Class("orchestrator__document-header")],
-        [
-          h.div(
-            [],
-            [
-              h.p([h.Class("orchestrator__eyebrow")], ["PERSONAL WORKSPACE"]),
-              h.h1([], ["Launch notebook"]),
-              h.p(
-                [h.Class("orchestrator__subtitle")],
-                ["Think in bullets. Put a thought in motion."],
-              ),
-            ],
-          ),
-          Button.view(
-            {
-              label: "New thread",
-              icon: Plus,
-              variant: "outline",
-              size: "sm",
-              onClick: Message.AddedThread(),
-            },
-            h,
-          ),
-        ],
+const outlinePane = (model: Model, h: Html.H<Message>): View.Content<Message> => {
+  const hostNodes = new WeakSet<object>();
+  const markHost = (content: View.Content<Message>): View.Content<Outliner.Message> => {
+    const node = View.toNode(content);
+    hostNodes.add(node);
+    return node as unknown as View.Content<Outliner.Message>;
+  };
+
+  const outlinerNode = mapOutlinerNode(
+    View.toNode(
+      Outliner.view(
+        model.outline,
+        {
+          label: "Launch notebook outline",
+          decorations: decorations(model.outline.items),
+          rowAccessory: (row: Row) => markHost(accessory(model, row, h)),
+          foldedView: (row: Row) => {
+            const summary = folded(model, row, h);
+            return summary === null
+              ? null
+              : { label: summary.label, content: markHost(summary.content) };
+          },
+          placeholders: (parentId: string | null) =>
+            parentId === null ||
+            parentId === model.outline.scopeId ||
+            (find(model.outline.items, parentId)?.children.length ?? 0) > 0
+              ? [{ key: "note", label: "Add a thought or a task…" }]
+              : [],
+        },
+        h as unknown as Html.H<Outliner.Message>,
       ),
-      h.div(
-        [h.Class("orchestrator__tools"), h.Role("toolbar"), h.AriaLabel("Workspace tools")],
-        [
+    ),
+    hostNodes,
+  );
+  const keyedOutliner =
+    outlinerNode._tag === "Element" && outlinerNode.elementKey === undefined
+      ? { ...outlinerNode, elementKey: "orchestrator-outline" }
+      : outlinerNode;
+
+  return h.section
+    .class("orchestrator__document")
+    .attr("aria-label", "Workspace outline")
+    .children(
+      h.div.class("orchestrator__document-header").children(
+        h.div.children(
+          h.p.class("orchestrator__eyebrow").children("PERSONAL WORKSPACE"),
+          h.h1.children("Launch notebook"),
+          h.p
+            .class("orchestrator__subtitle")
+            .children("Think in bullets. Put a thought in motion."),
+        ),
+        Button.view(
+          {
+            label: "New thread",
+            icon: Plus,
+            variant: "outline",
+            size: "sm",
+            onClick: Message.AddedThread(),
+          },
+          h,
+        ),
+      ),
+      h.div
+        .class("orchestrator__tools")
+        .attr("role", "toolbar")
+        .attr("aria-label", "Workspace tools")
+        .children(
           Button.view(
             {
               icon: Undo2,
@@ -232,7 +307,7 @@ const outlinePane = (model: Model, h: HtmlBuilder<Message>): Html =>
             },
             h,
           ),
-          h.span([h.Class("orchestrator__tool-spacer")]),
+          h.span.class("orchestrator__tool-spacer"),
           Button.view(
             {
               label: model.showFoldedViews ? "Summaries on" : "Summaries off",
@@ -242,112 +317,85 @@ const outlinePane = (model: Model, h: HtmlBuilder<Message>): Html =>
             },
             h,
           ),
-        ],
-      ),
-      h.div(
-        [h.Class("orchestrator__outline")],
-        [
-          h.submodel({
-            slotId: "orchestrator-outline",
-            model: model.outline,
-            view: Outliner.view,
-            viewInputs: {
-              label: "Launch notebook outline",
-              decorations: decorations(model.outline.items),
-              rowAccessory: (row: Row) => accessory(model, row, h),
-              foldedView: (row: Row) => folded(model, row, h),
-              placeholders: (parentId: string | null) =>
-                parentId === null ||
-                parentId === model.outline.scopeId ||
-                (find(model.outline.items, parentId)?.children.length ?? 0) > 0
-                  ? [{ key: "note", label: "Add a thought or a task…" }]
-                  : [],
-            },
-            toParentMessage: outlineMessage,
-          }),
-        ],
-      ),
-      h.footer(
-        [h.Class("orchestrator__document-footer")],
-        [
-          h.span([], ["Enter a new bullet"]),
-          h.span([], ["Tab to nest"]),
-          h.span([], ["/agent to attach a thread"]),
-        ],
-      ),
-    ],
-  );
+        ),
+      h.div.class("orchestrator__outline").children(keyedOutliner),
+      h.footer
+        .class("orchestrator__document-footer")
+        .children(
+          h.span.children("Enter a new bullet"),
+          h.span.children("Tab to nest"),
+          h.span.children("/agent to attach a thread"),
+        ),
+    );
+};
 
 const contextView = (
   model: Model,
   id: string,
   thread: Thread | undefined,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const captured = !!thread?.prompt;
   const sources = captured ? thread.context : contextFor(model, id);
-  return h.div(
-    [h.Class("orchestrator__detail-body"), h.DataAttribute("context-view", "true")],
-    [
-      h.h3([], [captured ? "Context used for this run" : "Context for the next run"]),
-      h.p(
-        [h.Class("orchestrator__muted")],
-        [
+  return h.div
+    .class("orchestrator__detail-body")
+    .attr("data-context-view", "true")
+    .children(
+      h.h3.children(captured ? "Context used for this run" : "Context for the next run"),
+      h.p
+        .class("orchestrator__muted")
+        .children(
           captured
             ? "Captured when the run started. A new run picks up your latest outline."
             : "Parent briefs, notes marked #context, and this bullet’s children. Other threads stay separate.",
-        ],
-      ),
+        ),
       ...(sources.length
         ? [
-            h.ul(
-              [h.Class("orchestrator__context-list")],
-              sources.map((source) =>
-                h.li(
-                  [],
-                  [
-                    h.p([], [source.text]),
-                    Button.view(
-                      {
-                        label: "Reveal in outline",
-                        variant: "link",
-                        size: "xs",
-                        isDisabled: !find(model.outline.items, source.id),
-                        onClick: outlineMessage(Outliner.Message.Reveal({ id: source.id })),
-                      },
-                      h,
-                    ),
-                  ],
+            h.ul.class("orchestrator__context-list").children(
+              ...sources.map((source) =>
+                h.li.children(
+                  h.p.children(source.text),
+                  Button.view(
+                    {
+                      label: "Reveal in outline",
+                      variant: "link",
+                      size: "xs",
+                      isDisabled: !find(model.outline.items, source.id),
+                      onClick: outlineMessage(Outliner.Message.Reveal({ id: source.id })),
+                    },
+                    h,
+                  ),
                 ),
               ),
             ),
           ]
         : [
-            h.p(
-              [],
-              [
-                "No context yet. Nest notes under this bullet or add #context to a note in its parent branch.",
-              ],
+            h.p.children(
+              "No context yet. Nest notes under this bullet or add #context to a note in its parent branch.",
             ),
           ]),
-    ],
-  );
+    );
 };
 
-const resultView = (model: Model, id: string, thread: Thread, h: HtmlBuilder<Message>): Html => {
+const resultView = (
+  model: Model,
+  id: string,
+  thread: Thread,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const promoted = find(model.outline.items, `${id}-result`)?.text === `Result: ${thread.result}`;
-  return h.div(
-    [h.Class("orchestrator__detail-body"), h.DataAttribute("result-view", "true")],
-    [
+  return h.div
+    .class("orchestrator__detail-body")
+    .attr("data-result-view", "true")
+    .children(
       Icon.view({ icon: CircleCheck, size: 24 }, h),
-      h.h3([], [thread.result ? "A result you can keep" : "Results land here"]),
-      h.p(
-        [h.Class("orchestrator__result-text")],
-        [
+      h.h3.children(thread.result ? "A result you can keep" : "Results land here"),
+      h.p
+        .class("orchestrator__result-text")
+        .children(
           thread.result ||
             "Start the thread, review its recommendation, and accept it to create a result.",
-        ],
-      ),
+        ),
       ...(thread.result
         ? [
             Button.view(
@@ -361,17 +409,22 @@ const resultView = (model: Model, id: string, thread: Thread, h: HtmlBuilder<Mes
               },
               h,
             ),
-            h.p(
-              [h.Class("orchestrator__muted")],
-              ["Adds an editable child bullet. You can undo it with the outline’s undo button."],
-            ),
+            h.p
+              .class("orchestrator__muted")
+              .children(
+                "Adds an editable child bullet. You can undo it with the outline’s undo button.",
+              ),
           ]
         : []),
-    ],
-  );
+    );
 };
 
-const chatView = (model: Model, id: string, thread: Thread, h: HtmlBuilder<Message>): Html =>
+const chatView = (
+  model: Model,
+  id: string,
+  thread: Thread,
+  h: Html.H<Message>,
+): View.Content<Message> =>
   Agent.Chat.view(
     {
       model: thread.agent,
@@ -420,196 +473,165 @@ const chatView = (model: Model, id: string, thread: Thread, h: HtmlBuilder<Messa
     h,
   );
 
-const detailPane = (model: Model, h: HtmlBuilder<Message>): Html => {
+const detailPane = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const id = model.selectedId;
   const node = id ? find(model.outline.items, id) : undefined;
   if (!id || !node)
-    return h.aside(
-      [h.Class("orchestrator__detail orchestrator__detail--empty"), h.AriaLabel("Thread details")],
-      [
-        h.div(
-          [h.Class("orchestrator__welcome")],
-          [
+    return h.aside
+      .class("orchestrator__detail orchestrator__detail--empty")
+      .attr("aria-label", "Thread details")
+      .children(
+        h.div
+          .class("orchestrator__welcome")
+          .children(
             Icon.view({ icon: Bot, size: 28 }, h),
-            h.h2([], ["A thread for any thought."]),
-            h.p(
-              [],
-              [
-                "Open a task to see its conversation, context, and result. Keep your notes and your work together.",
-              ],
+            h.h2.children("A thread for any thought."),
+            h.p.children(
+              "Open a task to see its conversation, context, and result. Keep your notes and your work together.",
             ),
-            h.div(
-              [h.Class("orchestrator__welcome-step")],
-              [h.span([], ["01"]), h.p([], ["Write a bullet in your own words."])],
-            ),
-            h.div(
-              [h.Class("orchestrator__welcome-step")],
-              [h.span([], ["02"]), h.p([], ["Type /agent or attach a thread."])],
-            ),
-            h.div(
-              [h.Class("orchestrator__welcome-step")],
-              [h.span([], ["03"]), h.p([], ["Start it, steer it, fold it away."])],
-            ),
-            h.p([h.Class("orchestrator__muted")], ["Local simulation · Saved in this browser"]),
-          ],
-        ),
-      ],
-    );
+            h.div
+              .class("orchestrator__welcome-step")
+              .children(h.span.children("01"), h.p.children("Write a bullet in your own words.")),
+            h.div
+              .class("orchestrator__welcome-step")
+              .children(h.span.children("02"), h.p.children("Type /agent or attach a thread.")),
+            h.div
+              .class("orchestrator__welcome-step")
+              .children(h.span.children("03"), h.p.children("Start it, steer it, fold it away.")),
+            h.p.class("orchestrator__muted").children("Local simulation · Saved in this browser"),
+          ),
+      );
   const thread = model.threads[id];
   const path = ancestors(model.outline.items, id)
     .map((ancestorId) => find(model.outline.items, ancestorId)?.text)
     .filter(Boolean);
-  return h.aside(
-    [
-      h.Class("orchestrator__detail"),
-      h.AriaLabel("Thread details"),
-      h.DataAttribute("detail-node", id),
-    ],
-    [
-      h.header(
-        [h.Class("orchestrator__detail-header")],
-        [
-          h.div(
-            [h.Class("orchestrator__row")],
-            [
-              h.span([h.Class("orchestrator__eyebrow")], [path.join(" / ") || "WORKSPACE"]),
-              Button.view(
-                {
-                  icon: X,
-                  ariaLabel: "Close details",
-                  variant: "ghost",
-                  size: "xs",
-                  onClick: Message.ClosedDetail(),
-                },
-                h,
-              ),
-            ],
-          ),
-          h.h2([], [node.text]),
-          h.div(
-            [h.Class("orchestrator__row")],
-            [
-              ...(thread
-                ? [badge(statusOf(thread), h)]
-                : [Badge.view({ label: "Note", tone: "muted" }, h)]),
-              Button.view(
-                {
-                  label: "Focus branch",
-                  icon: Focus,
-                  variant: "ghost",
-                  size: "xs",
-                  onClick: outlineMessage(Outliner.Message.Hoisted({ id })),
-                },
-                h,
-              ),
-            ],
-          ),
-          h.div(
-            [h.Class("orchestrator__due")],
-            [
-              DateInput.view(
-                {
-                  model: model.dateInputs[id] ?? dateInputFor(id, model.dates[id]),
-                  value: DateInput.iso.parse(model.dates[id] ?? "") ?? null,
-                  label: "Due date",
-                  toParentMessage: (message) => Message.GotDueDateMessage({ id, message }),
-                },
-                h,
-              ),
-            ],
-          ),
-          SegmentedControl.view(
+  return h.aside
+    .class("orchestrator__detail")
+    .attr("aria-label", "Thread details")
+    .attr("data-detail-node", id)
+    .children(
+      h.header.class("orchestrator__detail-header").children(
+        h.div.class("orchestrator__row").children(
+          h.span.class("orchestrator__eyebrow").children(path.join(" / ") || "WORKSPACE"),
+          Button.view(
             {
-              value: model.detailView,
-              ariaLabel: "Detail view",
-              options: [
-                { value: "Thread", label: "Thread" },
-                { value: "Context", label: "Context" },
-                { value: "Result", label: "Result", isDisabled: !thread },
-              ],
-              onChange: (value) => Message.ChangedDetailView({ value }),
+              icon: X,
+              ariaLabel: "Close details",
+              variant: "ghost",
+              size: "xs",
+              onClick: Message.ClosedDetail(),
             },
             h,
           ),
-        ],
+        ),
+        h.h2.children(node.text),
+        h.div.class("orchestrator__row").children(
+          ...(thread
+            ? [badge(statusOf(thread), h)]
+            : [Badge.view({ label: "Note", tone: "muted" }, h)]),
+          Button.view(
+            {
+              label: "Focus branch",
+              icon: Focus,
+              variant: "ghost",
+              size: "xs",
+              onClick: outlineMessage(Outliner.Message.Hoisted({ id })),
+            },
+            h,
+          ),
+        ),
+        h.div.class("orchestrator__due").children(
+          DateInput.view(
+            {
+              model: model.dateInputs[id] ?? dateInputFor(id, model.dates[id]),
+              value: DateInput.iso.parse(model.dates[id] ?? "") ?? null,
+              label: "Due date",
+              toParentMessage: (message) => Message.GotDueDateMessage({ id, message }),
+            },
+            h,
+          ),
+        ),
+        SegmentedControl.view(
+          {
+            value: model.detailView,
+            ariaLabel: "Detail view",
+            options: [
+              { value: "Thread", label: "Thread" },
+              { value: "Context", label: "Context" },
+              { value: "Result", label: "Result", isDisabled: !thread },
+            ],
+            onChange: (value) => Message.ChangedDetailView({ value }),
+          },
+          h,
+        ),
       ),
       ...(model.detailView === "Context"
         ? [contextView(model, id, thread, h)]
         : model.detailView === "Result" && thread
           ? [resultView(model, id, thread, h)]
           : thread
-            ? [h.div([h.Class("orchestrator__chat")], [chatView(model, id, thread, h)])]
+            ? [h.div.class("orchestrator__chat").children(chatView(model, id, thread, h))]
             : [
-                h.div(
-                  [h.Class("orchestrator__detail-body")],
-                  [
-                    h.h3([], ["Keep it as a note. Or put it to work."]),
-                    h.p(
-                      [h.Class("orchestrator__muted")],
-                      [
-                        "Attaching a thread keeps this bullet and its notes in place. You choose when to start.",
-                      ],
+                h.div.class("orchestrator__detail-body").children(
+                  h.h3.children("Keep it as a note. Or put it to work."),
+                  h.p
+                    .class("orchestrator__muted")
+                    .children(
+                      "Attaching a thread keeps this bullet and its notes in place. You choose when to start.",
                     ),
-                    Button.view(
-                      {
-                        label: "Attach a thread",
-                        icon: Bot,
-                        variant: "outline",
-                        size: "sm",
-                        onClick: Message.AttachedThread({ id }),
-                      },
-                      h,
-                    ),
-                  ],
+                  Button.view(
+                    {
+                      label: "Attach a thread",
+                      icon: Bot,
+                      variant: "outline",
+                      size: "sm",
+                      onClick: Message.AttachedThread({ id }),
+                    },
+                    h,
+                  ),
                 ),
               ]),
-    ],
-  );
+    );
 };
 
-export const view = defineView<Model, Message>((model, h) => {
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const threads = Object.entries(model.threads)
     .filter(([id]) => find(model.outline.items, id))
     .map(([, thread]) => thread);
   const working = threads.filter((thread) => statusOf(thread) === "Working").length;
   const needing = threads.filter((thread) => statusOf(thread) === "Needs you").length;
-  return h.div(
-    [h.Class("orchestrator"), h.DataAttribute("orchestrator", "true")],
-    [
-      h.div(
-        [h.Class("orchestrator__statusbar")],
-        [
-          h.span([], [`${threads.length} threads`]),
-          ...(working ? [badge(`${working} working`, h)] : []),
-          ...(needing
-            ? [
-                Button.view(
-                  {
-                    label: `${needing} needs you`,
-                    variant: "ghost",
-                    size: "xs",
-                    onClick: Message.OpenedNode({
-                      id: Object.entries(model.threads).find(
-                        ([id, thread]) =>
-                          find(model.outline.items, id) && statusOf(thread) === "Needs you",
-                      )![0],
-                    }),
-                  },
-                  h,
-                ),
-              ]
-            : []),
-          h.span([h.Class("orchestrator__tool-spacer")]),
-          h.span(
-            [],
-            [
-              model.saveState === "Saved"
-                ? "Saved locally"
-                : "Could not save · browser storage unavailable",
-            ],
-          ),
-          Badge.view({ label: "Local simulation", variant: "outline", tone: "muted" }, h),
-        ],
+  return h.div
+    .class("orchestrator")
+    .attr("data-orchestrator", "true")
+    .children(
+      h.div.class("orchestrator__statusbar").children(
+        h.span.children(`${threads.length} threads`),
+        ...(working ? [badge(`${working} working`, h)] : []),
+        ...(needing
+          ? [
+              Button.view(
+                {
+                  label: `${needing} needs you`,
+                  variant: "ghost",
+                  size: "xs",
+                  onClick: Message.OpenedNode({
+                    id: Object.entries(model.threads).find(
+                      ([id, thread]) =>
+                        find(model.outline.items, id) && statusOf(thread) === "Needs you",
+                    )![0],
+                  }),
+                },
+                h,
+              ),
+            ]
+          : []),
+        h.span.class("orchestrator__tool-spacer"),
+        h.span.children(
+          model.saveState === "Saved"
+            ? "Saved locally"
+            : "Could not save · browser storage unavailable",
+        ),
+        Badge.view({ label: "Local simulation", variant: "outline", tone: "muted" }, h),
       ),
       SplitView.view(
         {
@@ -633,10 +655,10 @@ export const view = defineView<Model, Message>((model, h) => {
         },
         h,
       ),
-      h.div(
-        [h.Class("orchestrator__sr-only"), h.Role("status"), h.AriaLive("polite")],
-        [model.announcement],
-      ),
-    ],
-  );
-});
+      h.div
+        .class("orchestrator__sr-only")
+        .attr("role", "status")
+        .attr("aria-live", "polite")
+        .children(model.announcement),
+    );
+};

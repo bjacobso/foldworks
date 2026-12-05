@@ -1,6 +1,7 @@
-import { Effect, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
 import { Completion } from "@foldworks/text-intelligence";
+import { Effect, Schema as S } from "effect";
+import { Command } from "effect/ui";
+import { documentVersion, type EditorUpdateResult } from "../contracts";
 import {
   applyEdits,
   normalizeText,
@@ -22,7 +23,6 @@ import {
   wordCompletions,
   type EditingAction,
 } from "./operations";
-import { documentVersion } from "../contracts";
 import { lineStarts, tokenize } from "./tokenize";
 
 export const Request = S.Struct({
@@ -43,20 +43,20 @@ export type NativeInput = HTMLTextAreaElement & {
   nativeRequest?: (request: Request) => string;
 };
 
-const Apply = Command.define("NativeEditorRequest", {
-  args: { id: S.String, request: Request },
-  messages: [Message.CompletedCommand],
-  execute: ({ id, request }) =>
+const Apply = Command.make(
+  "NativeEditorRequest",
+  { args: { id: S.String, request: Request } },
+  ({ id, request }) =>
     Effect.sync(() => {
       const input = document.getElementById(id) as NativeInput | null;
       const reason = input?.nativeRequest?.(request) ?? "The editor is not mounted.";
       return Message.CompletedCommand({ lease: request.lease, session: request.session, reason });
     }),
-});
-const FocusSearch = Command.define("FocusNativeSearch", {
-  args: { id: S.String, lease: S.String, session: S.Number },
-  messages: [Message.CompletedCommand],
-  execute: ({ id, lease, session }) =>
+);
+const FocusSearch = Command.make(
+  "FocusNativeSearch",
+  { args: { id: S.String, lease: S.String, session: S.Number } },
+  ({ id, lease, session }) =>
     Effect.promise(
       () =>
         new Promise<Extract<Message, { _tag: "CompletedCommand" }>>((resolve) => {
@@ -71,8 +71,8 @@ const FocusSearch = Command.define("FocusNativeSearch", {
           });
         }),
     ),
-});
-type Result = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
+);
+type Result = EditorUpdateResult<Model, Message>;
 const reject = (model: Model, reason: string): Result => ({
   model: { ...model, error: reason },
   outMessage: OutMessage.RejectedOperation({ reason }),
@@ -87,7 +87,7 @@ const sameVersion = (model: Model, expected: { uri: string; session: number; rev
 const request = (model: Model, values: Partial<Request> = {}): Result => ({
   model,
   commands: [
-    Apply({
+    Apply.make({
       id: model.id,
       request: {
         lease: model.lease,
@@ -209,14 +209,14 @@ const run = (model: Model, action: Action): Result => {
 };
 
 export const update = (model: Model, message: Message): Result =>
-  Message.match<Result>(message, {
+  Message.match(message, {
     Mounted: ({ lease, session }) => ({
       model:
         session === model.document.session
           ? validate({ ...model, lease, status: "Ready", composing: false, error: "" })
           : model,
     }),
-    FailedMount: ({ reason }) => ({ model: { ...model, status: "Failed", error: reason } }),
+    FailedMount: ({ reason }): Result => ({ model: { ...model, status: "Failed", error: reason } }),
     Edited: (event) => {
       if (!matches(model, event)) return { model };
       if (event.baseRevision !== model.document.revision)
@@ -483,7 +483,7 @@ export const update = (model: Model, message: Message): Result =>
     OpenSearch: ({ open }) => ({
       model: { ...model, search: { ...model.search, open } },
       commands: open
-        ? [FocusSearch({ id: model.id, lease: model.lease, session: model.document.session })]
+        ? [FocusSearch.make({ id: model.id, lease: model.lease, session: model.document.session })]
         : [],
     }),
     SearchQuery: ({ query }) => ({ model: { ...model, search: { ...model.search, query } } }),

@@ -46,12 +46,11 @@ export const packageDemoScreenshotScenarios = (
 
       const demos = await page
         .locator('[data-home-page="true"] a[aria-label^="@foldworks/"]')
-        .evaluateAll(
-          (links): ReadonlyArray<PackageDemo> =>
-            links.map((link) => ({
-              href: link.getAttribute("href") ?? "",
-              name: (link.getAttribute("aria-label") ?? "").split(":", 1)[0] ?? "",
-            })),
+        .evaluateAll((links): ReadonlyArray<PackageDemo> =>
+          links.map((link) => ({
+            href: link.getAttribute("href") ?? "",
+            name: (link.getAttribute("aria-label") ?? "").split(":", 1)[0] ?? "",
+          })),
         );
 
       expect(demos.map(({ name }) => name)).toEqual(expectedPackages);

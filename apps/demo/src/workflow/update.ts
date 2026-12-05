@@ -1,8 +1,7 @@
-import { Effect, Match as M, Option, Schema as S } from "effect";
-import { Command, File, Update } from "foldkit";
-import { modifyFields } from "foldkit/struct";
+import { Effect, Option, Schema as S } from "effect";
+import { Command, UiStruct } from "effect/ui";
+import { HtmlFiles } from "effect/ui/html";
 
-import { Dialog } from "@foldkit/ui";
 import { History } from "@foldworks/history";
 import { Workflow, applyReorder } from "@foldworks/workflow";
 
@@ -27,8 +26,14 @@ import { Message, OutMessage } from "./message";
 import { initialDocument, initialModel, type Model } from "./model";
 import { nodeTypes } from "./node-types";
 
-type UpdateReturn = Update.Return<Model, Message>;
-type ChildUpdateReturn = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
+type ChildUpdateReturn = UpdateReturn &
+  Readonly<{
+    outMessage?: OutMessage | undefined;
+  }>;
 type ImportResult = Extract<
   Message,
   {
@@ -36,140 +41,108 @@ type ImportResult = Extract<
   }
 >;
 
-const ExportDocument = Command.define("ExportWorkflowDocument", {
-  args: { filename: S.String, json: S.String },
-  messages: [Message.CompletedExportDocument],
-  execute: ({ filename, json }) =>
+const ExportDocument = Command.make(
+  "ExportWorkflowDocument",
+  { args: { filename: S.String, json: S.String } },
+  ({ filename, json }) =>
     Effect.sync(() => {
       downloadJson(filename, json);
       return Message.CompletedExportDocument();
     }),
-});
+);
 
-const ImportDocument = Command.define("ImportWorkflowDocument", {
-  args: {},
-  messages: [
-    Message.CompletedImportDocument,
-    Message.CancelledImportDocument,
-    Message.FailedImportDocument,
-  ],
-  execute: () =>
-    File.select(["application/json", ".json"]).pipe(
-      Effect.flatMap((selected): Effect.Effect<ImportResult> => {
-        if (Option.isNone(selected)) return Effect.succeed(Message.CancelledImportDocument());
-        return File.readAsText(selected.value).pipe(
-          Effect.map((json): ImportResult => Message.CompletedImportDocument({ json })),
-          Effect.catch(() =>
-            Effect.succeed<ImportResult>(
-              Message.FailedImportDocument({
-                reason: "The selected file could not be read.",
-              }),
-            ),
-          ),
-        );
-      }),
-    ),
-});
-
-const foldInspectorOutMessage = M.type<Dialog.OutMessage>().pipe(
-  M.withReturnType<Update.Step<Model, Message>>(),
-  M.tagsExhaustive({
-    Opened: () => (model) => ({ model }),
-    Closed: () => (model) => ({
-      model: modifyFields(model, { selectedNodeId: () => Option.none() }),
-    }),
+const ImportDocument = Command.make("ImportWorkflowDocument", {}, () =>
+  Effect.gen(function* () {
+    const filesService = yield* HtmlFiles.Files;
+    const { files } = yield* filesService.pick({ accept: ["application/json", ".json"] });
+    const selected = files[0];
+    if (selected === undefined) return Message.CancelledImportDocument();
+    return yield* HtmlFiles.readAsText(selected).pipe(
+      Effect.map((json): ImportResult => Message.CompletedImportDocument({ json })),
+      Effect.catch(() =>
+        Effect.succeed<ImportResult>(
+          Message.FailedImportDocument({
+            reason: "The selected file could not be read.",
+          }),
+        ),
+      ),
+    );
   }),
 );
 
-const readInspector = (model: Model) => Option.some(model.inspector);
-const writeInspector = (model: Model, inspector: Dialog.Model): Model =>
-  modifyFields(model, { inspector: () => inspector });
-const toInspectorMessage = (message: Dialog.Message): Message =>
-  Message.GotInspectorMessage({ message });
-
-const foldInspector = Update.foldChild({
-  update: Dialog.update,
-  read: readInspector,
-  write: writeInspector,
-  toParentMessage: toInspectorMessage,
-  foldOutMessage: foldInspectorOutMessage,
+const openInspector = (model: Model): UpdateReturn => ({
+  model: UiStruct.evolve(model, {
+    inspector: (inspector) => ({ ...inspector, isOpen: true }),
+  }),
 });
 
-const foldInspectorOpen = Update.foldChildStep({
-  update: Dialog.open,
-  read: readInspector,
-  write: writeInspector,
-  toParentMessage: toInspectorMessage,
-  foldOutMessage: foldInspectorOutMessage,
+const closeInspector = (model: Model): UpdateReturn => ({
+  model: UiStruct.evolve(model, {
+    inspector: (inspector) => ({ ...inspector, isOpen: false }),
+    selectedNodeId: () => Option.none(),
+  }),
 });
 
-const foldInspectorClose = Update.foldChildStep({
-  update: Dialog.close,
-  read: readInspector,
-  write: writeInspector,
-  toParentMessage: toInspectorMessage,
-  foldOutMessage: foldInspectorOutMessage,
-});
-
-const commitDrop =
-  (previousModel: Model, outMessage: Workflow.OutMessage): Update.Step<Model, Message> =>
-  (model) =>
-    Workflow.OutMessage.match<UpdateReturn>(outMessage, {
-      Cancelled: () => ({
-        model: modifyFields(model, {
-          announcement: () => "Drag cancelled. The workflow was not changed.",
-        }),
+const commitDrop = (
+  previousModel: Model,
+  outMessage: Workflow.OutMessage,
+  model: Model,
+): UpdateReturn =>
+  Workflow.OutMessage.match(outMessage, {
+    Cancelled: () => ({
+      model: UiStruct.evolve(model, {
+        announcement: () => "Drag cancelled. The workflow was not changed.",
       }),
-      Reordered: (reordered) => {
-        const result = applyReorder({
-          document: model.document,
-          reordered: Workflow.OutMessage.Reordered(reordered),
-          operations,
-          createFromPalette: (type) =>
-            isNodeKind(type) && nodeTypes[type].palette !== undefined
-              ? nodeTypes[type].create(`node-${model.nextId}`)
-              : undefined,
-        });
-        if (result === undefined) {
-          const node = findNode(previousModel.document, reordered.itemId);
-          return {
-            model: modifyFields(model, {
-              announcement: () =>
-                node === undefined
-                  ? "Choose a highlighted insertion point."
-                  : `${node.data.title} cannot be moved to that location.`,
-            }),
-          };
-        }
-        if (result._tag === "Inserted") {
-          return {
-            model: modifyFields(model, {
-              document: () => result.document,
-              nextId: (value) => value + 1,
-              revision: (value) => value + 1,
-              announcement: () => `${result.element.data.title} added to the workflow.`,
-            }),
-          };
-        }
-        const movedNode = findNode(model.document, result.elementId);
+    }),
+    Reordered: (reordered) => {
+      const result = applyReorder({
+        document: model.document,
+        reordered: Workflow.OutMessage.Reordered(reordered),
+        operations,
+        createFromPalette: (type) =>
+          isNodeKind(type) && nodeTypes[type].palette !== undefined
+            ? nodeTypes[type].create(`node-${model.nextId}`)
+            : undefined,
+      });
+      if (result === undefined) {
+        const node = findNode(previousModel.document, reordered.itemId);
         return {
-          model: modifyFields(model, {
-            document: () => result.document,
-            revision: (value) => value + 1,
-            announcement: () => `${movedNode?.data.title ?? "Node"} moved.`,
+          model: UiStruct.evolve(model, {
+            announcement: () =>
+              node === undefined
+                ? "Choose a highlighted insertion point."
+                : `${node.data.title} cannot be moved to that location.`,
           }),
         };
-      },
-    });
-
-const foldWorkflow = (previousModel: Model) =>
-  Update.foldChild({
-    update: Workflow.update,
-    read: (model: Model) => Option.some(model.workflow),
-    write: (model, workflow) => modifyFields(model, { workflow: () => workflow }),
-    toParentMessage: (message) => Message.GotWorkflowMessage({ message }),
-    foldOutMessage: (outMessage) => commitDrop(previousModel, outMessage),
+      }
+      if (result._tag === "Inserted") {
+        return {
+          model: UiStruct.evolve(model, {
+            document: () => result.document,
+            nextId: (value) => value + 1,
+            revision: (value) => value + 1,
+            announcement: () => `${result.element.data.title} added to the workflow.`,
+          }),
+        };
+      }
+      const movedNode = findNode(model.document, result.elementId);
+      return {
+        model: UiStruct.evolve(model, {
+          document: () => result.document,
+          revision: (value) => value + 1,
+          announcement: () => `${movedNode?.data.title ?? "Node"} moved.`,
+        }),
+      };
+    },
   });
+
+const foldWorkflow = (model: Model, workflowMessage: Workflow.Message): UpdateReturn => {
+  const result = Workflow.update(model.workflow, workflowMessage);
+  const next = UiStruct.evolve(model, { workflow: () => result.model });
+  return result.outMessage === undefined
+    ? { model: next }
+    : commitDrop(model, result.outMessage, next);
+};
 
 const updateSelectedNode = (
   model: Model,
@@ -183,7 +156,7 @@ const updateSelectedNode = (
       return document === undefined
         ? { model }
         : {
-            model: modifyFields(model, {
+            model: UiStruct.evolve(model, {
               document: () => document,
               revision: (value) => (shouldRebalance ? value + 1 : value),
             }),
@@ -214,14 +187,12 @@ const restoreFromHistory = (model: Model, direction: "Undo" | "Redo"): UpdateRet
   const keepsSelection =
     selectedNodeId !== undefined && findNode(step.value, selectedNodeId) !== undefined;
   return {
-    model: modifyFields(model, {
+    model: UiStruct.evolve(model, {
       document: () => step.value,
       workflowHistory: () => step.history,
       selectedNodeId: () => (keepsSelection ? model.selectedNodeId : Option.none()),
       inspector: () =>
-        keepsSelection
-          ? model.inspector
-          : Dialog.init({ id: model.inspector.id, isAnimated: true }),
+        keepsSelection ? model.inspector : { id: model.inspector.id, isOpen: false },
       nextId: () => nextWorkflowId(step.value),
       revision: (value) => value + 1,
       announcement: () => `${direction} completed for the workflow.`,
@@ -230,36 +201,36 @@ const restoreFromHistory = (model: Model, direction: "Undo" | "Redo"): UpdateRet
 };
 
 const updateCore = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     CompletedExportDocument: () => ({
-      model: modifyFields(model, { announcement: () => "Workflow JSON exported." }),
+      model: UiStruct.evolve(model, { announcement: () => "Workflow JSON exported." }),
     }),
     CancelledImportDocument: () => ({ model }),
     FailedImportDocument: ({ reason }) => ({
-      model: modifyFields(model, { announcement: () => reason }),
+      model: UiStruct.evolve(model, { announcement: () => reason }),
     }),
     ClickedUndo: () => restoreFromHistory(model, "Undo"),
     ClickedRedo: () => restoreFromHistory(model, "Redo"),
     ClickedExportDocument: () => ({
       model,
       commands: [
-        ExportDocument({
+        ExportDocument.make({
           filename: "candidate-workflow.workflow.json",
           json: serializeWorkflowExport(model.document),
         }),
       ],
     }),
-    ClickedImportDocument: () => ({ model, commands: [ImportDocument({})] }),
+    ClickedImportDocument: () => ({ model, commands: [ImportDocument.make()] }),
     CompletedImportDocument: ({ json }) => {
       const document = parseWorkflowExport(json);
       return document === undefined
         ? {
-            model: modifyFields(model, {
+            model: UiStruct.evolve(model, {
               announcement: () => "That file is not a valid workflow export.",
             }),
           }
         : {
-            model: modifyFields(model, {
+            model: UiStruct.evolve(model, {
               document: () => document,
               workflow: (workflow) =>
                 Workflow.init({
@@ -268,31 +239,30 @@ const updateCore = (model: Model, message: Message): UpdateReturn =>
                   activationThreshold: workflow.activationThreshold,
                 }),
               selectedNodeId: () => Option.none(),
-              inspector: () => Dialog.init({ id: model.inspector.id, isAnimated: true }),
+              inspector: () => ({ id: model.inspector.id, isOpen: false }),
               nextId: () => nextWorkflowId(document),
               revision: (value) => value + 1,
               announcement: () => "Workflow imported.",
             }),
           };
     },
-    GotWorkflowMessage: ({ message: workflowMessage }) =>
-      foldWorkflow(model)(model, workflowMessage),
+    GotWorkflowMessage: ({ message: workflowMessage }) => foldWorkflow(model, workflowMessage),
     SelectedOrientation: () => ({ model }),
-    GotInspectorMessage: ({ message: inspectorMessage }) => foldInspector(model, inspectorMessage),
+    ClosedInspector: () => closeInspector(model),
     ClickedNode: ({ nodeId }) => {
-      const selected = modifyFields(model, {
+      const selected = UiStruct.evolve(model, {
         selectedNodeId: () => Option.some(nodeId),
         workflowHistory: (history) => History.breakCoalescing(history),
       });
-      return foldInspectorOpen(selected);
+      return openInspector(selected);
     },
     ClickedQuickAdd: ({ locationId }) => {
       const location = dropLocationFromTarget(locationId);
       if (location === undefined) return { model };
       const inserted = insertNewNode(model.document, location, "action", model.nextId);
       if (inserted === undefined) return { model };
-      return foldInspectorOpen(
-        modifyFields(model, {
+      return openInspector(
+        UiStruct.evolve(model, {
           document: () => inserted.document,
           selectedNodeId: () => Option.some(inserted.node.id),
           nextId: (value) => value + 1,
@@ -334,13 +304,13 @@ const updateCore = (model: Model, message: Message): UpdateReturn =>
           const document = deleteNode(model.document, nodeId);
           if (document === undefined) {
             return {
-              model: modifyFields(model, {
+              model: UiStruct.evolve(model, {
                 announcement: () => "This structural node cannot be deleted.",
               }),
             };
           }
-          return foldInspectorClose(
-            modifyFields(model, {
+          return closeInspector(
+            UiStruct.evolve(model, {
               document: () => document,
               revision: (value) => value + 1,
               announcement: () => `${selected?.data.title ?? "Node"} deleted.`,
@@ -349,13 +319,13 @@ const updateCore = (model: Model, message: Message): UpdateReturn =>
         },
       }),
     ClickedReset: () => {
-      const reset = modifyFields(model, {
+      const reset = UiStruct.evolve(model, {
         document: () => initialDocument,
         nextId: () => initialModel.nextId,
         revision: (value) => value + 1,
         announcement: () => "Workflow reset to the example.",
       });
-      return model.inspector.isOpen ? foldInspectorClose(reset) : { model: reset };
+      return model.inspector.isOpen ? closeInspector(reset) : { model: reset };
     },
   });
 
@@ -365,7 +335,7 @@ export const setOrientation = (
 ): Model =>
   model.workflow.orientation === orientation
     ? model
-    : modifyFields(model, {
+    : UiStruct.evolve(model, {
         workflow: (workflow) =>
           Workflow.init({
             id: workflow.id,
@@ -391,7 +361,7 @@ export const update = (model: Model, message: Message): ChildUpdateReturn => {
   const key = coalescingKey(model, message);
   return {
     ...result,
-    model: modifyFields(result.model, {
+    model: UiStruct.evolve(result.model, {
       workflowHistory: () =>
         traversedHistory
           ? result.model.workflowHistory

@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
-import { decodeDocument } from "@foldkit/markdown";
+import { Markdown } from "effect/ui/html";
 import { analyzeModule, generateCatalog } from "../../docs/generate";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -84,7 +84,9 @@ export type Result = Readonly<{ model: Model }>;
       const [result] = await generateCatalog(fixture);
       expect(result?.modules.map((module) => module.id)).toEqual(["child", "extra", "index"]);
       expect(result?.entrypoints).toEqual(["@foldworks/example", "@foldworks/example/extra"]);
-      expect(decodeDocument(JSON.parse(JSON.stringify(result?.readme))).blocks).toHaveLength(2);
+      expect(
+        Markdown.decodeDocument(JSON.parse(JSON.stringify(result?.readme))).blocks,
+      ).toHaveLength(2);
     } finally {
       await rm(fixture, { recursive: true, force: true });
     }
@@ -99,7 +101,7 @@ export type Result = Readonly<{ model: Model }>;
     );
     for (const pkg of catalog) {
       expect(pkg.modules.length).toBeGreaterThan(0);
-      expect(() => decodeDocument(JSON.parse(JSON.stringify(pkg.readme)))).not.toThrow();
+      expect(() => Markdown.decodeDocument(JSON.parse(JSON.stringify(pkg.readme)))).not.toThrow();
     }
   });
 });

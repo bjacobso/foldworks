@@ -1,10 +1,10 @@
 import { Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
 import { PdfViewer } from "@foldworks/pdf-viewer";
-import { defineMessageUnion } from "foldkit/message";
 
 import { StatusFilter } from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   GotViewerMessage: { message: PdfViewer.Message },
   RequestedSample: {},
   FailedGenerateSample: { reason: S.String },

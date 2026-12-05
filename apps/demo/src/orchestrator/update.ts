@@ -1,5 +1,5 @@
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Update } from "foldkit";
+import { Effect, Schema as S } from "effect";
+import { Command } from "effect/ui";
 import { Agent } from "@foldworks/agent";
 import { Outliner, find, item, updateItem } from "@foldworks/outliner";
 import { Completion } from "@foldworks/text-intelligence";
@@ -8,28 +8,31 @@ import { contextFor, dateInputFor, documentOf, newThread, STORAGE_KEY, type Mode
 import { Message } from "./message";
 import { nextEvent } from "./scenario";
 
-type Return = Update.Return<Model, Message>;
+type Return = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
 
-const Save = Command.define("SaveOutlineWorkspace", {
-  args: { json: S.String },
-  messages: [Message.CompletedSave],
-  execute: ({ json }) =>
-    Effect.sync(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, json);
-        return Message.CompletedSave({ succeeded: true });
-      } catch {
-        return Message.CompletedSave({ succeeded: false });
-      }
-    }),
-});
+const Save = Command.make("SaveOutlineWorkspace", { args: { json: S.String } }, ({ json }) =>
+  Effect.sync(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, json);
+      return Message.CompletedSave({ succeeded: true });
+    } catch {
+      return Message.CompletedSave({ succeeded: false });
+    }
+  }),
+);
 
-const foldOutline = Update.foldChild({
-  update: Outliner.update,
-  read: (model: Model) => Option.some(model.outline),
-  write: (model, outline) => ({ ...model, outline }),
-  toParentMessage: (message) => Message.GotOutlineMessage({ message }),
-});
+const foldOutline = (model: Model, message: Outliner.Message): Return => {
+  const result = Outliner.update(model.outline, message);
+  return {
+    model: { ...model, outline: result.model },
+    commands: (result.commands ?? []).map((command) =>
+      Command.map(command, (child) => Message.GotOutlineMessage({ message: child })),
+    ),
+  };
+};
 
 const attach = (model: Model, id: string): Model => {
   const node = find(model.outline.items, id);
@@ -46,16 +49,16 @@ const attach = (model: Model, id: string): Model => {
 const threadMessage = (model: Model, id: string, message: Agent.Message): Return => {
   const before = model.threads[id];
   if (!before || !find(model.outline.items, id)) return { model };
-  const fold = Update.foldChild({
-    update: Agent.update,
-    read: (parent: Model) => Option.some(parent.threads[id]!.agent),
-    write: (parent, agent) => ({
-      ...parent,
-      threads: { ...parent.threads, [id]: { ...parent.threads[id]!, agent } },
-    }),
-    toParentMessage: (child) => Message.GotThreadMessage({ id, message: child }),
-  });
-  const result = fold(model, message);
+  const agentResult = Agent.update(before.agent, message);
+  const result: Return = {
+    model: {
+      ...model,
+      threads: { ...model.threads, [id]: { ...before, agent: agentResult.model } },
+    },
+    commands: (agentResult.commands ?? []).map((command) =>
+      Command.map(command, (child) => Message.GotThreadMessage({ id, message: child })),
+    ),
+  };
   let thread = result.model.threads[id]!;
   if (
     thread.agent.runState._tag === "Streaming" &&
@@ -178,7 +181,7 @@ const outlineMessage = (model: Model, message: Outliner.Message): Return => {
 };
 
 const reduce = (model: Model, message: Message): Return =>
-  Message.match<Return>(message, {
+  Message.match(message, {
     GotOutlineMessage: ({ message }) => outlineMessage(model, message),
     GotThreadMessage: ({ id, message }) => threadMessage(model, id, message),
     OpenedNode: ({ id }) => ({
@@ -232,25 +235,24 @@ const reduce = (model: Model, message: Message): Return =>
     ChangedDetailView: ({ value }) => ({ model: { ...model, detailView: value } }),
     GotDueDateMessage: ({ id, message }) => {
       if (!find(model.outline.items, id)) return { model };
-      const fold = Update.foldChild({
-        update: (date: DateInput.Model, child: DateInput.Message) =>
-          DateInput.update(date, child, {
-            value: DateInput.iso.parse(model.dates[id] ?? "") ?? null,
-          }),
-        read: (parent: Model) =>
-          Option.some(parent.dateInputs[id] ?? dateInputFor(id, parent.dates[id])),
-        write: (parent, date) => ({ ...parent, dateInputs: { ...parent.dateInputs, [id]: date } }),
-        toParentMessage: (child) => Message.GotDueDateMessage({ id, message: child }),
-        foldOutMessage:
-          (out: DateInput.OutMessage) =>
-          (parent: Model): Return => ({
-            model: {
-              ...parent,
-              dates: { ...parent.dates, [id]: out.value ? DateInput.iso.format(out.value) : "" },
-            },
-          }),
+      const current = model.dateInputs[id] ?? dateInputFor(id, model.dates[id]);
+      const result = DateInput.update(current, message, {
+        value: DateInput.iso.parse(model.dates[id] ?? "") ?? null,
       });
-      return fold(model, message);
+      const nextDates =
+        result.outMessage === undefined
+          ? model.dates
+          : {
+              ...model.dates,
+              [id]: result.outMessage.value ? DateInput.iso.format(result.outMessage.value) : "",
+            };
+      return {
+        model: {
+          ...model,
+          dateInputs: { ...model.dateInputs, [id]: result.model },
+          dates: nextDates,
+        },
+      };
     },
     PromotedResult: ({ id }) => {
       const thread = model.threads[id];
@@ -282,7 +284,7 @@ const reduce = (model: Model, message: Message): Return =>
     },
     ToggledFoldedViews: () => ({ model: { ...model, showFoldedViews: !model.showFoldedViews } }),
     CompletedSave: ({ succeeded }) => ({
-      model: { ...model, saveState: succeeded ? "Saved" : "Error" },
+      model: { ...model, saveState: succeeded ? ("Saved" as const) : ("Error" as const) },
     }),
   });
 
@@ -294,7 +296,10 @@ export const update = (model: Model, message: Message): Return => {
     model.dates !== next.dates
     ? {
         ...result,
-        commands: [...(result.commands ?? []), Save({ json: JSON.stringify(documentOf(next)) })],
+        commands: [
+          ...(result.commands ?? []),
+          Save.make({ json: JSON.stringify(documentOf(next)) }),
+        ],
       }
     : result;
 };

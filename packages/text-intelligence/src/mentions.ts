@@ -1,5 +1,6 @@
 import { Schema as S } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import * as Completion from "./completion";
 import type { CompletionItem, Diagnostic, SemanticToken, TextRange } from "./vocabulary";
 
@@ -161,11 +162,13 @@ export const describe = (
   };
 };
 /** Optional shared content for the existing HoverPopup, with host-provided text. */
-export const descriptionView = <Message>(description: Description, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [h.Class("fw-reference-card")],
-    [h.strong([], [description.title]), h.span([], [description.detail])],
-  );
+export const descriptionView = <Message>(
+  description: Description,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .class("fw-reference-card")
+    .children(h.strong.children(description.title), h.span.children(description.detail));
 
 /**
  * Conservative exclusions for raw Markdown. AST-aware hosts should supply their

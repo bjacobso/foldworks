@@ -1,12 +1,12 @@
 import { Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
 import { DataGrid } from "@foldworks/data-grid";
 import { ValueTree } from "@foldworks/ui";
-import { defineMessageUnion } from "foldkit/message";
 
 import { Snapshot } from "./domain";
 import { Panel } from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   CompletedFocus: {},
   GotGridMessage: { message: DataGrid.Message },
   GotRecordMessage: { message: ValueTree.Message },

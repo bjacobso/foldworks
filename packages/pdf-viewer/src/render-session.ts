@@ -1,5 +1,5 @@
 import { Effect, Queue, Schema as S, Stream } from "effect";
-import { Mount } from "foldkit";
+import { Mount } from "effect/ui";
 import type { PDFPageProxy, TextLayer as PdfJsTextLayer } from "pdfjs-dist";
 import {
   base64ToBytes,
@@ -13,27 +13,22 @@ import {
 import { Message } from "./viewer-message";
 
 /** A mounted document owns one worker, the render queue, and optional native text layers. */
-export const RenderVisiblePages = Mount.defineStream("RenderVisiblePdfPages", {
-  args: {
-    revision: S.Number,
-    bytesBase64: S.String,
-    scale: S.Number,
-    maxCachedPages: S.Number,
-    selectableText: S.Boolean,
+export const RenderVisiblePages = Mount.makeStream(
+  "RenderVisiblePdfPages",
+  {
+    args: {
+      revision: S.Number,
+      bytesBase64: S.String,
+      scale: S.Number,
+      maxCachedPages: S.Number,
+      selectableText: S.Boolean,
+    },
   },
-  messages: [
-    Message.StartedRenderSession,
-    Message.FailedRenderSession,
-    Message.ChangedVisiblePages,
-    Message.CompletedRenderPage,
-    Message.FailedRenderPage,
-    Message.SelectedText,
-  ],
-  execute: ({ element, revision, bytesBase64, scale, maxCachedPages, selectableText }) =>
-    Stream.callback((output) =>
+  (element: HTMLElement, { revision, bytesBase64, scale, maxCachedPages, selectableText }) =>
+    Stream.callback<Message>((output) =>
       Effect.gen(function* () {
         const requests = yield* Queue.sliding<void>(1);
-        const root = element as HTMLElement;
+        const root = element;
         const scroller = root.parentElement!;
         const inFlight = new Set<number>();
         const resources = new Map<number, { page: PDFPageProxy; layer?: PdfJsTextLayer }>();
@@ -263,4 +258,4 @@ export const RenderVisiblePages = Mount.defineStream("RenderVisiblePdfPages", {
         );
       }),
     ),
-});
+);

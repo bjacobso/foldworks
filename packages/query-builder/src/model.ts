@@ -1,8 +1,13 @@
 import { Schema as S } from "effect";
-import { DragAndDrop } from "@foldkit/ui";
 
+import * as DragAndDrop from "./interaction";
 import { DEFAULT_ACTIVATION_THRESHOLD } from "./interaction";
-import { QueryGroup, createEmptyQuery, findNode, type QueryGroup as QueryGroupValue } from "./query";
+import {
+  QueryGroup,
+  createEmptyQuery,
+  findNode,
+  type QueryGroup as QueryGroupValue,
+} from "./query";
 
 export const Model = S.Struct({
   id: S.String,
@@ -23,7 +28,8 @@ export const nextAvailableId = (query: QueryGroupValue, start: number): number =
   while (
     findNode(query, `rule-${candidate}`) !== undefined ||
     findNode(query, `group-${candidate}`) !== undefined
-  ) candidate += 1;
+  )
+    candidate += 1;
   return candidate;
 };
 

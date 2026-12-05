@@ -1,5 +1,5 @@
 import { Effect, Option } from "effect";
-import { Command, Update } from "foldkit";
+import { Command } from "effect/ui";
 import { DataGrid } from "@foldworks/data-grid";
 import { ValueTree } from "@foldworks/ui";
 
@@ -8,25 +8,27 @@ import { Message } from "./message";
 import { initRecord, type Model } from "./model";
 import { loadMore, recordNodes } from "./record";
 
-const FocusInspector = Command.define("FocusWorkerInspector", {
-  args: {},
-  messages: [Message.CompletedFocus],
-  execute: () =>
-    Effect.promise(
-      () =>
-        new Promise<ReturnType<typeof Message.CompletedFocus>>((resolve) => {
-          requestAnimationFrame(() => {
-            document.getElementById("worker-inspector-heading")?.focus({ preventScroll: true });
-            resolve(Message.CompletedFocus());
-          });
-        }),
-    ),
-});
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
 
-const Commit = Command.define("CommitWorkerProposal", {
-  args: { proposal: Proposal },
-  messages: [Message.CompletedApply],
-  execute: ({ proposal }) =>
+const FocusInspector = Command.make("FocusWorkerInspector", {}, () =>
+  Effect.promise(
+    () =>
+      new Promise<ReturnType<typeof Message.CompletedFocus>>((resolve) => {
+        requestAnimationFrame(() => {
+          document.getElementById("worker-inspector-heading")?.focus({ preventScroll: true });
+          resolve(Message.CompletedFocus());
+        });
+      }),
+  ),
+);
+
+const Commit = Command.make(
+  "CommitWorkerProposal",
+  { args: { proposal: Proposal } },
+  ({ proposal }) =>
     Effect.promise(async () => {
       try {
         return Message.CompletedApply({
@@ -41,37 +43,39 @@ const Commit = Command.define("CommitWorkerProposal", {
         });
       }
     }),
-});
+);
 
-const foldGrid = Update.foldChild({
-  update: DataGrid.update,
-  read: (model: Model) => Option.some(model.grid),
-  write: (model, grid) => ({ ...model, grid }),
-  toParentMessage: (message) => Message.GotGridMessage({ message }),
-  // This grid is read-only; workbench proposals use their own application commands.
-  foldOutMessage: (_message: DataGrid.OutMessage) => (model: Model) => ({ model }),
-});
+// This grid is read-only; workbench proposals use their own application commands.
+const foldGrid = (model: Model, childMessage: DataGrid.Message): UpdateReturn => {
+  const result = DataGrid.update(model.grid, childMessage);
+  return {
+    model: { ...model, grid: result.model },
+    commands: result.commands?.map((command) =>
+      Command.map(command, (message) => Message.GotGridMessage({ message })),
+    ),
+  };
+};
 
-const foldRecord = (model: Model, message: ValueTree.Message) =>
-  Update.foldChild({
-    update: (record: ValueTree.Model, event: ValueTree.Message) =>
-      ValueTree.update(record, event, { nodes: recordNodes(model) }),
-    read: (parent: Model) => Option.some(parent.record),
-    write: (parent, record) => ({ ...parent, record }),
-    toParentMessage: (event) => Message.GotRecordMessage({ message: event }),
-    // The record is read where it lives; a request only widens what has loaded.
-    foldOutMessage: (event: ValueTree.OutMessage) => (parent: Model) => ({
-      model: { ...parent, loaded: loadMore(parent.loaded, event) },
-    }),
-  })(model, message);
+const foldRecord = (model: Model, childMessage: ValueTree.Message): UpdateReturn => {
+  const result = ValueTree.update(model.record, childMessage, { nodes: recordNodes(model) });
+  // The record is read where it lives; a request only widens what has loaded.
+  const loaded =
+    result.outMessage === undefined ? model.loaded : loadMore(model.loaded, result.outMessage);
+  return {
+    model: { ...model, record: result.model, loaded },
+    commands: result.commands?.map((command) =>
+      Command.map(command, (message) => Message.GotRecordMessage({ message })),
+    ),
+  };
+};
 
-export const update = (model: Model, message: Message): Update.Return<Model, Message> => {
+export const update = (model: Model, message: Message): UpdateReturn => {
   const worker = model.snapshot.workers.find((item) => item.id === model.selectedId);
   const proposal = Option.getOrUndefined(model.proposal);
-  const result = Message.match<Update.Return<Model, Message>>(message, {
+  const result: UpdateReturn = Message.match(message, {
     CompletedFocus: () => ({ model }),
-    GotGridMessage: ({ message }) => foldGrid(model, message),
-    GotRecordMessage: ({ message }) => foldRecord(model, message),
+    GotGridMessage: ({ message: gridMessage }) => foldGrid(model, gridMessage),
+    GotRecordMessage: ({ message: recordMessage }) => foldRecord(model, recordMessage),
     SelectedWorker: ({ id, panel }) =>
       model.applying ||
       proposal !== undefined ||
@@ -91,31 +95,30 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         ? { model }
         : { model: { ...model, panel, error: "" } },
     ChangedState: ({ value }) => {
-      if (
-        model.applying ||
-        model.panel !== "Edit" ||
-        model.storageError ||
-        !worker ||
-        (value !== "NY" && value !== "CA" && value !== "TX")
-      )
+      if (model.applying || model.panel !== "Edit" || model.storageError || !worker) {
         return { model };
+      }
+      if (value !== "NY" && value !== "CA" && value !== "TX") {
+        return { model };
+      }
+      const nextProposal: Option.Option<Proposal> =
+        value === worker.state
+          ? Option.none()
+          : Option.some({
+              workerId: worker.id,
+              basis: model.snapshot.revision,
+              before: worker.state,
+              after: value,
+            });
       return {
         model: {
           ...model,
           error: "",
-          proposal:
-            value === worker.state
-              ? Option.none()
-              : Option.some({
-                  workerId: worker.id,
-                  basis: model.snapshot.revision,
-                  before: worker.state,
-                  after: value,
-                }),
+          proposal: nextProposal,
         },
       };
     },
-    Previewed: () =>
+    Previewed: (): UpdateReturn =>
       !proposal || model.panel !== "Edit" || model.applying
         ? { model }
         : {
@@ -125,7 +128,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
               announcement: "Preview ready. No changes have been applied.",
             },
           },
-    Discarded: () =>
+    Discarded: (): UpdateReturn =>
       model.applying
         ? { model }
         : {
@@ -142,17 +145,17 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         ? { model }
         : {
             model: { ...model, applying: true, error: "", announcement: "Applying change…" },
-            commands: [Commit({ proposal })],
+            commands: [Commit.make({ proposal })],
           },
-    CompletedApply: ({ snapshot, error }) =>
+    CompletedApply: ({ snapshot, error }): UpdateReturn =>
       !model.applying
         ? { model }
         : Option.match(snapshot, {
             onNone: () => ({ model: { ...model, applying: false, error, announcement: error } }),
-            onSome: (snapshot) => ({
+            onSome: (nextSnapshot) => ({
               model: {
                 ...model,
-                snapshot,
+                snapshot: nextSnapshot,
                 applying: false,
                 proposal: Option.none(),
                 panel: "History",
@@ -164,6 +167,6 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
           }),
   });
   return result.model.panel !== model.panel || result.model.selectedId !== model.selectedId
-    ? { ...result, commands: [...(result.commands ?? []), FocusInspector({})] }
+    ? { ...result, commands: [...(result.commands ?? []), FocusInspector.make()] }
     : result;
 };

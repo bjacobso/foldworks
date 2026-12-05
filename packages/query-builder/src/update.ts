@@ -1,46 +1,36 @@
-import { Option } from "effect";
-import { Update } from "foldkit";
-import { modifyFields } from "foldkit/struct";
-import { DragAndDrop } from "@foldkit/ui";
-
+import * as DragAndDrop from "./interaction";
 import { applyNodeReorder } from "./interaction";
 import { Message } from "./message";
 import type { Model } from "./model";
 import { nextAvailableId } from "./model";
 import { appendNode, findNode, mapNode, removeNode } from "./query";
 
-type UpdateReturn = Update.Return<Model, Message>;
+export type UpdateReturn = Readonly<{ model: Model }>;
 
-const commitDrop =
-  (outMessage: DragAndDrop.OutMessage): Update.Step<Model, Message> =>
-  (model) =>
-    DragAndDrop.OutMessage.match<UpdateReturn>(outMessage, {
-      Cancelled: () => ({ model }),
-      Reordered: (reordered) => {
-        const query = applyNodeReorder({
-          query: model.query,
-          reordered: DragAndDrop.OutMessage.Reordered(reordered),
-        });
-        return query === undefined || query === model.query
-          ? { model }
-          : { model: { ...model, query } };
-      },
-    });
-
-const foldInteraction = Update.foldChild({
-  update: DragAndDrop.update,
-  read: (model: Model) => Option.some(model.interaction),
-  write: (model, interaction) => modifyFields(model, { interaction: () => interaction }),
-  toParentMessage: (message) => Message.GotInteractionMessage({ message }),
-  foldOutMessage: commitDrop,
-});
+const updateInteraction = (model: Model, interactionMessage: DragAndDrop.Message): UpdateReturn => {
+  const result = DragAndDrop.update(model.interaction, interactionMessage);
+  const next: Model = { ...model, interaction: result.model };
+  if (result.outMessage === undefined) return { model: next };
+  return DragAndDrop.OutMessage.match(result.outMessage, {
+    Cancelled: (): UpdateReturn => ({ model: next }),
+    Reordered: (reordered): UpdateReturn => {
+      const query = applyNodeReorder({
+        query: next.query,
+        reordered: DragAndDrop.OutMessage.Reordered(reordered),
+      });
+      return query === undefined || query === next.query
+        ? { model: next }
+        : { model: { ...next, query } };
+    },
+  });
+};
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
-    GotInteractionMessage: ({ message: interactionMessage }) =>
-      foldInteraction(model, interactionMessage),
-    CompletedGhostPortal: () => ({ model }),
-    AddedRule: ({ groupId, attributeId, operatorId, value }) => {
+  Message.match(message, {
+    GotInteractionMessage: ({ message: interactionMessage }): UpdateReturn =>
+      updateInteraction(model, interactionMessage),
+    CompletedGhostPortal: (): UpdateReturn => ({ model }),
+    AddedRule: ({ groupId, attributeId, operatorId, value }): UpdateReturn => {
       const id = `rule-${model.nextId}`;
       const query = appendNode(model.query, groupId, {
         _tag: "Rule",
@@ -53,7 +43,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         ? { model }
         : { model: { ...model, query, nextId: nextAvailableId(query, model.nextId + 1) } };
     },
-    AddedGroup: ({ groupId }) => {
+    AddedGroup: ({ groupId }): UpdateReturn => {
       const id = `group-${model.nextId}`;
       const query = appendNode(model.query, groupId, {
         _tag: "Group",
@@ -65,11 +55,11 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         ? { model }
         : { model: { ...model, query, nextId: nextAvailableId(query, model.nextId + 1) } };
     },
-    RemovedNode: ({ nodeId }) => {
+    RemovedNode: ({ nodeId }): UpdateReturn => {
       const query = removeNode(model.query, nodeId);
       return query === undefined ? { model } : { model: { ...model, query } };
     },
-    ChangedCombinator: ({ groupId, combinator }) => {
+    ChangedCombinator: ({ groupId, combinator }): UpdateReturn => {
       const node = findNode(model.query, groupId);
       return node?._tag !== "Group"
         ? { model }
@@ -82,7 +72,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
             },
           };
     },
-    ChangedAttribute: ({ ruleId, attributeId, operatorId, value }) => {
+    ChangedAttribute: ({ ruleId, attributeId, operatorId, value }): UpdateReturn => {
       const node = findNode(model.query, ruleId);
       return node?._tag !== "Rule"
         ? { model }
@@ -97,7 +87,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
             },
           };
     },
-    ChangedOperator: ({ ruleId, operatorId }) => {
+    ChangedOperator: ({ ruleId, operatorId }): UpdateReturn => {
       const node = findNode(model.query, ruleId);
       return node?._tag !== "Rule"
         ? { model }
@@ -110,7 +100,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
             },
           };
     },
-    ChangedValue: ({ ruleId, value }) => {
+    ChangedValue: ({ ruleId, value }): UpdateReturn => {
       const node = findNode(model.query, ruleId);
       return node?._tag !== "Rule"
         ? { model }

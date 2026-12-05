@@ -197,7 +197,7 @@ synchronous service answers in the same update; an asynchronous one answers when
 its result arrives.
 
 - **Highlighting.** `Operation.SetSemanticTokens({ uri, session, revision,
-tokens })` paints `{ from, to, kind }` ranges over the built-in lexer, as
+  tokens })` paints `{ from, to, kind }` ranges over the built-in lexer, as
   `data-kind` on `.native-token--semantic`. Common kinds such as `keyword`,
   `string`, `number`, `comment`, `type`, `function`, and `property` follow the
   editor's palette; style others in the host. Later edits shift tokens along

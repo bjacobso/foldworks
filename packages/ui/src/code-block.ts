@@ -1,12 +1,13 @@
 import { Check, Copy } from "@lucide/icons";
 import { Effect } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-import { rootAttrs, slotAttrs, type StyledConfig, type WithSlotProps } from "./catalog.shared";
+import { applyRoot, applySlot, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 import { codeBlockStyles as styles } from "./details.styles";
 import * as Icon from "./icon";
 import { contentStyles } from "./primitive.styles";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx } from "./sx";
 
 /** Token kinds match `@foldworks/code-editor`'s lexer, so its `highlight` export plugs in directly. */
 export type TokenKind =
@@ -79,111 +80,108 @@ export const writeClipboard = (text: string): Effect.Effect<boolean> =>
         ),
   );
 
-const tokenView = <Message>(token: Token, h: HtmlBuilder<Message>): Html | string => {
+const tokenView = <Message>(token: Token, h: Html.H<Message>): View.Input<Message> => {
   const style = kindStyles[token.kind ?? "plain"];
-  return style === undefined ? token.text : h.span(sxAttrs(h, style), [token.text]);
+  return style === undefined ? token.text : h.span.pipe(applySx(style)).children(token.text);
 };
 
 const copyButton = <Message>(
   copy: Copy<Message>,
   config: ViewConfig<Message>,
   isFloating: boolean,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const isCopied = copy.isCopied === true;
   const label = isCopied ? (copy.copiedLabel ?? "Copied") : (copy.label ?? "Copy");
-  return h.button(
-    [
-      ...slotAttrs(config.slotProps?.copy, h, styles.copy, isFloating && styles.copyFloating),
-      h.Type("button"),
-      h.OnClick(copy.onCopy),
-      h.AriaLabel(isCopied ? label : `${label} ${config.title ?? "code"}`),
-    ],
-    [Icon.view({ icon: isCopied ? Check : Copy, size: 14 }, h), label],
-  );
+  return h.button
+    .pipe(applySlot(config.slotProps?.copy, styles.copy, isFloating && styles.copyFloating))
+    .attr("type", "button")
+    .on("click", copy.onCopy)
+    .attr("aria-label", isCopied ? label : `${label} ${config.title ?? "code"}`)
+    .children(Icon.view({ icon: isCopied ? Check : Copy, size: 14 }, h), label);
 };
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const code = normalize(config.code);
   const lines =
     config.highlight === undefined ? plainLines(code) : config.highlight(code, config.language);
   const heading = config.title ?? (config.copy === undefined ? undefined : config.language);
   const hasHeader = heading !== undefined;
   const numberWidth = `${String(lines.length).length}ch`;
-  const children =
+  const children: ReadonlyArray<View.Input<Message>> =
     config.lineNumbers === true || config.highlight !== undefined
       ? lines.map((line, index) =>
-          h.span(sxAttrs(h, styles.line), [
+          h.span.pipe(applySx(styles.line)).children(
             ...(config.lineNumbers === true
               ? [
-                  h.span(
-                    [
-                      ...sxAttrs(h, styles.lineNumber),
-                      h.Style({ minWidth: numberWidth }),
-                      h.AriaHidden(true),
-                    ],
-                    [String(index + 1)],
-                  ),
+                  appendInlineStyle(h.span.pipe(applySx(styles.lineNumber)), {
+                    minWidth: numberWidth,
+                  })
+                    .attr("aria-hidden", "true")
+                    .children(String(index + 1)),
                 ]
               : []),
             ...line.map((token) => tokenView(token, h)),
-          ]),
+          ),
         )
       : [code];
-  return h.div(
-    [
-      ...rootAttrs(config, h, styles.root),
-      ...(config.language === undefined ? [] : [h.DataAttribute("language", config.language)]),
-    ],
-    [
-      ...(hasHeader
-        ? [
-            h.div(slotAttrs(config.slotProps?.header, h, styles.header), [
-              h.span(slotAttrs(config.slotProps?.title, h, styles.title), [heading]),
+
+  let root = h.div.pipe(applyRoot(config, styles.root));
+  if (config.language !== undefined) {
+    root = root.attr("data-language", config.language);
+  }
+
+  let viewport = h.div.pipe(
+    applySlot(
+      config.slotProps?.viewport,
+      styles.viewport,
+      config.maxHeight !== undefined && styles.viewportFocusable,
+    ),
+  );
+  if (config.maxHeight !== undefined) {
+    viewport = appendInlineStyle(viewport, { maxHeight: config.maxHeight })
+      .attr("role", "region")
+      .attr("aria-label", config.ariaLabel ?? config.title ?? "Code")
+      .attr("tabindex", "0");
+  }
+
+  return root.children(
+    ...(hasHeader
+      ? [
+          h.div
+            .pipe(applySlot(config.slotProps?.header, styles.header))
+            .children(
+              h.span.pipe(applySlot(config.slotProps?.title, styles.title)).children(heading),
               ...(config.copy === undefined ? [] : [copyButton(config.copy, config, false, h)]),
-            ]),
-          ]
-        : config.copy === undefined
-          ? []
-          : [copyButton(config.copy, config, true, h)]),
-      h.div(
-        [
-          ...slotAttrs(
-            config.slotProps?.viewport,
-            h,
-            styles.viewport,
-            config.maxHeight !== undefined && styles.viewportFocusable,
-          ),
-          ...(config.maxHeight === undefined
-            ? []
-            : [
-                h.Style({ maxHeight: config.maxHeight }),
-                h.Role("region"),
-                h.AriaLabel(config.ariaLabel ?? config.title ?? "Code"),
-                h.Tabindex(0),
-              ]),
-        ],
-        [
-          h.pre(
-            slotAttrs(
-              config.slotProps?.pre,
-              h,
-              styles.pre,
-              config.wrap === true && styles.wrap,
-              !hasHeader && config.copy !== undefined && styles.preFloatingCopy,
             ),
-            [h.code(slotAttrs(config.slotProps?.code, h, styles.code), children)],
-          ),
-        ],
-      ),
-      ...(config.copy === undefined
+        ]
+      : config.copy === undefined
         ? []
-        : [
-            h.span(
-              [...sxAttrs(h, contentStyles.visuallyHidden), h.Role("status")],
-              [config.copy.isCopied === true ? (config.copy.copiedLabel ?? "Copied") : ""],
-            ),
-          ]),
-    ],
+        : [copyButton(config.copy, config, true, h)]),
+    viewport.children(
+      h.pre
+        .pipe(
+          applySlot(
+            config.slotProps?.pre,
+            styles.pre,
+            config.wrap === true && styles.wrap,
+            !hasHeader && config.copy !== undefined && styles.preFloatingCopy,
+          ),
+        )
+        .children(
+          h.code.pipe(applySlot(config.slotProps?.code, styles.code)).children(...children),
+        ),
+    ),
+    ...(config.copy === undefined
+      ? []
+      : [
+          h.span
+            .pipe(applySx(contentStyles.visuallyHidden))
+            .attr("role", "status")
+            .children(config.copy.isCopied === true ? (config.copy.copiedLabel ?? "Copied") : ""),
+        ]),
   );
 };

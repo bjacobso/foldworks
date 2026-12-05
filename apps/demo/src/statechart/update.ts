@@ -1,6 +1,5 @@
 import { Effect, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
-import * as Dom from "foldkit/dom";
+import { Command } from "effect/ui";
 
 import {
   addPoints,
@@ -44,49 +43,56 @@ import {
 } from "./model";
 import { sampleLibrary, sampleRuns } from "./sample";
 
-type UpdateReturn = Update.Return<Model, Message>;
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
 
 const isStateKind = (value: string): value is StateKindType =>
   (StateKind.literals as ReadonlyArray<string>).includes(value);
 
-const MeasureCanvas = Command.define("MeasureStatechartCanvas", {
-  args: {},
-  messages: [Message.CompletedMeasureCanvas],
+const MeasureCanvas = Command.make("MeasureStatechartCanvas", {}, () =>
   // Wait a frame so a canvas rendered by the same update has been laid out.
-  execute: () =>
-    Effect.callback<ReturnType<typeof Message.CompletedMeasureCanvas>>((resume) => {
-      requestAnimationFrame(() => {
-        const canvas = document.querySelector(`[data-diagram-canvas="${CANVAS_ID}"]`);
-        const rect = canvas?.getBoundingClientRect();
-        resume(
-          Effect.succeed(
-            Message.CompletedMeasureCanvas({
-              width: rect?.width ?? 0,
-              height: rect?.height ?? 0,
-            }),
-          ),
-        );
-      });
+  Effect.callback<ReturnType<typeof Message.CompletedMeasureCanvas>>((resume) => {
+    requestAnimationFrame(() => {
+      const canvas = document.querySelector(`[data-diagram-canvas="${CANVAS_ID}"]`);
+      const rect = canvas?.getBoundingClientRect();
+      resume(
+        Effect.succeed(
+          Message.CompletedMeasureCanvas({
+            width: rect?.width ?? 0,
+            height: rect?.height ?? 0,
+          }),
+        ),
+      );
+    });
+  }),
+);
+
+const fit = MeasureCanvas.make();
+
+const FocusReplay = Command.make(
+  "FocusStatechartReplay",
+  { args: { selector: S.String } },
+  ({ selector }) =>
+    Effect.sync(() => {
+      if (typeof document !== "undefined") {
+        document.querySelector<HTMLElement>(selector)?.focus();
+      }
+      return Message.CompletedFocusReplay();
     }),
-});
+);
 
-const fit = MeasureCanvas({});
-
-const FocusReplay = Command.define("FocusStatechartReplay", {
-  args: { selector: S.String },
-  messages: [Message.CompletedFocusReplay],
-  execute: ({ selector }) =>
-    Dom.focus(selector).pipe(Effect.ignore, Effect.as(Message.CompletedFocusReplay())),
-});
-
-const ScrollToReplayStep = Command.define("ScrollToStatechartReplayStep", {
-  args: {},
-  messages: [Message.CompletedScrollReplay],
-  execute: () =>
-    Dom.scrollIntoViewIfNotVisible(`#${REPLAY_ID} [aria-current="step"]`, {
-      block: "nearest",
-    }).pipe(Effect.ignore, Effect.as(Message.CompletedScrollReplay())),
-});
+const ScrollToReplayStep = Command.make("ScrollToStatechartReplayStep", {}, () =>
+  Effect.sync(() => {
+    if (typeof document !== "undefined") {
+      document
+        .querySelector<HTMLElement>(`#${REPLAY_ID} [aria-current="step"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    }
+    return Message.CompletedScrollReplay();
+  }),
+);
 
 export const currentMachineId = (model: Model): string =>
   model.path[model.path.length - 1] ?? model.library.rootMachineId;
@@ -367,7 +373,7 @@ const startReplay = (model: Model): UpdateReturn => {
       canvas: Diagram.select(model.canvas, []),
       announcement: `Replaying ${run.source === "Run" ? "this run" : "a sample run"}. ${stepAnnouncement(model, replay)}`,
     },
-    commands: [FocusReplay({ selector: `#${REPLAY_ID}` })],
+    commands: [FocusReplay.make({ selector: `#${REPLAY_ID}` })],
   };
 };
 
@@ -379,7 +385,7 @@ const selectReplayStep = (model: Model, index: number): UpdateReturn => {
   const next: Replay = { ...replay, index: clamped };
   return {
     model: { ...model, replay: next, announcement: stepAnnouncement(model, next) },
-    commands: [ScrollToReplayStep({})],
+    commands: [ScrollToReplayStep.make()],
   };
 };
 
@@ -392,7 +398,7 @@ const stopReplay = (model: Model): UpdateReturn =>
           replay: null,
           announcement: `Back to the live simulation. Active: ${stateNames(currentDocument(model), model.configuration)}.`,
         },
-        commands: [FocusReplay({ selector: `#${REPLAY_BUTTON_ID}` })],
+        commands: [FocusReplay.make({ selector: `#${REPLAY_BUTTON_ID}` })],
       };
 
 const foldCanvas = (model: Model, message: Diagram.Message): UpdateReturn => {
@@ -400,7 +406,7 @@ const foldCanvas = (model: Model, message: Diagram.Message): UpdateReturn => {
   const next = { ...model, canvas: result.model };
   const out = result.outMessage;
   if (out === undefined) return { model: next };
-  return Diagram.OutMessage.match<UpdateReturn>(out, {
+  return Diagram.OutMessage.match(out, {
     ChangedSelection: () => ({ model: next }),
     Clicked: ({ id }) =>
       next.mode === "Simulate" &&
@@ -583,7 +589,7 @@ const restore = (model: Model, direction: "Undo" | "Redo"): UpdateReturn => {
 };
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     GotCanvasMessage: ({ message: canvasMessage }) => foldCanvas(model, canvasMessage),
     ClickedAddState: ({ kind }) => addState(model, kind),
     ClickedAddNote: () => {

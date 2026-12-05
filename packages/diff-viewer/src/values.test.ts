@@ -1,6 +1,8 @@
+import { Schema as S } from "effect";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { expect, it } from "vitest";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { diffValues, ValueDiff, diagnosticsToAnnotations, type JsonValue } from "./values";
 it("compares nested paths, root values and object presence", () => {
   expect(
@@ -55,8 +57,16 @@ it("maps UTF-16 offsets, CRLF, exclusive line ends and EOF diagnostics", () => {
   ).toBe(1);
 });
 it("renders semantic values with semantic insertion and deletion markup", () => {
-  const h = inertHtml as unknown as HtmlBuilder<string>;
-  const html = ValueDiff.view({ changes: diffValues({ a: 1 }, { a: 2 }) }, h)!;
-  expect(Scene.findAll(html, "ins")).toHaveLength(1);
-  expect(Scene.findAll(html, "del")).toHaveLength(1);
+  const Component = Html.component({
+    name: "ValueDiffTest",
+    model: S.Struct({}),
+    message: S.String,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) => ValueDiff.view({ changes: diffValues({ a: 1 }, { a: 2 }) }, h),
+  });
+  const s = HtmlScene.start(Component, {});
+  s.expect(Locator.tag("ins")).toHaveCount(1);
+  s.expect(Locator.tag("del")).toHaveCount(1);
 });

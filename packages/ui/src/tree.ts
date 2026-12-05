@@ -1,13 +1,12 @@
-import { Effect, Option, Schema as S } from "effect";
-import { Command, Dom, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Effect, Schema as S } from "effect";
+import { Command, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import * as stylex from "@stylexjs/stylex";
 import * as Button from "./button";
 import * as EditableText from "./editable-text";
 import * as Icon from "./icon";
 import { ChevronDown, ChevronRight, FileText } from "@lucide/icons";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx } from "./sx";
 
 export const Node = S.Struct({
   id: S.String,
@@ -36,7 +35,7 @@ export const Model = S.Struct({
   announcement: S.String,
 });
 export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   Selected: { id: S.String },
   Toggled: { id: S.String },
   Navigated: { key: S.String, time: S.Number },
@@ -48,13 +47,17 @@ export const Message = defineMessageUnion({
   CompletedFocus: {},
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   Selected: { id: S.String },
   Renamed: { id: S.String, label: S.String },
   Moved: { id: S.String, parentId: S.NullOr(S.String), index: S.Number },
 });
 export type OutMessage = typeof OutMessage.Type;
-type Result = Update.ReturnWithOutMessage<Model, Message, OutMessage>;
+export type Result = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+  outMessage?: OutMessage;
+}>;
 
 export const init = (
   config: Readonly<{ id: string; expandedIds?: ReadonlyArray<string>; selectedId?: string }>,
@@ -131,32 +134,23 @@ export const reconcile = (model: Model, nodes: ReadonlyArray<Node>): Model => {
 };
 const domId = (tree: string, node: string) =>
   `${encodeURIComponent(tree)}-node-${encodeURIComponent(node)}`;
-const Focus = Command.define("FocusTreeExplorer", {
-  args: { id: S.String, item: S.NullOr(S.String), editing: S.Boolean },
-  messages: [Message.CompletedFocus],
-  execute: ({ id, item, editing }) =>
-    Dom.focus(`#${CSS.escape(editing ? `${id}-rename` : id)}`).pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          if (editing)
-            (document.getElementById(`${id}-rename`) as HTMLInputElement | null)?.select();
-        }),
-      ),
-      Effect.andThen(
-        item
-          ? Dom.scrollIntoViewIfNotVisible(`#${CSS.escape(domId(id, item))}`, {
-              block: "nearest",
-              when: "Commit",
-            })
-          : Effect.void,
-      ),
-      Effect.ignore,
-      Effect.as(Message.CompletedFocus()),
-    ),
-});
+const Focus = Command.make(
+  "FocusTreeExplorer",
+  { args: { id: S.String, item: S.NullOr(S.String), editing: S.Boolean } },
+  ({ id, item, editing }) =>
+    Effect.sync(() => {
+      if (typeof document === "undefined") return;
+      const target = document.getElementById(editing ? `${id}-rename` : id);
+      if (target instanceof HTMLElement) target.focus();
+      if (editing && target instanceof HTMLInputElement) target.select();
+      if (item) {
+        document.getElementById(domId(id, item))?.scrollIntoView({ block: "nearest" });
+      }
+    }).pipe(Effect.as(Message.CompletedFocus())),
+);
 const focus = (model: Model): Result => ({
   model,
-  commands: [Focus({ id: model.id, item: model.activeId, editing: model.editingId !== null })],
+  commands: [Focus.make({ id: model.id, item: model.activeId, editing: model.editingId !== null })],
 });
 
 export const moveTarget = (
@@ -226,16 +220,16 @@ export const update = (previous: Model, message: Message, config: Config): Resul
   const model = reconcile(previous, config.nodes);
   const nodes = visibleNodes(model, config.nodes);
   const active = nodes.find((node) => node.id === model.activeId);
-  return Message.match<Result>(message, {
-    CompletedFocus: () => ({ model }),
-    Selected: ({ id }) =>
+  return Message.match(message, {
+    CompletedFocus: (): Result => ({ model }),
+    Selected: ({ id }): Result =>
       nodes.some((node) => node.id === id)
         ? {
             ...focus({ ...model, activeId: id, selectedId: id, editingId: null, search: "" }),
             outMessage: OutMessage.Selected({ id }),
           }
         : { model },
-    Toggled: ({ id }) => {
+    Toggled: ({ id }): Result => {
       if (!nodes.find((node) => node.id === id)?.branch) return { model };
       const expandedIds = model.expandedIds.includes(id)
         ? model.expandedIds.filter((value) => value !== id)
@@ -247,7 +241,7 @@ export const update = (previous: Model, message: Message, config: Config): Resul
         ),
       );
     },
-    StartedRename: () =>
+    StartedRename: (): Result =>
       active?.renamable
         ? focus({
             ...model,
@@ -256,9 +250,11 @@ export const update = (previous: Model, message: Message, config: Config): Resul
             originalLabel: active.label,
           })
         : { model },
-    ChangedDraft: ({ value }) => ({ model: model.editingId ? { ...model, draft: value } : model }),
-    CancelledRename: () => focus({ ...model, editingId: null, draft: "" }),
-    CommittedRename: () => {
+    ChangedDraft: ({ value }): Result => ({
+      model: model.editingId ? { ...model, draft: value } : model,
+    }),
+    CancelledRename: (): Result => focus({ ...model, editingId: null, draft: "" }),
+    CommittedRename: (): Result => {
       const node = config.nodes.find((node) => node.id === model.editingId);
       if (!node?.renamable) return focus({ ...model, editingId: null });
       if (node.label !== model.originalLabel)
@@ -278,7 +274,7 @@ export const update = (previous: Model, message: Message, config: Config): Resul
         ? result
         : { ...result, outMessage: OutMessage.Renamed({ id: node.id, label }) };
     },
-    Moved: ({ direction }) => {
+    Moved: ({ direction }): Result => {
       const target = moveTarget(model, direction, config);
       if (!target || model.editingId) return { model };
       return {
@@ -292,7 +288,7 @@ export const update = (previous: Model, message: Message, config: Config): Resul
         outMessage: OutMessage.Moved(target),
       };
     },
-    Navigated: ({ key, time }) => {
+    Navigated: ({ key, time }): Result => {
       if (!active || model.editingId) return { model };
       let id = active.id;
       const index = nodes.indexOf(active);
@@ -399,218 +395,213 @@ export const view = <ParentMessage>(
       onCheckedChange?: (id: string, checked: boolean) => ParentMessage;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { toParentMessage } = config;
   const model = reconcile(config.model, config.nodes);
   const { children } = indexNodes(config.nodes);
-  const render = (parentId: string | null, level: number): ReadonlyArray<Html> =>
+  const render = (
+    parentId: string | null,
+    level: number,
+  ): ReadonlyArray<View.Content<ParentMessage>> =>
     (children.get(parentId) ?? []).map((node, index, siblings) => {
       const editing = model.editingId === node.id;
-      return h.keyed("div")(
-        node.id,
-        [
-          h.Id(domId(model.id, node.id)),
-          h.Role("treeitem"),
-          h.AriaLabel(node.label),
-          ...(config.checkedIds && !node.branch
-            ? [h.AriaChecked(config.checkedIds.includes(node.id))]
-            : []),
-          h.AriaSelected(model.selectedId === node.id),
-          h.AriaLevel(level),
-          h.AriaPosinset(index + 1),
-          h.AriaSetsize(siblings.length),
-          ...(node.branch ? [h.AriaExpanded(model.expandedIds.includes(node.id))] : []),
-        ],
-        [
-          h.div(
-            [
-              ...sxAttrs(
+      const isChecked = config.checkedIds?.includes(node.id) ?? false;
+      let item = h.div
+        .key(node.id)
+        .id(domId(model.id, node.id))
+        .attr("role", "treeitem")
+        .attr("aria-label", node.label)
+        .attr("aria-selected", `${model.selectedId === node.id}`)
+        .attr("aria-level", String(level))
+        .attr("aria-posinset", String(index + 1))
+        .attr("aria-setsize", String(siblings.length));
+      if (config.checkedIds && !node.branch) {
+        item = item.attr("aria-checked", `${isChecked}`);
+      }
+      if (node.branch) {
+        item = item.attr("aria-expanded", `${model.expandedIds.includes(node.id)}`);
+      }
+      let toggle = h.span.pipe(applySx(styles.toggle)).attr("aria-hidden", "true");
+      if (node.branch) {
+        toggle = toggle.on("click", toParentMessage(Message.Toggled({ id: node.id })));
+      }
+      const checkbox =
+        config.checkedIds && !node.branch
+          ? [
+              config.onCheckedChange
+                ? h.input
+                    .attr("type", "checkbox")
+                    .attr("tabindex", "-1")
+                    .checked(isChecked)
+                    .attr("aria-label", `Viewed ${node.label}`)
+                    .on("click", config.onCheckedChange(node.id, !isChecked))
+                : h.input
+                    .attr("type", "checkbox")
+                    .attr("tabindex", "-1")
+                    .checked(isChecked)
+                    .attr("aria-label", `Viewed ${node.label}`)
+                    .disabled(true),
+            ]
+          : [];
+      return item.children(
+        h.div
+          .pipe(
+            applySx(
+              styles.row,
+              model.selectedId === node.id && styles.selected,
+              model.activeId === node.id && styles.active,
+            ),
+          )
+          .pipe((el) => appendInlineStyle(el, { paddingInlineStart: `${8 + (level - 1) * 16}px` }))
+          .children(
+            toggle.children(
+              Icon.view(
+                {
+                  icon: node.branch
+                    ? model.expandedIds.includes(node.id)
+                      ? ChevronDown
+                      : ChevronRight
+                    : FileText,
+                  size: 14,
+                },
                 h,
-                styles.row,
-                model.selectedId === node.id && styles.selected,
-                model.activeId === node.id && styles.active,
               ),
-              h.Style({ paddingInlineStart: `${8 + (level - 1) * 16}px` }),
-            ],
-            [
-              h.span(
-                [
-                  ...sxAttrs(h, styles.toggle),
-                  h.AriaHidden(true),
-                  ...(node.branch
-                    ? [h.OnClick(toParentMessage(Message.Toggled({ id: node.id })))]
-                    : []),
-                ],
-                [
-                  Icon.view(
-                    {
-                      icon: node.branch
-                        ? model.expandedIds.includes(node.id)
-                          ? ChevronDown
-                          : ChevronRight
-                        : FileText,
-                      size: 14,
-                    },
-                    h,
-                  ),
-                ],
-              ),
-              ...(config.checkedIds && !node.branch
+            ),
+            ...checkbox,
+            editing
+              ? EditableText.control(
+                  {
+                    id: `${model.id}-rename`,
+                    label: `Rename ${node.label}`,
+                    value: model.draft,
+                    onChange: (value) => toParentMessage(Message.ChangedDraft({ value })),
+                    onCommit: toParentMessage(Message.CommittedRename()),
+                    onCancel: toParentMessage(Message.CancelledRename()),
+                  },
+                  h,
+                )
+              : h.span
+                  .pipe(applySx(styles.label))
+                  .attr("title", node.label)
+                  .on("click", toParentMessage(Message.Selected({ id: node.id })))
+                  .children(node.label),
+          ),
+        node.branch && model.expandedIds.includes(node.id)
+          ? h.div.attr("role", "group").children(...render(node.id, level + 1))
+          : null,
+      );
+    });
+  const active = config.nodes.find((node) => node.id === model.activeId);
+  let tree = h.div
+    .pipe(applySx(styles.tree))
+    .id(model.id)
+    .attr("role", "tree")
+    .attr("aria-label", config.label)
+    .attr("tabindex", "0");
+  if (model.activeId) {
+    tree = tree.attr("aria-activedescendant", domId(model.id, model.activeId));
+  }
+  tree = tree.on(
+    "keydown",
+    ({ key, ctrl, meta, alt }) => {
+      if (key === " " && active && !active.branch && config.onCheckedChange) {
+        return config.onCheckedChange(active.id, !config.checkedIds?.includes(active.id));
+      }
+      if (model.editingId || ctrl || meta) return undefined;
+      if (alt) {
+        const directions: Readonly<Record<string, "Up" | "Down" | "Indent" | "Outdent">> = {
+          ArrowUp: "Up",
+          ArrowDown: "Down",
+          ArrowRight: "Indent",
+          ArrowLeft: "Outdent",
+        };
+        const direction = directions[key];
+        return direction ? toParentMessage(Message.Moved({ direction })) : undefined;
+      }
+      return [
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Home",
+        "End",
+        "Enter",
+        " ",
+        "F2",
+      ].includes(key) || key.length === 1
+        ? toParentMessage(Message.Navigated({ key, time: Date.now() }))
+        : undefined;
+    },
+    { preventDefault: true },
+  );
+  return h.div.pipe(applySx(styles.root)).children(
+    tree.children(
+      ...(config.nodes.length
+        ? render(null, 1)
+        : [h.p.pipe(applySx(styles.status)).children("No items.")]),
+    ),
+    ...(config.showActions === false
+      ? []
+      : [
+          h.div
+            .pipe(applySx(styles.actions))
+            .attr("role", "group")
+            .attr("aria-label", `${config.label} actions`)
+            .children(
+              model.editingId
                 ? [
-                    h.input([
-                      h.Type("checkbox"),
-                      h.Tabindex(-1),
-                      h.Checked(config.checkedIds.includes(node.id)),
-                      h.AriaLabel(`Viewed ${node.label}`),
-                      ...(config.onCheckedChange
-                        ? [
-                            h.OnClick(
-                              config.onCheckedChange(node.id, !config.checkedIds.includes(node.id)),
-                            ),
-                          ]
-                        : [h.Disabled(true)]),
-                    ]),
-                  ]
-                : []),
-              ...(editing
-                ? [
-                    EditableText.control(
+                    Button.view(
                       {
-                        id: `${model.id}-rename`,
-                        label: `Rename ${node.label}`,
-                        value: model.draft,
-                        onChange: (value) => toParentMessage(Message.ChangedDraft({ value })),
-                        onCommit: toParentMessage(Message.CommittedRename()),
-                        onCancel: toParentMessage(Message.CancelledRename()),
+                        label: "Save name",
+                        size: "xs",
+                        onClick: toParentMessage(Message.CommittedRename()),
+                      },
+                      h,
+                    ),
+                    Button.view(
+                      {
+                        label: "Cancel rename",
+                        size: "xs",
+                        variant: "ghost",
+                        onClick: toParentMessage(Message.CancelledRename()),
                       },
                       h,
                     ),
                   ]
                 : [
-                    h.span(
-                      [
-                        ...sxAttrs(h, styles.label),
-                        h.Title(node.label),
-                        h.OnClick(toParentMessage(Message.Selected({ id: node.id }))),
-                      ],
-                      [node.label],
-                    ),
-                  ]),
-            ],
-          ),
-          ...(node.branch && model.expandedIds.includes(node.id)
-            ? [h.div([h.Role("group")], render(node.id, level + 1))]
-            : []),
-        ],
-      );
-    });
-  const active = config.nodes.find((node) => node.id === model.activeId);
-  return h.div(sxAttrs(h, styles.root), [
-    h.div(
-      [
-        ...sxAttrs(h, styles.tree),
-        h.Id(model.id),
-        h.Role("tree"),
-        h.AriaLabel(config.label),
-        h.Tabindex(0),
-        ...(model.activeId ? [h.AriaActiveDescendant(domId(model.id, model.activeId))] : []),
-        h.OnKeyDownPreventDefault((key, modifiers) => {
-          if (key === " " && active && !active.branch && config.onCheckedChange)
-            return Option.some(
-              config.onCheckedChange(active.id, !config.checkedIds?.includes(active.id)),
-            );
-          if (model.editingId || modifiers.ctrlKey || modifiers.metaKey) return Option.none();
-          if (modifiers.altKey) {
-            const directions: Readonly<Record<string, "Up" | "Down" | "Indent" | "Outdent">> = {
-              ArrowUp: "Up",
-              ArrowDown: "Down",
-              ArrowRight: "Indent",
-              ArrowLeft: "Outdent",
-            };
-            const direction = directions[key];
-            return direction
-              ? Option.some(toParentMessage(Message.Moved({ direction })))
-              : Option.none();
-          }
-          return [
-            "ArrowUp",
-            "ArrowDown",
-            "ArrowLeft",
-            "ArrowRight",
-            "Home",
-            "End",
-            "Enter",
-            " ",
-            "F2",
-          ].includes(key) || key.length === 1
-            ? Option.some(toParentMessage(Message.Navigated({ key, time: Date.now() })))
-            : Option.none();
-        }),
-      ],
-      config.nodes.length ? render(null, 1) : [h.p(sxAttrs(h, styles.status), ["No items."])],
-    ),
-    ...(config.showActions === false
-      ? []
-      : [
-          h.div(
-            [
-              ...sxAttrs(h, styles.actions),
-              h.Role("group"),
-              h.AriaLabel(`${config.label} actions`),
-            ],
-            model.editingId
-              ? [
-                  Button.view(
-                    {
-                      label: "Save name",
-                      size: "xs",
-                      onClick: toParentMessage(Message.CommittedRename()),
-                    },
-                    h,
-                  ),
-                  Button.view(
-                    {
-                      label: "Cancel rename",
-                      size: "xs",
-                      variant: "ghost",
-                      onClick: toParentMessage(Message.CancelledRename()),
-                    },
-                    h,
-                  ),
-                ]
-              : [
-                  Button.view(
-                    {
-                      label: "Rename",
-                      size: "xs",
-                      variant: "ghost",
-                      isDisabled: !active?.renamable,
-                      onClick: toParentMessage(Message.StartedRename()),
-                    },
-                    h,
-                  ),
-                  ...(["Up", "Down", "Indent", "Outdent"] as const).map((direction) =>
                     Button.view(
                       {
-                        label:
-                          direction === "Up" || direction === "Down"
-                            ? `Move ${direction.toLowerCase()}`
-                            : direction,
+                        label: "Rename",
                         size: "xs",
                         variant: "ghost",
-                        isDisabled: !moveTarget(model, direction, config),
-                        onClick: toParentMessage(Message.Moved({ direction })),
+                        isDisabled: !active?.renamable,
+                        onClick: toParentMessage(Message.StartedRename()),
                       },
                       h,
                     ),
-                  ),
-                ],
-          ),
+                    ...(["Up", "Down", "Indent", "Outdent"] as const).map((direction) =>
+                      Button.view(
+                        {
+                          label:
+                            direction === "Up" || direction === "Down"
+                              ? `Move ${direction.toLowerCase()}`
+                              : direction,
+                          size: "xs",
+                          variant: "ghost",
+                          isDisabled: !moveTarget(model, direction, config),
+                          onClick: toParentMessage(Message.Moved({ direction })),
+                        },
+                        h,
+                      ),
+                    ),
+                  ],
+            ),
         ]),
-    h.div(
-      [...sxAttrs(h, styles.status), h.AriaLive("polite"), h.Role("status")],
-      [model.announcement],
-    ),
-  ]);
+    h.div
+      .pipe(applySx(styles.status))
+      .attr("aria-live", "polite")
+      .attr("role", "status")
+      .children(model.announcement),
+  );
 };

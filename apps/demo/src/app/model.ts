@@ -6,7 +6,7 @@ import {
   Model as OrchestratorModel,
   initialModel as initialOrchestrator,
 } from "../orchestrator/model";
-import { Option, Schema as S } from "effect";
+import { Schema as S } from "effect";
 import { Agent } from "@foldworks/agent";
 import { PdfAnnotator } from "@foldworks/pdf-annotator";
 import { ArticleEditor, initialEditor } from "../editor/demo";
@@ -90,9 +90,7 @@ export const init = (
   return {
     route,
     docs: initDocs(
-      route._tag === "Docs" && Option.getOrElse(route.package, () => "") === "ui"
-        ? "editable-text"
-        : "sidebar",
+      route._tag === "Docs" && route.search.package === "ui" ? "editable-text" : "sidebar",
     ),
     orchestrator: initialOrchestrator(),
     agent: Agent.init({ id: "foldworks-agent", selectedModel: "atlas-balanced" }),

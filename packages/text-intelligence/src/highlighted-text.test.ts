@@ -1,9 +1,10 @@
+import { Effect, Schema as S } from "effect";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { describe, expect, it } from "vitest";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { HighlightedText, innermostRange, snippets } from "./highlighted-text";
 
-const h = inertHtml as unknown as HtmlBuilder<string>;
 describe("highlighted text", () => {
   it("chooses the narrowest range deterministically", () => {
     const outer = { key: "outer", from: 0, to: 10 };
@@ -12,22 +13,34 @@ describe("highlighted text", () => {
     expect(innermostRange([inner, { ...inner, key: "tie" }])?.key).toBe("inner");
   });
   it("keeps overlapping and fully covered ranges accessible", () => {
-    const html = HighlightedText.view(
-      {
-        text: "abcdef",
-        ranges: [
-          { key: "a", from: 0, to: 6, onClick: "a" },
-          { key: "b", from: 2, to: 4, onClick: "b", tooltip: "Evidence" },
-          { key: "c", from: 2, to: 4, onClick: "c" },
-        ],
-      },
-      h,
-    )!;
-    expect(Scene.findAll(html, '[data-depth="3"]')).toHaveLength(1);
-    expect(Scene.findAll(html, '[aria-description="Evidence"]')).toHaveLength(1);
-    expect(Scene.findAll(html, '[data-highlight-key="c"]')).toHaveLength(1);
-    expect(Scene.findAll(html, '[tabIndex="0"]')).toHaveLength(2);
-    expect(Scene.findAll(html, '[tabIndex="-1"]')).toHaveLength(1);
+    const Component = Html.component({
+      name: "HighlightedTextTest",
+      model: S.Struct({}),
+      message: S.String,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        HighlightedText.view(
+          {
+            text: "abcdef",
+            ranges: [
+              { key: "a", from: 0, to: 6, onClick: "a" },
+              { key: "b", from: 2, to: 4, onClick: "b", tooltip: "Evidence" },
+              { key: "c", from: 2, to: 4, onClick: "c" },
+            ],
+          },
+          h,
+        ),
+    });
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Component, {});
+      s.expect(Locator.attr("data-depth", "3")).toHaveCount(1);
+      s.expect(Locator.attr("aria-description", "Evidence")).toHaveCount(1);
+      s.expect(Locator.attr("data-highlight-key", "c")).toHaveCount(1);
+      s.expect(Locator.attr("tabindex", "0")).toHaveCount(2);
+      s.expect(Locator.attr("tabindex", "-1")).toHaveCount(1);
+    }).pipe(Effect.scoped, Effect.runSync);
   });
   it("merges context windows and retains source offsets", () => {
     const text = "0123456789abcdefghijklmnop";

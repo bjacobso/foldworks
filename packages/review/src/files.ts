@@ -1,7 +1,6 @@
-import { Option, Schema as S } from "effect";
-import { Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Schema as S } from "effect";
+import { Command, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { Tree } from "@foldworks/ui";
 import type { DiffFileStatus } from "@foldworks/diff-viewer";
 
@@ -17,18 +16,23 @@ export type ChangedFile = Readonly<{
 export type Config = Readonly<{ files: readonly ChangedFile[]; mode?: "tree" | "flat" }>;
 export const Model = S.Struct({ tree: Tree.Model, filter: S.String, onlyUnviewed: S.Boolean });
 export type Model = typeof Model.Type;
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   GotTreeMessage: { message: Tree.Message },
   ChangedFilter: { value: S.String },
   ChangedOnlyUnviewed: { value: S.Boolean },
   RequestedViewed: { path: S.String, viewed: S.Boolean },
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   SelectedFile: { path: S.String },
   RequestedViewed: { path: S.String, viewed: S.Boolean },
 });
 export type OutMessage = typeof OutMessage.Type;
+export type UpdateResult = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+  outMessage?: OutMessage;
+}>;
 const fileId = (path: string) => `file:${path}`;
 export const visibleFiles = (model: Model, config: Config): readonly ChangedFile[] =>
   config.files.filter(
@@ -87,65 +91,63 @@ export const init = (config: Readonly<{ id: string; files?: readonly ChangedFile
   filter: "",
   onlyUnviewed: false,
 });
-export const update = (
-  model: Model,
-  message: Message,
-  config: Config,
-): Update.ReturnWithOutMessage<Model, Message, OutMessage> =>
+export const update = (model: Model, message: Message, config: Config): UpdateResult =>
   Message.match(message, {
-    ChangedFilter: ({ value }) => ({ model: { ...model, filter: value } }),
-    ChangedOnlyUnviewed: ({ value }) => ({ model: { ...model, onlyUnviewed: value } }),
-    RequestedViewed: ({ path, viewed }) =>
+    ChangedFilter: ({ value }): UpdateResult => ({ model: { ...model, filter: value } }),
+    ChangedOnlyUnviewed: ({ value }): UpdateResult => ({
+      model: { ...model, onlyUnviewed: value },
+    }),
+    RequestedViewed: ({ path, viewed }): UpdateResult =>
       config.files.some((f) => f.path === path)
         ? {
             model: { ...model, tree: { ...model.tree, activeId: fileId(path) } },
             outMessage: OutMessage.RequestedViewed({ path, viewed }),
           }
         : { model },
-    GotTreeMessage: ({ message }) => {
-      return Update.foldChild({
-        update: (tree: Tree.Model, message: Tree.Message) =>
-          Tree.update(tree, message, {
-            nodes: fileNodes(visibleFiles(model, config), config.mode),
-          }),
-        read: (model: Model) => Option.some(model.tree),
-        write: (model, tree) => ({ ...model, tree }),
-        toParentMessage: (message) => Message.GotTreeMessage({ message }),
-        foldOutMessage: (out) => (model: Model) =>
-          out._tag === "Selected" && out.id.startsWith("file:")
-            ? { model, outMessage: OutMessage.SelectedFile({ path: out.id.slice(5) }) }
-            : { model },
-      })(model, message);
+    GotTreeMessage: ({ message }): UpdateResult => {
+      const result = Tree.update(model.tree, message, {
+        nodes: fileNodes(visibleFiles(model, config), config.mode),
+      });
+      const nextModel: Model = { ...model, tree: result.model };
+      const commands = result.commands?.map((command) =>
+        Command.map(command, (treeMessage) => Message.GotTreeMessage({ message: treeMessage })),
+      );
+      const outMessage =
+        result.outMessage?._tag === "Selected" && result.outMessage.id.startsWith("file:")
+          ? OutMessage.SelectedFile({ path: result.outMessage.id.slice(5) })
+          : undefined;
+      return {
+        model: nextModel,
+        ...(commands && commands.length > 0 ? { commands } : {}),
+        ...(outMessage !== undefined ? { outMessage } : {}),
+      };
     },
   });
 export const view = <ParentMessage>(
   config: Config & Readonly<{ model: Model; toMessage: (message: Message) => ParentMessage }>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const files = visibleFiles(config.model, config),
     { toMessage } = config;
-  return h.section(
-    [h.Class("fk-review__panel"), h.AriaLabel("Changed files")],
-    [
-      h.h3([], ["Changed files"]),
-      h.input([
-        h.Type("search"),
-        h.AriaLabel("Filter changed files"),
-        h.Value(config.model.filter),
-        h.OnInput((value) => toMessage(Message.ChangedFilter({ value }))),
-      ]),
-      h.label(
-        [],
-        [
-          h.input([
-            h.Type("checkbox"),
-            h.Checked(config.model.onlyUnviewed),
-            h.OnClick(
-              toMessage(Message.ChangedOnlyUnviewed({ value: !config.model.onlyUnviewed })),
-            ),
-          ]),
-          "Show only unviewed",
-        ],
+  return h.section
+    .class("fk-review__panel")
+    .attr("aria-label", "Changed files")
+    .children(
+      h.h3.children("Changed files"),
+      h.input
+        .attr("type", "search")
+        .attr("aria-label", "Filter changed files")
+        .value(config.model.filter)
+        .on("input", ({ value }) => toMessage(Message.ChangedFilter({ value }))),
+      h.label.children(
+        h.input
+          .attr("type", "checkbox")
+          .checked(config.model.onlyUnviewed)
+          .on(
+            "click",
+            toMessage(Message.ChangedOnlyUnviewed({ value: !config.model.onlyUnviewed })),
+          ),
+        "Show only unviewed",
       ),
       Tree.view(
         {
@@ -160,6 +162,5 @@ export const view = <ParentMessage>(
         },
         h,
       ),
-    ],
-  );
+    );
 };

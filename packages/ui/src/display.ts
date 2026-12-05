@@ -1,19 +1,19 @@
-import type * as stylex from "@stylexjs/stylex";
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { catalogStyles as styles } from "./catalog.styles";
 import {
+  applyRoot,
+  applySlot,
+  applyStyled,
   clamp,
-  rootAttrs,
-  slotAttrs,
-  styledAttrs,
   type Children,
   type SlotProps,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
 import { denseStyles } from "./dense.styles";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx, type StylableBuilder, type StyleInput } from "./sx";
 
 type Tone = "default" | "danger";
 
@@ -22,42 +22,42 @@ const alert = <Message>(
     Readonly<{
       title: string;
       description?: string;
-      children?: Children;
+      children?: Children<Message>;
       tone?: Tone;
       live?: "polite" | "assertive";
     }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    [
-      ...styledAttrs(
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  let root = h.div
+    .pipe(
+      applyStyled(
         config,
-        h,
         styles.surface,
         styles.alert,
         config.tone === "danger" && styles.alertDanger,
       ),
-      h.Role(config.tone === "danger" ? "alert" : "status"),
-      ...(config.live === undefined ? [] : [h.AriaLive(config.live)]),
-    ],
-    [
-      h.div(sxAttrs(h, styles.title), [config.title]),
-      ...(config.description === undefined
-        ? []
-        : [h.p(sxAttrs(h, styles.description), [config.description])]),
-      ...(config.children ?? []),
-    ],
+    )
+    .attr("role", config.tone === "danger" ? "alert" : "status");
+  if (config.live !== undefined) {
+    root = root.attr("aria-live", config.live);
+  }
+  return root.children(
+    h.div.pipe(applySx(styles.title)).children(config.title),
+    ...(config.description === undefined
+      ? []
+      : [h.p.pipe(applySx(styles.description)).children(config.description)]),
+    ...(config.children ?? []),
   );
+};
 
 const aspectRatio = <Message>(
-  config: StyledConfig<Message> & Readonly<{ ratio?: number; children: Children }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  config: StyledConfig<Message> & Readonly<{ ratio?: number; children: Children<Message> }>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const ratio = config.ratio ?? 16 / 9;
-  return h.div(
-    [...styledAttrs(config, h, styles.aspectRatio), h.Style({ paddingBottom: `${100 / ratio}%` })],
-    [h.div(sxAttrs(h, styles.aspectRatioContent), config.children)],
-  );
+  return appendInlineStyle(h.div.pipe(applyStyled(config, styles.aspectRatio)), {
+    paddingBottom: `${100 / ratio}%`,
+  }).children(h.div.pipe(applySx(styles.aspectRatioContent)).children(...config.children));
 };
 
 const avatar = <Message>(
@@ -68,20 +68,24 @@ const avatar = <Message>(
       src?: string;
       size?: "sm" | "md" | "lg";
     }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.span(
-    styledAttrs(
-      config,
-      h,
-      styles.avatar,
-      config.size === "sm" && styles.avatarSm,
-      config.size === "lg" && styles.avatarLg,
-    ),
-    config.src === undefined
-      ? [h.span([h.AriaHidden(true)], [config.fallback])]
-      : [h.img([...sxAttrs(h, styles.avatarImage), h.Src(config.src), h.Alt(config.alt)])],
-  );
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.span
+    .pipe(
+      applyStyled(
+        config,
+        styles.avatar,
+        config.size === "sm" && styles.avatarSm,
+        config.size === "lg" && styles.avatarLg,
+      ),
+    )
+    .children(
+      ...(config.src === undefined
+        ? [h.span.attr("aria-hidden", "true").children(config.fallback)]
+        : [
+            h.img.pipe(applySx(styles.avatarImage)).attr("src", config.src).attr("alt", config.alt),
+          ]),
+    );
 
 export type CardSlot =
   | "root"
@@ -98,118 +102,132 @@ export type CardConfig<Message> = StyledConfig<Message> &
   Readonly<{
     title?: string;
     description?: string;
-    action?: Children;
-    children: Children;
-    footer?: Children;
+    action?: Children<Message>;
+    children: Children<Message>;
+    footer?: Children<Message>;
     /** Remove content padding so tables, lists, and code blocks reach the card edges. */
     flush?: boolean;
   }>;
 
-const card = <Message>(config: CardConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.section(rootAttrs(config, h, styles.surface, styles.card), [
-    ...(config.title === undefined &&
-    config.description === undefined &&
-    config.action === undefined
-      ? []
-      : [
-          h.header(
-            slotAttrs(
-              config.slotProps?.header,
-              h,
-              styles.cardHeader,
-              config.flush === true && styles.cardHeaderFlush,
-            ),
-            [
-              h.div(slotAttrs(config.slotProps?.heading, h, styles.cardHeading), [
-                ...(config.title === undefined
-                  ? []
-                  : [h.h3(slotAttrs(config.slotProps?.title, h, styles.title), [config.title])]),
-                ...(config.description === undefined
+const card = <Message>(config: CardConfig<Message>, h: Html.H<Message>): View.Content<Message> =>
+  h.section
+    .pipe(applyRoot(config, styles.surface, styles.card))
+    .children(
+      ...(config.title === undefined &&
+      config.description === undefined &&
+      config.action === undefined
+        ? []
+        : [
+            h.header
+              .pipe(
+                applySlot(
+                  config.slotProps?.header,
+                  styles.cardHeader,
+                  config.flush === true && styles.cardHeaderFlush,
+                ),
+              )
+              .children(
+                h.div
+                  .pipe(applySlot(config.slotProps?.heading, styles.cardHeading))
+                  .children(
+                    ...(config.title === undefined
+                      ? []
+                      : [
+                          h.h3
+                            .pipe(applySlot(config.slotProps?.title, styles.title))
+                            .children(config.title),
+                        ]),
+                    ...(config.description === undefined
+                      ? []
+                      : [
+                          h.p
+                            .pipe(applySlot(config.slotProps?.description, styles.description))
+                            .children(config.description),
+                        ]),
+                  ),
+                ...(config.action === undefined
                   ? []
                   : [
-                      h.p(slotAttrs(config.slotProps?.description, h, styles.description), [
-                        config.description,
-                      ]),
+                      h.div
+                        .pipe(applySlot(config.slotProps?.action, styles.cardAction))
+                        .children(...config.action),
                     ]),
-              ]),
-              ...(config.action === undefined
-                ? []
-                : [
-                    h.div(slotAttrs(config.slotProps?.action, h, styles.cardAction), config.action),
-                  ]),
-            ],
+              ),
+          ]),
+      h.div
+        .pipe(
+          applySlot(
+            config.slotProps?.content,
+            styles.cardContent,
+            config.flush === true && styles.cardContentFlush,
           ),
-        ]),
-    h.div(
-      slotAttrs(
-        config.slotProps?.content,
-        h,
-        styles.cardContent,
-        config.flush === true && styles.cardContentFlush,
-      ),
-      config.children,
-    ),
-    ...(config.footer === undefined
-      ? []
-      : [
-          h.footer(
-            slotAttrs(
-              config.slotProps?.footer,
-              h,
-              styles.cardFooter,
-              config.flush === true && styles.cardFooterFlush,
-            ),
-            config.footer,
-          ),
-        ]),
-  ]);
+        )
+        .children(...config.children),
+      ...(config.footer === undefined
+        ? []
+        : [
+            h.footer
+              .pipe(
+                applySlot(
+                  config.slotProps?.footer,
+                  styles.cardFooter,
+                  config.flush === true && styles.cardFooterFlush,
+                ),
+              )
+              .children(...config.footer),
+          ]),
+    );
 
 const empty = <Message>(
   config: StyledConfig<Message> &
     Readonly<{
       title: string;
       description?: string;
-      media?: Html;
-      actions?: Children;
+      media?: View.Input<Message>;
+      actions?: Children<Message>;
     }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(styledAttrs(config, h, styles.inset, styles.empty), [
-    ...(config.media === undefined ? [] : [h.div(sxAttrs(h, styles.emptyMedia), [config.media])]),
-    h.h3(sxAttrs(h, styles.title), [config.title]),
-    ...(config.description === undefined
-      ? []
-      : [h.p(sxAttrs(h, styles.description), [config.description])]),
-    ...(config.actions ?? []),
-  ]);
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyStyled(config, styles.inset, styles.empty))
+    .children(
+      ...(config.media === undefined
+        ? []
+        : [h.div.pipe(applySx(styles.emptyMedia)).children(config.media)]),
+      h.h3.pipe(applySx(styles.title)).children(config.title),
+      ...(config.description === undefined
+        ? []
+        : [h.p.pipe(applySx(styles.description)).children(config.description)]),
+      ...(config.actions ?? []),
+    );
 
-type ItemContent = Readonly<{
+type ItemContent<Message> = Readonly<{
   title: string;
   description?: string;
-  media?: Html;
+  media?: View.Input<Message>;
 }>;
 
 export type StaticItemConfig<Message> = StyledConfig<Message> &
-  ItemContent &
+  ItemContent<Message> &
   Readonly<{
-    actions?: Children;
+    actions?: Children<Message>;
     href?: undefined;
     onClick?: undefined;
   }>;
 
-type ItemInteractionState = Readonly<{
+type ItemInteractionState<Message> = Readonly<{
   /** Marks the current item in a set, such as the open field in an index (`aria-current`). */
   isSelected?: boolean;
   isDisabled?: boolean;
   ariaLabel?: string;
   /** Non-interactive trailing content such as badges or counts. */
-  trailing?: Children;
+  trailing?: Children<Message>;
 }>;
 
 /** An item rendered as a button that dispatches `onClick`. */
 export type ButtonItemConfig<Message> = StyledConfig<Message> &
-  ItemContent &
-  ItemInteractionState &
+  ItemContent<Message> &
+  ItemInteractionState<Message> &
   Readonly<{
     onClick: Message;
     href?: undefined;
@@ -219,8 +237,8 @@ export type ButtonItemConfig<Message> = StyledConfig<Message> &
 
 /** An item rendered as a link. `onClick` also dispatches when the link is activated. */
 export type LinkItemConfig<Message> = StyledConfig<Message> &
-  ItemContent &
-  ItemInteractionState &
+  ItemContent<Message> &
+  ItemInteractionState<Message> &
   Readonly<{
     href: string;
     onClick?: Message;
@@ -235,33 +253,37 @@ const isInteractiveItem = <Message>(
 ): config is InteractiveItemConfig<Message> =>
   config.onClick !== undefined || config.href !== undefined;
 
-const item = <Message>(config: ItemConfig<Message>, h: HtmlBuilder<Message>): Html =>
+const item = <Message>(config: ItemConfig<Message>, h: Html.H<Message>): View.Content<Message> =>
   isInteractiveItem(config)
     ? interactiveItem(config, h)
-    : h.div(styledAttrs(config, h, styles.inset, styles.item), [
-        ...(config.media === undefined
-          ? []
-          : [h.div(sxAttrs(h, styles.itemMedia), [config.media])]),
-        h.div(sxAttrs(h, styles.itemContent), [
-          h.div(sxAttrs(h, styles.title), [config.title]),
-          ...(config.description === undefined
+    : h.div
+        .pipe(applyStyled(config, styles.inset, styles.item))
+        .children(
+          ...(config.media === undefined
             ? []
-            : [h.p(sxAttrs(h, styles.description), [config.description])]),
-        ]),
-        ...(config.actions ?? []),
-      ]);
+            : [h.div.pipe(applySx(styles.itemMedia)).children(config.media)]),
+          h.div
+            .pipe(applySx(styles.itemContent))
+            .children(
+              h.div.pipe(applySx(styles.title)).children(config.title),
+              ...(config.description === undefined
+                ? []
+                : [h.p.pipe(applySx(styles.description)).children(config.description)]),
+            ),
+          ...(config.actions ?? []),
+        );
 
 // Interactive content must be phrasing content, so the inner structure uses spans.
 const interactiveItem = <Message>(
   config: InteractiveItemConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const isDisabled = config.isDisabled === true;
   const isPressed = config.href === undefined && config.isPressed === true;
-  const attributes = [
-    ...styledAttrs(
+
+  const applyCommon = <B extends StylableBuilder<Message>>(builder: B): B => {
+    let out = applyStyled(
       config,
-      h,
       styles.inset,
       styles.item,
       denseStyles.itemInteractive,
@@ -269,76 +291,84 @@ const interactiveItem = <Message>(
       isPressed && denseStyles.itemPressed,
       config.isSelected === true && denseStyles.itemSelected,
       isDisabled && denseStyles.itemDisabled,
-    ),
-    ...(config.ariaLabel === undefined ? [] : [h.AriaLabel(config.ariaLabel)]),
-    ...(config.isSelected === true ? [h.AriaCurrent("true")] : []),
-  ];
-  const children = [
-    ...(config.media === undefined ? [] : [h.span(sxAttrs(h, styles.itemMedia), [config.media])]),
-    h.span(sxAttrs(h, styles.itemContent), [
-      h.span(sxAttrs(h, styles.title), [config.title]),
-      ...(config.description === undefined
-        ? []
-        : [h.span(sxAttrs(h, styles.description, denseStyles.itemBlock), [config.description])]),
-    ]),
+    )(builder);
+    if (config.ariaLabel !== undefined) out = out.attr("aria-label", config.ariaLabel) as B;
+    if (config.isSelected === true) out = out.attr("aria-current", "true") as B;
+    return out;
+  };
+
+  const children: Array<View.Input<Message>> = [
+    ...(config.media === undefined
+      ? []
+      : [h.span.pipe(applySx(styles.itemMedia)).children(config.media)]),
+    h.span
+      .pipe(applySx(styles.itemContent))
+      .children(
+        h.span.pipe(applySx(styles.title)).children(config.title),
+        ...(config.description === undefined
+          ? []
+          : [
+              h.span
+                .pipe(applySx(styles.description, denseStyles.itemBlock))
+                .children(config.description),
+            ]),
+      ),
     ...(config.trailing === undefined
       ? []
-      : [h.span(sxAttrs(h, denseStyles.itemTrailing), config.trailing)]),
+      : [h.span.pipe(applySx(denseStyles.itemTrailing)).children(...config.trailing)]),
   ];
 
   if (config.href !== undefined) {
-    return h.a(
-      [
-        ...attributes,
-        ...(isDisabled
-          ? [h.AriaDisabled(true)]
-          : [
-              h.Href(config.href),
-              ...(config.onClick === undefined ? [] : [h.OnClick(config.onClick)]),
-            ]),
-      ],
-      children,
-    );
+    let anchor = h.a.pipe(applyCommon);
+    if (isDisabled) {
+      anchor = anchor.attr("aria-disabled", "true");
+    } else {
+      anchor = anchor.attr("href", config.href);
+      if (config.onClick !== undefined) {
+        anchor = anchor.on("click", config.onClick);
+      }
+    }
+    return anchor.children(...children);
   }
-  return h.button(
-    [
-      ...attributes,
-      h.Type("button"),
-      h.Disabled(isDisabled),
-      ...(config.isPressed === undefined ? [] : [h.AriaPressed(String(config.isPressed))]),
-      ...(isDisabled ? [] : [h.OnClick(config.onClick)]),
-    ],
-    children,
-  );
+
+  let button = h.button.pipe(applyCommon).attr("type", "button").disabled(isDisabled);
+  if (config.isPressed !== undefined) {
+    button = button.attr("aria-pressed", `${config.isPressed}`);
+  }
+  if (!isDisabled) {
+    button = button.on("click", config.onClick);
+  }
+  return button.children(...children);
 };
 
 const kbd = <Message>(
   config: StyledConfig<Message> & Readonly<{ keys: ReadonlyArray<string> }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.span(
-    styledAttrs(config, h, styles.group),
-    config.keys.flatMap((key, index) => [
-      ...(index === 0 ? [] : ["+"]),
-      h.kbd(sxAttrs(h, styles.kbd), [key]),
-    ]),
-  );
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.span
+    .pipe(applyStyled(config, styles.group))
+    .children(
+      ...config.keys.flatMap((key, index) => [
+        ...(index === 0 ? [] : ["+"]),
+        h.kbd.pipe(applySx(styles.kbd)).children(key),
+      ]),
+    );
 
 const separator = <Message>(
   config: StyledConfig<Message> &
     Readonly<{ orientation?: "horizontal" | "vertical"; decorative?: boolean }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div([
-    ...styledAttrs(
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const base = h.div.pipe(
+    applyStyled(
       config,
-      h,
       config.orientation === "vertical" ? styles.separatorVertical : styles.separatorHorizontal,
     ),
-    ...(config.decorative === false
-      ? [h.Role("separator"), h.AriaOrientation(config.orientation ?? "horizontal")]
-      : [h.AriaHidden(true)]),
-  ]);
+  );
+  return config.decorative === false
+    ? base.attr("role", "separator").attr("aria-orientation", config.orientation ?? "horizontal")
+    : base.attr("aria-hidden", "true");
+};
 
 export type TableAlign = "start" | "center" | "end";
 
@@ -359,7 +389,7 @@ export type TableColumn<Message> =
   | string
   | (SlotProps<Message> &
       Readonly<{
-        label: Html | string;
+        label: View.Input<Message>;
         /** Aligns the header and every body cell in the column. */
         align?: TableAlign;
         /** Header-only alignment. Defaults to `align`. */
@@ -370,7 +400,7 @@ export type TableColumn<Message> =
 
 export type TableCellConfig<Message> = SlotProps<Message> &
   Readonly<{
-    content: Html | string | Children;
+    content: View.Input<Message> | Children<Message>;
     /** Overrides the column alignment for this cell. */
     align?: TableAlign;
     /** CSS width for this cell. */
@@ -381,7 +411,7 @@ export type TableCellConfig<Message> = SlotProps<Message> &
     isHeader?: boolean;
   }>;
 
-export type TableCell<Message> = Html | string | TableCellConfig<Message>;
+export type TableCell<Message> = View.Input<Message> | TableCellConfig<Message>;
 
 export type TableRowConfig<Message> = SlotProps<Message> &
   Readonly<{
@@ -431,27 +461,38 @@ const isCellConfig = <Message>(cell: TableCell<Message>): cell is TableCellConfi
 const isRowConfig = <Message>(row: TableRow<Message>): row is TableRowConfig<Message> =>
   !Array.isArray(row);
 
-const cellContent = (content: Html | string | Children): Children =>
-  Array.isArray(content) ? content : [content as Html | string];
+const cellContent = <Message>(
+  content: View.Input<Message> | Children<Message>,
+): Children<Message> => (Array.isArray(content) ? content : [content as View.Input<Message>]);
 
-/** Attributes from each layer in order, with every layer's `sx` applied after the recipe. */
-const layeredAttrs = <Message>(
-  layers: ReadonlyArray<SlotProps<Message> | undefined>,
-  h: HtmlBuilder<Message>,
-  ...recipe: ReadonlyArray<stylex.StyleXStyles | stylex.CompiledStyles>
-): ReadonlyArray<Attribute<Message> | ChildAttribute> => [
-  ...layers.flatMap((layer) => layer?.attributes ?? []),
-  ...sxAttrs(h, ...recipe, ...layers.map((layer) => layer?.sx)),
-];
+/** Applies each layer's slot props in order, with every layer's `sx` applied after the recipe. */
+const applyLayers =
+  <Message>(
+    layers: ReadonlyArray<SlotProps<Message> | undefined>,
+    ...recipe: ReadonlyArray<StyleInput>
+  ) =>
+  <B extends StylableBuilder<Message>>(builder: B): B => {
+    let out = builder;
+    for (const layer of layers) {
+      if (layer !== undefined) {
+        const { sx: _sx, ...rest } = layer;
+        out = applySlot(rest)(out);
+      }
+    }
+    return applySx(...recipe, ...layers.map((layer) => layer?.sx))(out);
+  };
 
-const table = <Message>(config: TableConfig<Message>, h: HtmlBuilder<Message>): Html => {
+const table = <Message>(
+  config: TableConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const slots = config.slotProps;
   const columns: ReadonlyArray<Exclude<TableColumn<Message>, string>> = config.columns.map(
     (column) => (typeof column === "string" ? { label: column } : column),
   );
   const columnAlign = (index: number) => columns[index]?.align;
 
-  const row = (entry: TableRow<Message>): Html => {
+  const row = (entry: TableRow<Message>): View.Content<Message> => {
     const rowConfig = isRowConfig(entry) ? entry : undefined;
     const isInteractive = rowConfig?.onClick !== undefined;
     const isSelected = rowConfig?.isSelected === true;
@@ -463,102 +504,105 @@ const table = <Message>(config: TableConfig<Message>, h: HtmlBuilder<Message>): 
         column += cellConfig?.colSpan ?? 1;
         const isHeader = cellConfig?.isHeader ?? (config.rowHeaders === true && index === 0);
         const content =
-          cellConfig === undefined ? [cell as Html | string] : cellContent(cellConfig.content);
-        const attributes = [
-          ...layeredAttrs(
+          cellConfig === undefined
+            ? [cell as View.Input<Message>]
+            : cellContent(cellConfig.content);
+
+        const applyCell = <B extends StylableBuilder<Message>>(builder: B): B => {
+          let out = applyLayers(
             [slots?.cell, cellConfig],
-            h,
             styles.tableCell,
             isHeader && denseStyles.rowHeader,
             align !== undefined && alignStyles[align],
-          ),
-          ...(isHeader ? [h.Scope("row")] : []),
-          ...(cellConfig?.colSpan === undefined ? [] : [h.Colspan(cellConfig.colSpan)]),
-          ...(cellConfig?.rowSpan === undefined ? [] : [h.Rowspan(cellConfig.rowSpan)]),
-          ...(cellConfig?.width === undefined ? [] : [h.Style({ width: cellConfig.width })]),
-        ];
+          )(builder);
+          if (isHeader) out = out.attr("scope", "row") as B;
+          if (cellConfig?.colSpan !== undefined)
+            out = out.attr("colspan", String(cellConfig.colSpan)) as B;
+          if (cellConfig?.rowSpan !== undefined)
+            out = out.attr("rowspan", String(cellConfig.rowSpan)) as B;
+          if (cellConfig?.width !== undefined)
+            out = appendInlineStyle(out, { width: cellConfig.width });
+          return out;
+        };
+
         const children =
           isInteractive && index === 0
             ? [
-                h.button(
-                  [
-                    ...sxAttrs(h, denseStyles.rowAction, styles.focusable),
-                    h.Type("button"),
-                    ...(rowConfig?.ariaLabel === undefined
-                      ? []
-                      : [h.AriaLabel(rowConfig.ariaLabel)]),
-                    ...(isSelected ? [h.AriaCurrent("true")] : []),
-                  ],
-                  content,
-                ),
+                (() => {
+                  let btn = h.button
+                    .pipe(applySx(denseStyles.rowAction, styles.focusable))
+                    .attr("type", "button");
+                  if (rowConfig?.ariaLabel !== undefined)
+                    btn = btn.attr("aria-label", rowConfig.ariaLabel);
+                  if (isSelected) btn = btn.attr("aria-current", "true");
+                  return btn.children(...content);
+                })(),
               ]
             : content;
-        return isHeader ? h.th(attributes, children) : h.td(attributes, children);
+
+        return isHeader
+          ? h.th.pipe(applyCell).children(...children)
+          : h.td.pipe(applyCell).children(...children);
       },
     );
-    if (rowConfig === undefined) return h.tr(slotAttrs(slots?.row, h), cells);
+
+    if (rowConfig === undefined) return h.tr.pipe(applySlot(slots?.row)).children(...cells);
 
     const tone = rowConfig.tone ?? "default";
-    return h.keyed("tr")(
-      rowConfig.key,
-      [
-        ...layeredAttrs(
+    let tr = h.tr
+      .key(rowConfig.key)
+      .pipe(
+        applyLayers(
           [slots?.row, rowConfig],
-          h,
           toneStyles[tone],
           isSelected && denseStyles.rowSelected,
           isInteractive && denseStyles.rowInteractive,
         ),
-        ...(tone === "default" ? [] : [h.DataAttribute("tone", tone)]),
-        ...(isSelected ? [h.DataAttribute("selected", "true")] : []),
-        ...(rowConfig.onClick === undefined ? [] : [h.OnClick(rowConfig.onClick)]),
-        ...(!isInteractive && isSelected ? [h.AriaCurrent("true")] : []),
-        ...(!isInteractive && rowConfig.ariaLabel !== undefined
-          ? [h.AriaLabel(rowConfig.ariaLabel)]
-          : []),
-      ],
-      cells,
-    );
+      );
+    if (tone !== "default") tr = tr.attr("data-tone", tone);
+    if (isSelected) tr = tr.attr("data-selected", "true");
+    if (rowConfig.onClick !== undefined) tr = tr.on("click", rowConfig.onClick);
+    if (!isInteractive && isSelected) tr = tr.attr("aria-current", "true");
+    if (!isInteractive && rowConfig.ariaLabel !== undefined) {
+      tr = tr.attr("aria-label", rowConfig.ariaLabel);
+    }
+    return tr.children(...cells);
   };
 
-  return h.div(rootAttrs(config, h, styles.tableWrap), [
-    h.table(slotAttrs(slots?.table, h, styles.table), [
+  return h.div.pipe(applyRoot(config, styles.tableWrap)).children(
+    h.table.pipe(applySlot(slots?.table, styles.table)).children(
       ...(config.caption === undefined
         ? []
-        : [h.caption(slotAttrs(slots?.caption, h), [config.caption])]),
+        : [h.caption.pipe(applySlot(slots?.caption)).children(config.caption)]),
       ...(columns.some((column) => column.width !== undefined)
         ? [
-            h.colgroup(
-              [],
-              columns.map((column) =>
-                h.col(column.width === undefined ? [] : [h.Style({ width: column.width })]),
+            h.colgroup.children(
+              ...columns.map((column) =>
+                column.width === undefined ? h.col : h.col.style({ width: column.width }),
               ),
             ),
           ]
         : []),
-      h.thead(slotAttrs(slots?.head, h), [
-        h.tr(
-          [],
-          columns.map((column) => {
+      h.thead.pipe(applySlot(slots?.head)).children(
+        h.tr.children(
+          ...columns.map((column) => {
             const align = column.headerAlign ?? column.align;
-            return h.th(
-              [
-                ...layeredAttrs(
+            return h.th
+              .pipe(
+                applyLayers(
                   [slots?.headerCell, column],
-                  h,
                   styles.tableHead,
                   align !== undefined && alignStyles[align],
                 ),
-                h.Scope("col"),
-              ],
-              [column.label],
-            );
+              )
+              .attr("scope", "col")
+              .children(column.label);
           }),
         ),
-      ]),
-      h.tbody(slotAttrs(slots?.body, h), config.rows.map(row)),
-    ]),
-  ]);
+      ),
+      h.tbody.pipe(applySlot(slots?.body)).children(...config.rows.map(row)),
+    ),
+  );
 };
 
 const chart = <Message>(
@@ -568,22 +612,21 @@ const chart = <Message>(
       values: ReadonlyArray<number>;
       max?: number;
     }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const max = config.max ?? Math.max(...config.values, 1);
-  return h.div(
-    [...styledAttrs(config, h, styles.chart), h.Role("img"), h.AriaLabel(config.ariaLabel)],
-    config.values.map((value, index) =>
-      h.div([
-        ...sxAttrs(h, styles.chartBar),
-        h.Style({
+  return h.div
+    .pipe(applyStyled(config, styles.chart))
+    .attr("role", "img")
+    .attr("aria-label", config.ariaLabel)
+    .children(
+      ...config.values.map((value, index) =>
+        appendInlineStyle(h.div.pipe(applySx(styles.chartBar)), {
           height: `${clamp(value / max, 0, 1) * 100}%`,
           backgroundColor: `var(--chart-${(index % 5) + 1})`,
-        }),
-        h.Title(String(value)),
-      ]),
-    ),
-  );
+        }).attr("title", String(value)),
+      ),
+    );
 };
 
 export const Alert = { view: alert } as const;

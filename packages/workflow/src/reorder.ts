@@ -1,9 +1,6 @@
-import type { DragAndDrop } from "@foldkit/ui";
+import type { OutMessage } from "./interaction";
 
-import {
-  flowIdFromContainerId,
-  flowLocationFromId,
-} from "./layout";
+import { flowIdFromContainerId, flowLocationFromId } from "./layout";
 import { paletteTypeFromId } from "./registry";
 import type { ElementShape, FlowLocation, WorkflowDocument } from "./structured";
 
@@ -36,7 +33,7 @@ export type ReorderResult<Node extends ElementShape<Node>> =
 
 export type ApplyReorderConfig<Node extends ElementShape<Node>> = Readonly<{
   document: WorkflowDocument<Node>;
-  reordered: Extract<DragAndDrop.OutMessage, { readonly _tag: "Reordered" }>;
+  reordered: Extract<OutMessage, { readonly _tag: "Reordered" }>;
   operations: ReorderOperations<Node>;
   createFromPalette: (type: string, location: FlowLocation) => Node | undefined;
 }>;
@@ -54,9 +51,10 @@ const reorderLocation = (
   const flowId = flowIdFromContainerId(reordered.toContainerId);
   if (flowId === undefined) return undefined;
   const sourceFlowId = flowIdFromContainerId(reordered.fromContainerId);
-  const index = sourceFlowId === flowId && reordered.fromIndex < reordered.toIndex
-    ? reordered.toIndex + 1
-    : reordered.toIndex;
+  const index =
+    sourceFlowId === flowId && reordered.fromIndex < reordered.toIndex
+      ? reordered.toIndex + 1
+      : reordered.toIndex;
   return { flowId, index };
 };
 
@@ -70,9 +68,7 @@ export const applyReorder = <Node extends ElementShape<Node>>(
     const element = config.createFromPalette(paletteType, location);
     if (element === undefined) return undefined;
     const document = config.operations.insertElement(config.document, location, element);
-    return document === undefined
-      ? undefined
-      : { _tag: "Inserted", document, element, location };
+    return document === undefined ? undefined : { _tag: "Inserted", document, element, location };
   }
   const document = config.operations.moveElement(
     config.document,

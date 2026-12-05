@@ -1,16 +1,18 @@
 import { Effect, Option } from "effect";
+import { Command } from "effect/ui";
 import { PdfViewer } from "@foldworks/pdf-viewer";
-import { Command, Update } from "foldkit";
 
 import { generateSamplePdf, sampleName } from "./fixture";
 import { Message } from "./message";
 import type { Model } from "./model";
 
-type UpdateReturn = Update.Return<Model, Message>;
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
 
-const GenerateSample = Command.define("GeneratePdfViewerSample", {
-  messages: [Message.GotViewerMessage, Message.FailedGenerateSample],
-  execute: generateSamplePdf.pipe(
+const GenerateSample = Command.make("GeneratePdfViewerSample", {}, () =>
+  generateSamplePdf.pipe(
     Effect.map((bytes) =>
       Message.GotViewerMessage({ message: PdfViewer.loadBytes(sampleName, bytes) }),
     ),
@@ -18,21 +20,24 @@ const GenerateSample = Command.define("GeneratePdfViewerSample", {
       Effect.succeed(Message.FailedGenerateSample({ reason: error.message })),
     ),
   ),
-});
+);
 
-const foldViewer = Update.foldChild({
-  update: PdfViewer.update,
-  read: (model: Model) => Option.some(model.viewer),
-  write: (model, viewer) => ({ ...model, viewer }),
-  toParentMessage: (message) => Message.GotViewerMessage({ message }),
-});
+const foldViewer = (model: Model, childMessage: PdfViewer.Message): UpdateReturn => {
+  const result = PdfViewer.update(model.viewer, childMessage);
+  return {
+    model: { ...model, viewer: result.model },
+    commands: result.commands?.map((command) =>
+      Command.map(command, (message) => Message.GotViewerMessage({ message })),
+    ),
+  };
+};
 
 export const update = (model: Model, message: Message): UpdateReturn =>
-  Message.match<UpdateReturn>(message, {
+  Message.match(message, {
     GotViewerMessage: ({ message: childMessage }) => foldViewer(model, childMessage),
     RequestedSample: () => ({
       model: { ...model, selectedKey: Option.none(), generateError: "" },
-      commands: [GenerateSample()],
+      commands: [GenerateSample.make()],
     }),
     FailedGenerateSample: ({ reason }) => ({ model: { ...model, generateError: reason } }),
     // Clicking a box on the page toggles its selection; the list keeps in sync.

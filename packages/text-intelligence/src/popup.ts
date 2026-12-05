@@ -1,6 +1,6 @@
 import { Effect, Schema as S, Stream } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import type { MountAction } from "foldkit/mount";
+import { Mount, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { rectAtOffset } from "./geometry";
 import { SEVERITIES, type CompletionItem, type Diagnostic } from "./vocabulary";
@@ -13,7 +13,11 @@ export const Anchor = S.Struct({ selector: S.String, offset: S.Number });
 export type Anchor = typeof Anchor.Type;
 
 /** Content a host shows for a range of text, built with the host's own `h`. */
-export type Hover = Readonly<{ from: number; to: number; content: Html | null }>;
+export type Hover<Message = never> = Readonly<{
+  from: number;
+  to: number;
+  content: View.Content<Message> | null;
+}>;
 
 const GAP = 4;
 
@@ -47,17 +51,15 @@ const visibleBounds = (
  * A completion popup also keeps focus in the text: pressing on it never moves
  * focus, so the caret stays put.
  */
-const anchorPopup = (
-  args: Readonly<{ selector: string; offset: number; keepFocus: boolean }>,
-): MountAction<never> => ({
-  name: "AnchorTextPopup",
-  args,
-  f: (element) =>
+const AnchorTextPopup = Mount.makeStream(
+  "AnchorTextPopup",
+  { args: { selector: S.String, offset: S.Number, keepFocus: S.Boolean } },
+  (element: HTMLElement, args) =>
     Stream.callback<never>(() =>
       Effect.acquireRelease(
         Effect.sync(() => {
           const { selector, offset, keepFocus } = args;
-          const popup = element as HTMLElement;
+          const popup = element;
           const doc = popup.ownerDocument;
           const view = doc.defaultView;
           let pending = 0;
@@ -129,7 +131,7 @@ const anchorPopup = (
         (dispose) => Effect.sync(dispose),
       ).pipe(Effect.andThen(Effect.never)),
     ),
-});
+);
 
 /** The element id of a completion option, for `aria-activedescendant`. */
 export const optionId = (listId: string, index: number): string => `${listId}-option-${index}`;
@@ -138,14 +140,14 @@ export const optionId = (listId: string, index: number): string => `${listId}-op
 const emphasize = <Message>(
   label: string,
   query: string,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html | string> => {
+  h: Html.H<Message>,
+): ReadonlyArray<View.Content<Message> | string> => {
   const at = query === "" ? -1 : label.toLowerCase().indexOf(query.toLowerCase());
   return at < 0
     ? [label]
     : [
         label.slice(0, at),
-        h.mark([h.Class("fw-completion__match")], [label.slice(at, at + query.length)]),
+        h.mark.class("fw-completion__match").children(label.slice(at, at + query.length)),
         label.slice(at + query.length),
       ];
 };
@@ -170,51 +172,52 @@ export type CompletionPopupConfig<Message> = Readonly<{
  * option.
  */
 export const CompletionPopup = {
-  view: <Message>(config: CompletionPopupConfig<Message>, h: HtmlBuilder<Message>): Html =>
-    h.keyed("div")(
-      `${config.id}:${config.anchor.selector}:${config.anchor.offset}`,
-      [
-        h.Class("fw-text-popup fw-completion"),
-        h.DataAttribute("text-popup", "completion"),
-        h.OnMount(anchorPopup({ ...config.anchor, keepFocus: true })),
-      ],
-      [
-        h.ul(
-          [h.Id(config.id), h.Role("listbox"), h.AriaLabel(config.label ?? "Suggestions")],
-          config.items.map((item, index) =>
-            h.li(
-              [
-                h.Id(optionId(config.id, index)),
-                h.Class("fw-completion__option"),
-                h.Role("option"),
-                h.AriaSelected(index === config.index),
-                ...(item.kind === undefined ? [] : [h.DataAttribute("kind", item.kind)]),
-                h.OnClick(config.onChoose(index)),
-              ],
-              [
-                h.span([h.Class("fw-completion__kind"), h.AriaHidden(true)], []),
-                h.span(
-                  [h.Class("fw-completion__label")],
-                  emphasize(item.label, config.query ?? "", h),
-                ),
-                ...(item.detail === undefined
-                  ? []
-                  : [h.span([h.Class("fw-completion__detail")], [item.detail])]),
-              ],
-            ),
+  view: <Message>(
+    config: CompletionPopupConfig<Message>,
+    h: Html.H<Message>,
+  ): View.Content<Message> =>
+    h.div
+      .key(`${config.id}:${config.anchor.selector}:${config.anchor.offset}`)
+      .class("fw-text-popup fw-completion")
+      .attr("data-text-popup", "completion")
+      .onMount(AnchorTextPopup({ ...config.anchor, keepFocus: true }))
+      .children(
+        h.ul
+          .id(config.id)
+          .attr("role", "listbox")
+          .attr("aria-label", config.label ?? "Suggestions")
+          .children(
+            ...config.items.map((item, index) => {
+              let option = h.li
+                .id(optionId(config.id, index))
+                .class("fw-completion__option")
+                .attr("role", "option")
+                .attr("aria-selected", index === config.index ? "true" : "false")
+                .on("click", config.onChoose(index));
+              if (item.kind !== undefined) {
+                option = option.attr("data-kind", item.kind);
+              }
+              return option.children(
+                h.span.class("fw-completion__kind").attr("aria-hidden", "true"),
+                h.span
+                  .class("fw-completion__label")
+                  .children(...emphasize(item.label, config.query ?? "", h)),
+                item.detail === undefined
+                  ? null
+                  : h.span.class("fw-completion__detail").children(item.detail),
+              );
+            }),
           ),
-        ),
-      ],
-    ),
+      ),
 };
 
-export type HoverPopupConfig = Readonly<{
+export type HoverPopupConfig<Message = never> = Readonly<{
   /** Referenced by the text's `aria-describedby` while the popup shows. */
   id: string;
   anchor: Anchor;
   /** Problems at the hovered offset, shown first. */
   diagnostics?: ReadonlyArray<Diagnostic>;
-  content: Html | null;
+  content: View.Content<Message> | null;
 }>;
 
 const severityLabel: Readonly<Record<Diagnostic["severity"], string>> = {
@@ -226,47 +229,36 @@ const severityLabel: Readonly<Record<Diagnostic["severity"], string>> = {
 
 /** Information about a range of text: its problems, then the host's content. */
 export const HoverPopup = {
-  view: <Message>(config: HoverPopupConfig, h: HtmlBuilder<Message>): Html => {
+  view: <Message>(config: HoverPopupConfig<Message>, h: Html.H<Message>): View.Content<Message> => {
     const diagnostics = [...(config.diagnostics ?? [])].sort(
       (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
     );
-    return h.keyed("div")(
-      `${config.id}:${config.anchor.selector}:${config.anchor.offset}`,
-      [
-        h.Id(config.id),
-        h.Class("fw-text-popup fw-hover"),
-        h.Role("tooltip"),
-        h.DataAttribute("text-popup", "hover"),
-        h.OnMount(anchorPopup({ ...config.anchor, keepFocus: false })),
-      ],
-      [
-        ...(diagnostics.length === 0
-          ? []
-          : [
-              h.ul(
-                [h.Class("fw-hover__diagnostics")],
-                diagnostics.map((diagnostic) =>
-                  h.li(
-                    [
-                      h.Class("fw-hover__diagnostic"),
-                      h.DataAttribute("severity", diagnostic.severity),
-                    ],
-                    [
-                      h.span([h.Class("fw-hover__severity")], [severityLabel[diagnostic.severity]]),
-                      " ",
-                      diagnostic.message,
-                      ...(diagnostic.code === undefined
-                        ? []
-                        : [" ", h.code([h.Class("fw-hover__code")], [diagnostic.code])]),
-                    ],
+    return h.div
+      .key(`${config.id}:${config.anchor.selector}:${config.anchor.offset}`)
+      .id(config.id)
+      .class("fw-text-popup fw-hover")
+      .attr("role", "tooltip")
+      .attr("data-text-popup", "hover")
+      .onMount(AnchorTextPopup({ ...config.anchor, keepFocus: false }))
+      .children(
+        diagnostics.length === 0
+          ? null
+          : h.ul.class("fw-hover__diagnostics").children(
+              ...diagnostics.map((diagnostic) =>
+                h.li
+                  .class("fw-hover__diagnostic")
+                  .attr("data-severity", diagnostic.severity)
+                  .children(
+                    h.span.class("fw-hover__severity").children(severityLabel[diagnostic.severity]),
+                    " ",
+                    diagnostic.message,
+                    diagnostic.code === undefined
+                      ? null
+                      : [" ", h.code.class("fw-hover__code").children(diagnostic.code)],
                   ),
-                ),
               ),
-            ]),
-        ...(config.content === null
-          ? []
-          : [h.div([h.Class("fw-hover__content")], [config.content])]),
-      ],
-    );
+            ),
+        config.content === null ? null : h.div.class("fw-hover__content").children(config.content),
+      );
   },
 };

@@ -1,5 +1,5 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import {
   Completion,
   CompletionPopup,
@@ -36,14 +36,14 @@ export type ViewInputs = Policy &
     /** Per-item styling, keyed by item id. */
     decorations?: Readonly<Record<string, RowDecoration>>;
     /** Trailing content for a row, such as a value or a status. Built in the host's boundary. */
-    rowAccessory?: (row: Row) => Html | null;
+    rowAccessory?: (row: Row) => View.Content<Message> | null;
     /**
      * Information about the text under the pointer, or at the caret after
      * Ctrl+Shift+Space. Return the range it describes and content built in the
      * host's boundary, or `null` for nothing. Row diagnostics at the offset are
      * shown with it.
      */
-    hover?: (request: HoverRequest) => Hover | null;
+    hover?: (request: HoverRequest) => Hover<Message> | null;
     /**
      * Ghost children for a parent, or for the top level when `parentId` is the
      * hoisted item or `null`. They are not part of the document; choosing or
@@ -59,7 +59,7 @@ export type ViewInputs = Policy &
   }>;
 
 /** A host's view of a folded item's children. `label` names its group for assistive technology. */
-export type FoldedView = Readonly<{ label: string; content: Html }>;
+export type FoldedView = Readonly<{ label: string; content: View.Content<Message> }>;
 
 /** A ghost child that is not part of the document, such as “add step”. */
 export type Placeholder = Readonly<{
@@ -154,7 +154,7 @@ type ShownHover = Readonly<{
   from: number;
   to: number;
   diagnostics: ReadonlyArray<Diagnostic>;
-  content: Html | null;
+  content: View.Content<Message> | null;
 }>;
 
 const quoted = (value: string): string => `"${value.replace(/["\\]/g, "\\$&")}"`;
@@ -195,11 +195,12 @@ const shownHover = (model: Model, inputs: ViewInputs): ShownHover | undefined =>
 
 const untitled = (text: string): string => text.split("\n")[0]?.trim() || "Untitled";
 
-const triangle = (h: HtmlBuilder<Message>): Html =>
-  h.svg(
-    [h.Class("fw-outliner__triangle"), h.Attribute("viewBox", "0 0 10 10"), h.AriaHidden(true)],
-    [h.path([h.Attribute("d", "M3 1.5 L8 5 L3 8.5 Z")], [])],
-  );
+const triangle = (h: Html.H<Message>): View.Content<Message> =>
+  h.svg
+    .class("fw-outliner__triangle")
+    .attr("viewBox", "0 0 10 10")
+    .attr("aria-hidden", "true")
+    .children(h.el("path").attr("d", "M3 1.5 L8 5 L3 8.5 Z"));
 
 /** Suggestions being shown: the open list narrowed by what was typed. */
 type ShownCompletion = Readonly<{
@@ -233,8 +234,8 @@ const paint = (
   spans: ReadonlyArray<TextSpan> | undefined,
   diagnostics: ReadonlyArray<Diagnostic>,
   hovered: ShownHover | undefined,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> => {
+  h: Html.H<Message>,
+): ReadonlyArray<View.Content<Message>> => {
   let at = 0;
   const tokens = (spans ?? []).map((span) => {
     const token = { from: at, to: at + span.text.length, kind: span.kind };
@@ -253,14 +254,10 @@ const paint = (
       ...(problem === undefined ? [] : ["fw-text-diagnostic"]),
       ...(piece.covering.hovered.length > 0 ? ["fw-text-hovered"] : []),
     ];
-    return h.span(
-      [
-        h.Class(classes.join(" ")),
-        ...(kind === undefined ? [] : [h.DataAttribute("kind", kind)]),
-        ...(problem === undefined ? [] : [h.DataAttribute("severity", problem.severity)]),
-      ],
-      [piece.text],
-    );
+    let el = h.span.class(classes.join(" "));
+    if (kind !== undefined) el = el.attr("data-kind", kind);
+    if (problem !== undefined) el = el.attr("data-severity", problem.severity);
+    return el.children(piece.text);
   });
 };
 
@@ -274,8 +271,8 @@ const rowView = (
   hover: ShownHover | undefined,
   suggestions: ShownCompletion | undefined,
   readOnly: boolean,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const ids = domIds(model.id);
   const isSelected = selected.has(row.id);
   const target = model.drag?.target;
@@ -299,263 +296,223 @@ const rowView = (
   const painted = spans !== undefined || diagnostics.length > 0 || hovered !== undefined;
   const accessory = inputs.rowAccessory?.(row) ?? null;
   const folded = row.hasChildren && row.collapsed ? (inputs.foldedView?.(row) ?? null) : null;
-  return h.keyed("div")(
-    row.id,
-    [
-      h.Id(ids.row(row.id)),
-      h.Class("fw-outliner__row"),
-      h.Role("treeitem"),
-      h.Tabindex(-1),
-      h.AriaLevel(row.depth + 1),
-      h.AriaSetsize(row.setSize),
-      h.AriaPosinset(row.index + 1),
-      h.AriaSelected(isSelected),
-      h.AriaLabel(label),
-      ...(row.hasChildren ? [h.AriaExpanded(!row.collapsed)] : []),
-      h.DataAttribute("outline-row", row.id),
-      h.DataAttribute("selected", String(isSelected)),
-      h.DataAttribute("checked", String(row.checked)),
-      h.DataAttribute("dragging", String(dragged.has(row.id))),
-      ...(readOnly ? [h.DataAttribute("readonly", "true")] : []),
-      ...(decoration?.tone === undefined ? [] : [h.DataAttribute("tone", decoration.tone)]),
-      h.Style({ "--fw-outliner-depth": String(row.depth) }),
-    ],
-    [
-      h.button(
-        [
-          h.Class("fw-outliner__toggle"),
-          h.Type("button"),
-          h.Tabindex(-1),
-          h.AriaLabel(`${row.collapsed ? "Expand" : "Collapse"} ${label}`),
-          h.Title(
-            `${row.collapsed ? "Expand" : "Collapse"} · Option- or Alt-click for every level`,
-          ),
-          h.DataAttribute("outline-toggle", row.id),
-          h.DataAttribute("outline-control", "true"),
-          h.DataAttribute(
-            "state",
-            !row.hasChildren ? "leaf" : row.collapsed ? "collapsed" : "expanded",
-          ),
-          h.Disabled(!row.hasChildren),
-        ],
-        [triangle(h)],
+
+  let root = h.div
+    .key(row.id)
+    .id(ids.row(row.id))
+    .class("fw-outliner__row")
+    .attr("role", "treeitem")
+    .attr("tabindex", "-1")
+    .attr("aria-level", String(row.depth + 1))
+    .attr("aria-setsize", String(row.setSize))
+    .attr("aria-posinset", String(row.index + 1))
+    .attr("aria-selected", isSelected ? "true" : "false")
+    .attr("aria-label", label)
+    .attr("data-outline-row", row.id)
+    .attr("data-selected", String(isSelected))
+    .attr("data-checked", String(row.checked))
+    .attr("data-dragging", String(dragged.has(row.id)))
+    .style({ "--fw-outliner-depth": String(row.depth) });
+
+  if (row.hasChildren) root = root.attr("aria-expanded", !row.collapsed ? "true" : "false");
+  if (readOnly) root = root.attr("data-readonly", "true");
+  if (decoration?.tone !== undefined) root = root.attr("data-tone", decoration.tone);
+
+  let textarea = h.textarea
+    .id(ids.text(row.id))
+    .class("fw-outliner__text")
+    .attr("rows", "1")
+    .prop("defaultValue", row.text)
+    .attr("aria-label", `Item text, level ${row.depth + 1}`)
+    .attr("spellcheck", String(inputs.spellcheck ?? true))
+    .attr("data-outline-text", "true");
+
+  if (readOnly) textarea = textarea.attr("readonly", "");
+  if (hover?.id === row.id) textarea = textarea.attr("aria-describedby", ids.hover);
+  if (suggestions?.id === row.id) {
+    textarea = textarea
+      .attr("aria-autocomplete", "list")
+      .attr("aria-controls", ids.completion)
+      .attr("aria-activedescendant", optionId(ids.completion, suggestions.index));
+  }
+
+  return root.children(
+    h.button
+      .class("fw-outliner__toggle")
+      .attr("type", "button")
+      .attr("tabindex", "-1")
+      .attr("aria-label", `${row.collapsed ? "Expand" : "Collapse"} ${label}`)
+      .attr(
+        "title",
+        `${row.collapsed ? "Expand" : "Collapse"} · Option- or Alt-click for every level`,
+      )
+      .attr("data-outline-toggle", row.id)
+      .attr("data-outline-control", "true")
+      .attr("data-state", !row.hasChildren ? "leaf" : row.collapsed ? "collapsed" : "expanded")
+      .disabled(!row.hasChildren)
+      .children(triangle(h)),
+    h.span
+      .class("fw-outliner__handle")
+      .attr("aria-hidden", "true")
+      .attr("title", "Drag to move · click to hoist")
+      .attr("data-outline-handle", "true")
+      .attr("data-folded", String(row.hasChildren && row.collapsed))
+      .children(
+        decoration?.marker === undefined
+          ? h.span.class("fw-outliner__dot")
+          : h.span.class("fw-outliner__marker").children(decoration.marker),
       ),
-      h.span(
-        [
-          h.Class("fw-outliner__handle"),
-          h.AriaHidden(true),
-          h.Title("Drag to move · click to hoist"),
-          h.DataAttribute("outline-handle", "true"),
-          h.DataAttribute("folded", String(row.hasChildren && row.collapsed)),
-        ],
-        [
-          decoration?.marker === undefined
-            ? h.span([h.Class("fw-outliner__dot")], [])
-            : h.span([h.Class("fw-outliner__marker")], [decoration.marker]),
-        ],
-      ),
-      ...(inputs.showCheckboxes === true
-        ? [
-            h.button(
-              [
-                h.Class("fw-outliner__check"),
-                h.Type("button"),
-                h.Role("checkbox"),
-                h.Tabindex(-1),
-                h.AriaChecked(row.checked),
-                h.AriaLabel(`Done: ${label}`),
-                h.Disabled(readOnly),
-                h.DataAttribute("outline-control", "true"),
-                h.OnClick(Message.ToggledChecked({ id: row.id })),
-              ],
-              row.checked
-                ? [
-                    h.svg(
-                      [h.Attribute("viewBox", "0 0 10 10"), h.AriaHidden(true)],
-                      [h.path([h.Attribute("d", "M2 5.2 4.1 7.3 8 2.8")], [])],
-                    ),
-                  ]
-                : [],
-            ),
-          ]
-        : []),
-      h.div(
-        [h.Class("fw-outliner__cell"), h.DataAttribute("decorated", String(painted))],
-        [
-          h.textarea([
-            h.Id(ids.text(row.id)),
-            h.Class("fw-outliner__text"),
-            h.Rows(1),
-            h.Value(row.text),
-            h.AriaLabel(`Item text, level ${row.depth + 1}`),
-            h.Spellcheck(inputs.spellcheck ?? true),
-            h.Readonly(readOnly),
-            h.DataAttribute("outline-text", "true"),
-            ...(hover?.id === row.id ? [h.AriaDescribedBy(ids.hover)] : []),
-            ...(suggestions?.id === row.id
-              ? [
-                  h.AriaAutocomplete("list"),
-                  h.AriaControls(ids.completion),
-                  h.AriaActiveDescendant(optionId(ids.completion, suggestions.index)),
-                ]
-              : []),
-          ]),
-          h.div(
-            [
-              h.Class("fw-outliner__mirror"),
-              h.AriaHidden(true),
-              h.DataAttribute("outline-mirror", row.id),
-            ],
-            [
-              ...(painted ? paint(row.text, spans, diagnostics, hovered, h) : [row.text]),
-              ...(spans === undefined ? [] : (decoration?.suffix ?? [])).map((span) =>
-                h.span(
-                  [
-                    h.Class("fw-outliner__span fw-outliner__suffix"),
-                    h.DataAttribute("text-skip", "true"),
-                    ...(span.kind === undefined ? [] : [h.DataAttribute("kind", span.kind)]),
-                  ],
-                  [span.text],
-                ),
-              ),
-              h.span([h.DataAttribute("text-skip", "true")], ["\u200b"]),
-            ],
+    inputs.showCheckboxes === true
+      ? h.button
+          .class("fw-outliner__check")
+          .attr("type", "button")
+          .attr("role", "checkbox")
+          .attr("tabindex", "-1")
+          .attr("aria-checked", row.checked ? "true" : "false")
+          .attr("aria-label", `Done: ${label}`)
+          .disabled(readOnly)
+          .attr("data-outline-control", "true")
+          .on("click", Message.ToggledChecked({ id: row.id }))
+          .children(
+            row.checked
+              ? h.svg
+                  .attr("viewBox", "0 0 10 10")
+                  .attr("aria-hidden", "true")
+                  .children(h.el("path").attr("d", "M2 5.2 4.1 7.3 8 2.8"))
+              : null,
+          )
+      : null,
+    h.div
+      .class("fw-outliner__cell")
+      .attr("data-decorated", String(painted))
+      .children(
+        textarea,
+        h.div
+          .class("fw-outliner__mirror")
+          .attr("aria-hidden", "true")
+          .attr("data-outline-mirror", row.id)
+          .children(
+            ...(painted ? paint(row.text, spans, diagnostics, hovered, h) : [row.text]),
+            ...(spans === undefined ? [] : (decoration?.suffix ?? [])).map((span) => {
+              let el = h.span
+                .class("fw-outliner__span fw-outliner__suffix")
+                .attr("data-text-skip", "true");
+              if (span.kind !== undefined) el = el.attr("data-kind", span.kind);
+              return el.children(span.text);
+            }),
+            h.span.attr("data-text-skip", "true").children("\u200b"),
           ),
-        ],
       ),
-      ...(accessory === null ? [] : [h.div([h.Class("fw-outliner__accessory")], [accessory])]),
-      ...(indicator === undefined
-        ? []
-        : [
-            h.div(
-              [
-                h.Class("fw-outliner__drop"),
-                h.DataAttribute("position", indicator),
-                h.DataAttribute("refused", String(target?.refused === true)),
-                h.AriaHidden(true),
-                h.Style({ "--fw-outliner-drop-depth": String(target?.depth ?? 0) }),
-              ],
-              [],
-            ),
-          ]),
-      ...(folded === null
-        ? []
-        : [
-            h.div(
-              [
-                h.Class("fw-outliner__view"),
-                h.Role("group"),
-                h.AriaLabel(folded.label),
-                h.Tabindex(-1),
-                h.DataAttribute("outline-view", row.id),
-              ],
-              [folded.content],
-            ),
-          ]),
-    ],
+    accessory === null ? null : h.div.class("fw-outliner__accessory").children(accessory),
+    indicator === undefined
+      ? null
+      : h.div
+          .class("fw-outliner__drop")
+          .attr("data-position", indicator)
+          .attr("data-refused", String(target?.refused === true))
+          .attr("aria-hidden", "true")
+          .style({ "--fw-outliner-drop-depth": String(target?.depth ?? 0) }),
+    folded === null
+      ? null
+      : h.div
+          .class("fw-outliner__view")
+          .attr("role", "group")
+          .attr("aria-label", folded.label)
+          .attr("tabindex", "-1")
+          .attr("data-outline-view", row.id)
+          .children(folded.content),
   );
 };
 
 const placeholderView = (
   entry: Extract<Entry, { _tag: "Placeholder" }>,
   inputs: ViewInputs,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { parentId, depth, index, placeholder } = entry;
   const text = placeholder.text ?? "";
   const caret = Math.max(0, Math.min(placeholder.caret ?? text.length, text.length));
   const name = `Add ${placeholder.label}`;
-  return h.keyed("div")(
-    `placeholder:${parentId ?? ""}:${placeholder.key}`,
-    [
-      h.Class("fw-outliner__row fw-outliner__placeholder"),
-      h.Role("treeitem"),
-      h.Tabindex(-1),
-      h.AriaLevel(depth + 1),
-      h.AriaLabel(name),
-      h.DataAttribute("outline-placeholder", placeholder.key),
-      ...(parentId === null ? [] : [h.DataAttribute("parent", parentId)]),
-      h.DataAttribute("index", String(index)),
-      h.DataAttribute("text", text),
-      h.DataAttribute("caret", String(caret)),
-      h.Style({ "--fw-outliner-depth": String(depth) }),
-    ],
-    [
-      h.span(
-        [h.Class("fw-outliner__toggle"), h.DataAttribute("state", "leaf"), h.AriaHidden(true)],
-        [],
-      ),
-      h.button(
-        [
-          h.Class("fw-outliner__handle fw-outliner__plus"),
-          h.Type("button"),
-          h.Tabindex(-1),
-          h.AriaLabel(name),
-          h.Title(name),
-          h.DataAttribute("outline-control", "true"),
-          h.OnClick(
-            Message.FilledPlaceholder({
-              parentId,
-              index,
-              key: placeholder.key,
-              text,
-              offset: caret,
-            }),
-          ),
-        ],
-        ["+"],
-      ),
-      h.div(
-        [h.Class("fw-outliner__cell")],
-        [
-          h.textarea([
-            h.Class("fw-outliner__text"),
-            h.Rows(1),
-            h.Value(""),
-            h.Placeholder(placeholder.label),
-            h.AriaLabel(name),
-            h.Spellcheck(inputs.spellcheck ?? true),
-            h.DataAttribute("placeholder-text", "true"),
-          ]),
-        ],
-      ),
-    ],
+  let root = h.div
+    .key(`placeholder:${parentId ?? ""}:${placeholder.key}`)
+    .class("fw-outliner__row fw-outliner__placeholder")
+    .attr("role", "treeitem")
+    .attr("tabindex", "-1")
+    .attr("aria-level", String(depth + 1))
+    .attr("aria-label", name)
+    .attr("data-outline-placeholder", placeholder.key)
+    .attr("data-index", String(index))
+    .attr("data-text", text)
+    .attr("data-caret", String(caret))
+    .style({ "--fw-outliner-depth": String(depth) });
+
+  if (parentId !== null) root = root.attr("data-parent", parentId);
+
+  return root.children(
+    h.span.class("fw-outliner__toggle").attr("data-state", "leaf").attr("aria-hidden", "true"),
+    h.button
+      .class("fw-outliner__handle fw-outliner__plus")
+      .attr("type", "button")
+      .attr("tabindex", "-1")
+      .attr("aria-label", name)
+      .attr("title", name)
+      .attr("data-outline-control", "true")
+      .on(
+        "click",
+        Message.FilledPlaceholder({
+          parentId,
+          index,
+          key: placeholder.key,
+          text,
+          offset: caret,
+        }),
+      )
+      .children("+"),
+    h.div.class("fw-outliner__cell").children(
+      h.textarea
+        .class("fw-outliner__text")
+        .attr("rows", "1")
+        .prop("defaultValue", "")
+        .attr("placeholder", placeholder.label)
+        .attr("aria-label", name)
+        .attr("spellcheck", String(inputs.spellcheck ?? true))
+        .attr("data-placeholder-text", "true"),
+    ),
   );
 };
 
-const breadcrumbs = (model: Model, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
+const breadcrumbs = (model: Model, h: Html.H<Message>): ReadonlyArray<View.Content<Message>> => {
   if (model.scopeId === null) return [];
   const scope = find(model.items, model.scopeId);
   if (scope === undefined) return [];
   const trail = ancestors(model.items, model.scopeId);
   const crumb = (id: string | null, text: string) =>
-    h.li(
-      [],
-      [
-        h.button(
-          [h.Class("fw-outliner__crumb"), h.Type("button"), h.OnClick(Message.Hoisted({ id }))],
-          [text],
-        ),
-      ],
+    h.li.children(
+      h.button
+        .class("fw-outliner__crumb")
+        .attr("type", "button")
+        .on("click", Message.Hoisted({ id }))
+        .children(text),
     );
   return [
-    h.nav(
-      [h.Class("fw-outliner__crumbs"), h.AriaLabel("Hoisted item path")],
-      [
-        h.ol(
-          [],
-          [
-            crumb(null, "Outline"),
-            ...trail.map((id) => crumb(id, untitled(find(model.items, id)?.text ?? ""))),
-          ],
+    h.nav
+      .class("fw-outliner__crumbs")
+      .attr("aria-label", "Hoisted item path")
+      .children(
+        h.ol.children(
+          crumb(null, "Outline"),
+          ...trail.map((id) => crumb(id, untitled(find(model.items, id)?.text ?? ""))),
         ),
-      ],
-    ),
-    h.h2([h.Class("fw-outliner__title")], [untitled(scope.text)]),
+      ),
+    h.h2.class("fw-outliner__title").children(untitled(scope.text)),
   ];
 };
 
-export const view = defineView<Model, Message, ViewInputs>((model, inputs, h) => {
+export const view = (
+  model: Model,
+  inputs: ViewInputs,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const ids = domIds(model.id);
   const rows = rowsOf(model);
   const hover = rows.some((row) => row.id === model.hover?.id)
@@ -578,94 +535,79 @@ export const view = defineView<Model, Message, ViewInputs>((model, inputs, h) =>
   for (const row of rows) {
     if (row.parentId !== null && dragged.has(row.parentId)) dragged.add(row.id);
   }
-  return h.div(
-    [
-      h.Class("fw-outliner"),
-      h.DataAttribute("outliner", model.id),
-      h.DataAttribute("mode", model.mode),
-      h.DataAttribute("dragging", String(model.drag !== null)),
-      h.Style({ "--fw-outliner-indent": `${INDENT}px` }),
-      { _tag: "Prop", key: MODEL_PROPERTY, value: model },
-      {
-        _tag: "Prop",
-        key: POLICY_PROPERTY,
-        value: { canMove: inputs.canMove, isReadOnly: inputs.isReadOnly },
-      },
-      h.OnMount(Surface()),
-    ],
-    [
+  return h.div
+    .class("fw-outliner")
+    .attr("data-outliner", model.id)
+    .attr("data-mode", model.mode)
+    .attr("data-dragging", String(model.drag !== null))
+    .style({ "--fw-outliner-indent": `${INDENT}px` })
+    .prop(MODEL_PROPERTY, model)
+    .prop(POLICY_PROPERTY, { canMove: inputs.canMove, isReadOnly: inputs.isReadOnly })
+    .onMount(Surface())
+    .children(
       ...(inputs.showBreadcrumbs === false ? [] : breadcrumbs(model, h)),
-      h.div(
-        [
-          h.Id(ids.tree),
-          h.Class("fw-outliner__tree"),
-          h.Role("tree"),
-          h.AriaLabel(inputs.label ?? "Outline"),
-          h.Attribute("aria-multiselectable", "true"),
-          h.Tabindex(-1),
-        ],
-        entriesOf(model.scopeId, rows, inputs.placeholders).map((entry) =>
-          entry._tag === "Placeholder"
-            ? placeholderView(entry, inputs, h)
-            : rowView(
-                model,
-                entry.row,
-                selected,
-                dragged,
-                entry.first,
-                inputs,
-                hover,
-                suggestions,
-                locked.has(entry.row.id),
-                h,
-              ),
+      h.div
+        .id(ids.tree)
+        .class("fw-outliner__tree")
+        .attr("role", "tree")
+        .attr("aria-label", inputs.label ?? "Outline")
+        .attr("aria-multiselectable", "true")
+        .attr("tabindex", "-1")
+        .children(
+          ...entriesOf(model.scopeId, rows, inputs.placeholders).map((entry) =>
+            entry._tag === "Placeholder"
+              ? placeholderView(entry, inputs, h)
+              : rowView(
+                  model,
+                  entry.row,
+                  selected,
+                  dragged,
+                  entry.first,
+                  inputs,
+                  hover,
+                  suggestions,
+                  locked.has(entry.row.id),
+                  h,
+                ),
+          ),
         ),
-      ),
-      ...(rows.length === 0
-        ? [
-            h.button(
-              [
-                h.Id(ids.add),
-                h.Class("fw-outliner__add"),
-                h.Type("button"),
-                h.OnClick(Message.ClickedAdd()),
-              ],
-              [inputs.emptyLabel ?? (model.scopeId === null ? "Start an outline" : "Add an item")],
-            ),
-          ]
-        : []),
-      ...(suggestions === undefined
-        ? []
-        : [
-            CompletionPopup.view(
-              {
-                id: ids.completion,
-                items: suggestions.items,
-                index: suggestions.index,
-                query: suggestions.query,
-                anchor: {
-                  selector: mirrorSelector(model.id, suggestions.id),
-                  offset: suggestions.from,
-                },
-                onChoose: (index) => Message.AcceptedCompletion({ index }),
+      rows.length === 0
+        ? h.button
+            .id(ids.add)
+            .class("fw-outliner__add")
+            .attr("type", "button")
+            .on("click", Message.ClickedAdd())
+            .children(
+              inputs.emptyLabel ?? (model.scopeId === null ? "Start an outline" : "Add an item"),
+            )
+        : null,
+      suggestions === undefined
+        ? null
+        : CompletionPopup.view(
+            {
+              id: ids.completion,
+              items: suggestions.items,
+              index: suggestions.index,
+              query: suggestions.query,
+              anchor: {
+                selector: mirrorSelector(model.id, suggestions.id),
+                offset: suggestions.from,
               },
-              h,
-            ),
-          ]),
-      ...(hover === undefined
-        ? []
-        : [
-            HoverPopup.view(
-              {
-                id: ids.hover,
-                anchor: { selector: mirrorSelector(model.id, hover.id), offset: hover.from },
-                diagnostics: hover.diagnostics,
-                content: hover.content,
-              },
-              h,
-            ),
-          ]),
-      h.div([h.Class("fw-outliner__live"), h.AriaLive("polite")], [model.announcement]),
-    ],
-  );
-});
+              onChoose: (index) => Message.AcceptedCompletion({ index }),
+            },
+            h,
+          ),
+      hover === undefined
+        ? null
+        : HoverPopup.view(
+            {
+              id: ids.hover,
+              anchor: { selector: mirrorSelector(model.id, hover.id), offset: hover.from },
+              diagnostics: hover.diagnostics,
+              content: hover.content,
+            },
+            h,
+          ),
+      h.div.class("fw-outliner__live").attr("aria-live", "polite").children(model.announcement),
+    );
+};

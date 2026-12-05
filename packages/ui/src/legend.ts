@@ -1,10 +1,11 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import type { Tone } from "./badge";
-import { rootAttrs, slotAttrs, type StyledConfig, type WithSlotProps } from "./catalog.shared";
+import { applyRoot, applySlot, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 import { legendStyles as styles, toneColorStyles } from "./details.styles";
 import * as Icon from "./icon";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx } from "./sx";
 
 export type { Tone };
 export type SwatchShape = "square" | "circle" | "line";
@@ -49,68 +50,77 @@ const swatchStyles = (shape: SwatchShape, fill: SwatchFill) =>
 const markerView = <Message>(
   marker: Marker,
   config: ViewConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html => {
-  const colorAttrs = [
-    ...slotAttrs(
-      config.slotProps?.marker,
-      h,
-      styles.marker,
-      toneColorStyles[marker.tone ?? "neutral"],
-    ),
-    ...(marker.color === undefined ? [] : [h.Style({ color: marker.color })]),
-    h.AriaHidden(true),
-  ];
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  let wrapper = h.span
+    .pipe(
+      applySlot(config.slotProps?.marker, styles.marker, toneColorStyles[marker.tone ?? "neutral"]),
+    )
+    .attr("aria-hidden", "true");
+  if (marker.color !== undefined) {
+    wrapper = appendInlineStyle(wrapper, { color: marker.color });
+  }
   switch (marker.kind) {
     case "swatch":
-      return h.span(colorAttrs, [
-        h.span(sxAttrs(h, ...swatchStyles(marker.shape ?? "square", marker.fill ?? "solid"))),
-      ]);
+      return wrapper.children(
+        h.span.pipe(applySx(...swatchStyles(marker.shape ?? "square", marker.fill ?? "solid"))),
+      );
     case "symbol":
-      return h.span(colorAttrs, [h.span(sxAttrs(h, styles.symbol), [marker.symbol])]);
+      return wrapper.children(h.span.pipe(applySx(styles.symbol)).children(marker.symbol));
     case "icon":
-      return h.span(colorAttrs, [Icon.view({ icon: marker.icon, size: 14 }, h)]);
+      return wrapper.children(Icon.view({ icon: marker.icon, size: 14 }, h));
   }
 };
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.ul(
-    [
-      ...rootAttrs(
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.ul
+    .pipe(
+      applyRoot(
         config,
-        h,
         styles.root,
         config.orientation === "vertical" ? styles.vertical : styles.horizontal,
       ),
-      h.Role("list"),
-      h.AriaLabel(config.ariaLabel ?? "Legend"),
-    ],
-    config.items.map((item) =>
-      h.li(
-        slotAttrs(
-          config.slotProps?.item,
-          h,
-          styles.item,
-          item.description !== undefined && styles.itemWithDescription,
-        ),
-        [
-          markerView(item.marker, config, h),
-          h.span(sxAttrs(h, styles.copy), [
-            h.span(sxAttrs(h, styles.labelRow), [
-              h.span(slotAttrs(config.slotProps?.label, h), [item.label]),
-              ...(item.value === undefined
-                ? []
-                : [h.span(slotAttrs(config.slotProps?.value, h, styles.value), [item.value])]),
-            ]),
-            ...(item.description === undefined
-              ? []
-              : [
-                  h.span(slotAttrs(config.slotProps?.description, h, styles.description), [
-                    item.description,
-                  ]),
-                ]),
-          ]),
-        ],
+    )
+    .attr("role", "list")
+    .attr("aria-label", config.ariaLabel ?? "Legend")
+    .children(
+      ...config.items.map((item) =>
+        h.li
+          .pipe(
+            applySlot(
+              config.slotProps?.item,
+              styles.item,
+              item.description !== undefined && styles.itemWithDescription,
+            ),
+          )
+          .children(
+            markerView(item.marker, config, h),
+            h.span
+              .pipe(applySx(styles.copy))
+              .children(
+                h.span
+                  .pipe(applySx(styles.labelRow))
+                  .children(
+                    h.span.pipe(applySlot(config.slotProps?.label)).children(item.label),
+                    ...(item.value === undefined
+                      ? []
+                      : [
+                          h.span
+                            .pipe(applySlot(config.slotProps?.value, styles.value))
+                            .children(item.value),
+                        ]),
+                  ),
+                ...(item.description === undefined
+                  ? []
+                  : [
+                      h.span
+                        .pipe(applySlot(config.slotProps?.description, styles.description))
+                        .children(item.description),
+                    ]),
+              ),
+          ),
       ),
-    ),
-  );
+    );

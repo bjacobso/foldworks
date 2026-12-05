@@ -1,19 +1,19 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
 import { Agent } from "@foldworks/agent";
 import { CodeEditor } from "@foldworks/code-editor";
-import { ChangeSetPreview, TreeDiff, ValueTree } from "@foldworks/ui";
-import { preview } from "./values.js";
-import { defineView } from "foldkit/submodel";
 import { Outliner, walk, type RowDecoration } from "@foldworks/outliner";
+import { ChangeSetPreview, TreeDiff, ValueTree } from "@foldworks/ui";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-import { brackets } from "./notation.js";
-import { hoverContent } from "./intelligence-view.js";
-import { summary, viewOf, hoverFact, sourceOffsetAtRow } from "./adapter.js";
+import { hoverFact, sourceOffsetAtRow, summary, viewOf } from "./adapter.js";
 import { lexicalTokens, spansOf } from "./decorations.js";
+import { mapViewContent } from "./host-command.js";
+import { hoverContent } from "./intelligence-view.js";
 import { Message } from "./message.js";
 import type { Model } from "./model.js";
+import { brackets } from "./notation.js";
 import { policy } from "./update.js";
-import { Option } from "effect";
+import { preview } from "./values.js";
 
 const diffNodes = (
   rows: ReadonlyArray<import("@formalang/host/types").OutlineItem>,
@@ -21,7 +21,9 @@ const diffNodes = (
   rows.map((row) => ({ id: row.id, label: row.text, children: diffNodes(row.children) }));
 
 const outlineMessage = (message: Outliner.Message): Message =>
-  Message.GotOutlinerMessage({ message });
+  (message as { _tag?: string })._tag === "Inspect"
+    ? (message as unknown as Message)
+    : Message.GotOutlinerMessage({ message });
 
 /**
  * Each row's highlighting and problems. A row shows the analysis while its
@@ -62,7 +64,7 @@ const stats = (model: Model): string => {
   return [plural(forms, "form"), plural(errors, "error"), plural(warnings, "warning")].join(" · ");
 };
 
-const symbolDetails = (model: Model, h: HtmlBuilder<Message>): ReadonlyArray<Html> => {
+const symbolDetails = (model: Model, h: Html.H<Message>): ReadonlyArray<View.Content<Message>> => {
   const analysis = model.analysis;
   if (analysis === null || model.inspector === null) return [];
   const declarations = analysis.definitions.filter(
@@ -80,69 +82,71 @@ const symbolDetails = (model: Model, h: HtmlBuilder<Message>): ReadonlyArray<Htm
     ...(targets.length === 0
       ? []
       : [
-          h.h3([], ["Uses"]),
-          h.div(
-            [h.Class("wb__links")],
-            targets.map((definition) =>
-              h.button(
-                [h.Type("button"), h.OnClick(Message.GoToDefinition({ key: definition.key }))],
-                [
+          h.h3.children("Uses"),
+          h.div.class("wb__links").children(
+            ...targets.map((definition) =>
+              h.button
+                .attr("type", "button")
+                .on("click", Message.GoToDefinition({ key: definition.key }))
+                .children(
                   definition.nodeId === null
                     ? `${definition.name} · ${definition.sourceId}`
                     : definition.name,
-                ],
-              ),
+                ),
             ),
           ),
         ]),
     ...(links.length === 0
       ? []
       : [
-          h.h3([], ["References"]),
-          h.div(
-            [h.Class("wb__links")],
-            links.map(({ id, name }) =>
-              h.button([h.Type("button"), h.OnClick(Message.RevealNode({ id }))], [`${name} use`]),
+          h.h3.children("References"),
+          h.div
+            .class("wb__links")
+            .children(
+              ...links.map(({ id, name }) =>
+                h.button
+                  .attr("type", "button")
+                  .on("click", Message.RevealNode({ id }))
+                  .children(`${name} use`),
+              ),
             ),
-          ),
         ]),
   ];
 };
 
-export const view = defineView<Model, Message>((model, h): Html => {
-  return h.div(
-    [
-      h.Class("wb"),
-      h.Key(model.id),
-      h.OnKeyDownPreventDefault((key) =>
-        key === "F12" ? Option.some(Message.DefinitionAtCaret()) : Option.none(),
-      ),
-      h.DataAttribute("workbench", model.id),
-      h.DataAttribute("source-dirty", String(model.sourceDirty)),
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
+  const outlineH = h as unknown as Html.H<Outliner.Message>;
+  return (
+    h.div
+      .class("wb")
+      .key(model.id)
+      .on(
+        "keydown",
+        (event: Html.KeyPayload) => (event.key === "F12" ? Message.DefinitionAtCaret() : undefined),
+        { preventDefault: true },
+      )
+      .attr("data-workbench", model.id)
+      .attr("data-source-dirty", String(model.sourceDirty))
       // Whether the facts on screen describe the current text, for hosts and tests.
-      h.DataAttribute("analyzed", String(model.analysis?.revision === model.outline.revision)),
-    ],
-    [
-      h.section(
-        [
-          h.Class(`wb__window${model.inspector === null ? "" : " wb--inspecting"}`),
-          h.AriaLabel("Program"),
-        ],
-        [
-          h.header(
-            [h.Class("wb__titlebar")],
-            [
-              h.span([h.Class("wb__name")], [model.title]),
-              h.span([h.Class("wb__stats"), h.AriaLive("polite")], [stats(model)]),
-            ],
-          ),
-          h.nav(
-            [h.Class("wb__toolbar"), h.AriaLabel("Notation")],
-            [
-              h.button(
-                [
-                  h.Type("button"),
-                  h.Disabled(
+      .attr("data-analyzed", String(model.analysis?.revision === model.outline.revision))
+      .children(
+        h.section
+          .class(`wb__window${model.inspector === null ? "" : " wb--inspecting"}`)
+          .attr("aria-label", "Program")
+          .children(
+            h.header
+              .class("wb__titlebar")
+              .children(
+                h.span.class("wb__name").children(model.title),
+                h.span.class("wb__stats").attr("aria-live", "polite").children(stats(model)),
+              ),
+            h.nav
+              .class("wb__toolbar")
+              .attr("aria-label", "Notation")
+              .children(
+                h.button
+                  .attr("type", "button")
+                  .disabled(
                     model.runBusy ||
                       model.run?.status === "pending" ||
                       model.sourceDirty ||
@@ -152,126 +156,97 @@ export const view = defineView<Model, Message>((model, h): Html => {
                           diagnostic.severity === "error" && diagnostic.phase !== "evaluate",
                       ) === true ||
                       (model.analysis?.brokenRows.length ?? 0) > 0,
-                  ),
-                  h.OnClick(Message.Run()),
-                ],
-                [model.runBusy ? "Running…" : "Run"],
-              ),
-              h.button(
-                [
-                  h.Type("button"),
-                  h.OnClick(
+                  )
+                  .on("click", Message.Run())
+                  .children(model.runBusy ? "Running…" : "Run"),
+                h.button
+                  .attr("type", "button")
+                  .on(
+                    "click",
                     Message.SetPane({ pane: model.pane === "outline" ? "source" : "outline" }),
-                  ),
-                ],
-                [model.pane === "outline" ? "Source" : "Back to outline"],
-              ),
-              ...(["Outline", "Brackets"] as const).map((notation) =>
-                h.button(
-                  [
-                    h.Type("button"),
-                    h.AriaPressed(String(model.notation === notation)),
-                    h.OnClick(Message.SetNotation({ notation })),
-                  ],
-                  [notation],
+                  )
+                  .children(model.pane === "outline" ? "Source" : "Back to outline"),
+                ...(["Outline", "Brackets"] as const).map((notation) =>
+                  h.button
+                    .attr("type", "button")
+                    .attr("aria-pressed", model.notation === notation ? "true" : "false")
+                    .on("click", Message.SetNotation({ notation }))
+                    .children(notation),
                 ),
+                h.button
+                  .attr("type", "button")
+                  .on("click", Message.DefinitionAtCaret())
+                  .attr("title", "Go to definition (F12)")
+                  .children("Definition ↗"),
               ),
-              h.button(
-                [
-                  h.Type("button"),
-                  h.OnClick(Message.DefinitionAtCaret()),
-                  h.Title("Go to definition (F12)"),
-                ],
-                ["Definition ↗"],
-              ),
-            ],
-          ),
-          h.nav(
-            [h.Class("wb__toolbar"), h.AriaLabel("Refactorings")],
-            [
-              h.input([
-                h.Type("text"),
-                h.AriaLabel("Refactoring name or wrapper"),
-                h.Value(model.editArgument),
-                h.Placeholder("Name or wrapper"),
-                h.OnInput((value) => Message.EditArgument({ value })),
-              ]),
-              ...(["wrap", "unwrap", "raise", "splice", "rename", "extract"] as const).map(
-                (action) =>
-                  h.button(
-                    [
-                      h.Type("button"),
-                      h.Disabled(
+            h.nav
+              .class("wb__toolbar")
+              .attr("aria-label", "Refactorings")
+              .children(
+                h.input
+                  .attr("type", "text")
+                  .attr("aria-label", "Refactoring name or wrapper")
+                  .value(model.editArgument)
+                  .attr("placeholder", "Name or wrapper")
+                  .on("input", ({ value }) => Message.EditArgument({ value })),
+                ...(["wrap", "unwrap", "raise", "splice", "rename", "extract"] as const).map(
+                  (action) =>
+                    h.button
+                      .attr("type", "button")
+                      .disabled(
                         model.editBusy ||
                           model.analysis?.revision !== model.outline.revision ||
                           model.sourceDirty,
-                      ),
-                      h.OnClick(Message.Refactor({ action })),
-                    ],
-                    [`${action[0]!.toUpperCase()}${action.slice(1)}`],
-                  ),
-              ),
-              h.button(
-                [
-                  h.Type("button"),
-                  h.OnClick(
+                      )
+                      .on("click", Message.Refactor({ action }))
+                      .children(`${action[0]!.toUpperCase()}${action.slice(1)}`),
+                ),
+                h.button
+                  .attr("type", "button")
+                  .on(
+                    "click",
                     Message.GotOutlinerMessage({ message: Outliner.Message.ClickedUndo() }),
-                  ),
-                ],
-                ["Undo"],
-              ),
-              h.button(
-                [
-                  h.Type("button"),
-                  h.OnClick(
+                  )
+                  .children("Undo"),
+                h.button
+                  .attr("type", "button")
+                  .on(
+                    "click",
                     Message.GotOutlinerMessage({ message: Outliner.Message.ClickedRedo() }),
-                  ),
-                ],
-                ["Redo"],
+                  )
+                  .children("Redo"),
               ),
-            ],
-          ),
-          h.section(
-            [h.Class("wb__assistant"), h.AriaLabel("Assistant")],
-            [
-              h.div(
-                [h.Class("wb__assistant-heading")],
-                [h.strong([], ["Assistant"]), h.span([], [model.assistantName])],
+            h.section
+              .class("wb__assistant")
+              .attr("aria-label", "Assistant")
+              .children(
+                h.div
+                  .class("wb__assistant-heading")
+                  .children(h.strong.children("Assistant"), h.span.children(model.assistantName)),
+                h.div.class("wb__toolbar").children(
+                  h.input
+                    .attr("type", "text")
+                    .attr("aria-label", "Assistant request")
+                    .value(model.prompt)
+                    .on("input", ({ value }) => Message.SetPrompt({ value })),
+                  h.button
+                    .attr("type", "button")
+                    .disabled(
+                      model.editBusy ||
+                        model.sourceDirty ||
+                        model.analysis?.revision !== model.outline.revision,
+                    )
+                    .on("click", Message.AskAssistant())
+                    .children(model.editBusy ? "Analyzing proposal…" : "Propose"),
+                ),
+                ...(model.assistantReply === null
+                  ? []
+                  : [h.p.attr("role", "status").children(model.assistantReply)]),
               ),
-              h.div(
-                [h.Class("wb__toolbar")],
-                [
-                  h.input([
-                    h.Type("text"),
-                    h.AriaLabel("Assistant request"),
-                    h.Value(model.prompt),
-                    h.OnInput((value) => Message.SetPrompt({ value })),
-                  ]),
-                  h.button(
-                    [
-                      h.Type("button"),
-                      h.Disabled(
-                        model.editBusy ||
-                          model.sourceDirty ||
-                          model.analysis?.revision !== model.outline.revision,
-                      ),
-                      h.OnClick(Message.AskAssistant()),
-                    ],
-                    [model.editBusy ? "Analyzing proposal…" : "Propose"],
-                  ),
-                ],
-              ),
-              ...(model.assistantReply === null
-                ? []
-                : [h.p([h.Role("status")], [model.assistantReply])]),
-            ],
-          ),
-          ...(model.proposal === null
-            ? []
-            : [
-                h.div(
-                  [h.Class("wb__review")],
-                  [
+            ...(model.proposal === null
+              ? []
+              : [
+                  h.div.class("wb__review").children(
                     ChangeSetPreview.view(
                       {
                         label: model.proposal.title,
@@ -294,35 +269,26 @@ export const view = defineView<Model, Message>((model, h): Html => {
                             : []),
                         ],
                         actions: [
-                          h.button(
-                            [
-                              h.Class("wb__action"),
-                              h.Type("button"),
-                              h.OnClick(Message.AcceptProposal()),
-                            ],
-                            ["Accept"],
-                          ),
-                          h.button(
-                            [
-                              h.Class("wb__action"),
-                              h.Type("button"),
-                              h.OnClick(Message.DiscardProposal()),
-                            ],
-                            ["Discard"],
-                          ),
+                          h.button
+                            .class("wb__action")
+                            .attr("type", "button")
+                            .on("click", Message.AcceptProposal())
+                            .children("Accept"),
+                          h.button
+                            .class("wb__action")
+                            .attr("type", "button")
+                            .on("click", Message.DiscardProposal())
+                            .children("Discard"),
                         ],
                       },
                       h,
                     ),
-                  ],
-                ),
-              ]),
-          ...(model.run?.call == null
-            ? []
-            : [
-                h.div(
-                  [h.Class("wb__review")],
-                  [
+                  ),
+                ]),
+            ...(model.run?.call == null
+              ? []
+              : [
+                  h.div.class("wb__review").children(
                     Agent.PermissionRequest.view(
                       {
                         part: {
@@ -338,203 +304,189 @@ export const view = defineView<Model, Message>((model, h): Html => {
                           Message.DecideCapability({ allow: decision === "Allow" }),
                         presentation: {
                           renderDetails: () => [
-                            h.code(
-                              [],
-                              [
-                                `${model.run!.call!.name} ${model.run!.call!.args.map((value) => preview(value)).join(" ")}`,
-                              ],
+                            h.code.children(
+                              `${model.run!.call!.name} ${model.run!.call!.args.map((value) => preview(value)).join(" ")}`,
                             ),
                           ],
                         },
                       },
                       h,
                     ),
-                  ],
-                ),
-              ]),
-          ...(model.run?.printed == null
-            ? []
-            : [
-                h.p(
-                  [h.Class("wb__run-result"), h.Role("status")],
-                  [`Run completed: ${model.run.printed}`],
-                ),
-              ]),
-          ...(model.failure === null
-            ? []
-            : [h.p([h.Class("wb-error"), h.Role("alert")], [model.failure])]),
-          h.div(
-            [h.Class("wb__page")],
-            model.pane === "source"
-              ? [
-                  CodeEditor.view(
-                    {
-                      model: model.source,
-                      label: "Forma source",
-                      showToolbar: false,
-                      showInspector: false,
-                      toParentMessage: (message) => Message.GotSourceMessage({ message }),
-                      highlights:
-                        model.inspector === null
-                          ? []
-                          : (model.analysis?.rows
-                              .filter((row) => row.id === model.inspector)
-                              .map((row) => ({
-                                from: row.start,
-                                to: row.end,
-                                kind: "inspected",
-                              })) ?? []),
-                      hover: ({ offset, document }) => {
-                        if (
-                          model.analysis === null ||
-                          document.text !== model.analysis.document.source
-                        )
-                          return null;
-                        const fact = hoverFact(model.analysis, offset);
-                        return fact === null
-                          ? null
-                          : { from: fact.from, to: fact.to, content: hoverContent(fact, h) };
-                      },
-                    },
-                    h,
                   ),
-                  ...(model.sourceError === null
-                    ? []
-                    : [h.p([h.Role("alert"), h.Class("wb-error")], [model.sourceError])]),
-                ]
+                ]),
+            ...(model.run?.printed == null
+              ? []
               : [
-                  h.submodel({
-                    slotId: `${model.id}-outline`,
-                    model: model.outline,
-                    view: Outliner.view,
-                    viewInputs: {
-                      ...policy,
-                      label: "Program",
-                      spellcheck: false,
-                      decorations: decorations(model),
-                      hover: ({ id, offset, text }) => {
-                        const analysis = model.analysis;
-                        const layout = analysis?.rows.find((layout) => layout.id === id);
-                        if (analysis == null || layout == null || layout.text !== text) return null;
-                        const fact = hoverFact(analysis, sourceOffsetAtRow(layout, offset));
-                        if (fact === null) return null;
-                        const node = layout.nodes.find((node) => node.nodeId === fact.nodeId);
-                        return {
-                          from: node?.from ?? 0,
-                          to: node?.to ?? text.length,
-                          content: hoverContent(fact, h),
-                        };
+                  h.p
+                    .class("wb__run-result")
+                    .attr("role", "status")
+                    .children(`Run completed: ${model.run.printed}`),
+                ]),
+            ...(model.failure === null
+              ? []
+              : [h.p.class("wb-error").attr("role", "alert").children(model.failure)]),
+            h.div.class("wb__page").children(
+              model.pane === "source"
+                ? [
+                    CodeEditor.view(
+                      {
+                        model: model.source,
+                        label: "Forma source",
+                        showToolbar: false,
+                        showInspector: false,
+                        toParentMessage: (message) => Message.GotSourceMessage({ message }),
+                        highlights:
+                          model.inspector === null
+                            ? []
+                            : (model.analysis?.rows
+                                .filter((row) => row.id === model.inspector)
+                                .map((row) => ({
+                                  from: row.start,
+                                  to: row.end,
+                                  kind: "inspected",
+                                })) ?? []),
+                        hover: ({ offset, document }) => {
+                          if (
+                            model.analysis === null ||
+                            document.text !== model.analysis.document.source
+                          )
+                            return null;
+                          const fact = hoverFact(model.analysis, offset);
+                          return fact === null
+                            ? null
+                            : { from: fact.from, to: fact.to, content: hoverContent(fact, h) };
+                        },
                       },
-                      // Placeholders stay while the next revision is analyzed: removing
-                      // them re-renders the rows around the caret and drops its focus.
-                      placeholders: (parentId) =>
-                        parentId === null ? [] : (model.analysis?.slots[parentId] ?? []),
-                      rowAccessory: (row) => {
-                        if (
-                          model.analysis?.rows.find((layout) => layout.id === row.id)?.text !==
-                          row.text
-                        )
-                          return null;
-                        const observed = model.analysis?.values[row.id];
-                        const type = model.analysis?.types[row.id];
-                        const requirements = model.analysis?.requirements[row.id] ?? [];
-                        if (row.text.trimStart().startsWith(";")) return null;
-                        return h.button(
-                          [
-                            h.Class("wb__value"),
-                            h.Type("button"),
-                            h.OnClick(Message.Inspect({ id: row.id })),
-                            h.AriaLabel(`Inspect ${row.text}`),
-                          ],
-                          [
-                            ...(observed?.value == null
-                              ? []
-                              : [
-                                  h.span(
-                                    [h.Class("wb__preview")],
-                                    [
-                                      preview(observed.value) +
-                                        (observed.count > 1 ? ` ×${observed.count}` : ""),
-                                    ],
-                                  ),
-                                ]),
-                            ...(type === undefined
-                              ? [
-                                  h.small(
-                                    [h.Class("wb__type")],
-                                    [
-                                      observed?.value == null
-                                        ? "Not evaluated"
-                                        : "Type unavailable",
-                                    ],
-                                  ),
-                                ]
-                              : [h.small([h.Class("wb__type")], [type])]),
-                            ...(requirements.length === 0
-                              ? []
-                              : [
-                                  h.small(
-                                    [h.Class("wb__requirements")],
-                                    [`Requires ${requirements.join(", ")}`],
-                                  ),
-                                ]),
-                          ],
-                        );
-                      },
-                    },
-                    toParentMessage: outlineMessage,
-                  }),
-                ],
-          ),
-          ...(model.inspector === null
-            ? []
-            : [
-                h.aside(
-                  [h.Class("wb__inspector"), h.AriaLabel("Inspector")],
-                  [
-                    h.h2([], ["Inspector"]),
-                    h.button(
-                      [h.Class("wb__close"), h.Type("button"), h.OnClick(Message.CloseInspector())],
-                      ["Close"],
+                      h,
                     ),
-                    h.code(
-                      [],
-                      [
+                    ...(model.sourceError === null
+                      ? []
+                      : [h.p.attr("role", "alert").class("wb-error").children(model.sourceError)]),
+                  ]
+                : [
+                    mapViewContent(
+                      `${model.id}-outline`,
+                      Outliner.view(
+                        model.outline,
+                        {
+                          ...policy,
+                          label: "Program",
+                          spellcheck: false,
+                          decorations: decorations(model),
+                          hover: ({ id, offset, text }) => {
+                            const analysis = model.analysis;
+                            const layout = analysis?.rows.find((layout) => layout.id === id);
+                            if (analysis == null || layout == null || layout.text !== text)
+                              return null;
+                            const fact = hoverFact(analysis, sourceOffsetAtRow(layout, offset));
+                            if (fact === null) return null;
+                            const node = layout.nodes.find((node) => node.nodeId === fact.nodeId);
+                            return {
+                              from: node?.from ?? 0,
+                              to: node?.to ?? text.length,
+                              content: hoverContent(fact, outlineH),
+                            };
+                          },
+                          // Placeholders stay while the next revision is analyzed: removing
+                          // them re-renders the rows around the caret and drops its focus.
+                          placeholders: (parentId) =>
+                            parentId === null ? [] : (model.analysis?.slots[parentId] ?? []),
+                          rowAccessory: (row) => {
+                            if (
+                              model.analysis?.rows.find((layout) => layout.id === row.id)?.text !==
+                              row.text
+                            )
+                              return null;
+                            const observed = model.analysis?.values[row.id];
+                            const type = model.analysis?.types[row.id];
+                            const requirements = model.analysis?.requirements[row.id] ?? [];
+                            if (row.text.trimStart().startsWith(";")) return null;
+                            return outlineH.button
+                              .class("wb__value")
+                              .attr("type", "button")
+                              .on(
+                                "click",
+                                Message.Inspect({ id: row.id }) as unknown as Outliner.Message,
+                              )
+                              .attr("aria-label", `Inspect ${row.text}`)
+                              .children(
+                                ...(observed?.value == null
+                                  ? []
+                                  : [
+                                      outlineH.span
+                                        .class("wb__preview")
+                                        .children(
+                                          preview(observed.value) +
+                                            (observed.count > 1 ? ` ×${observed.count}` : ""),
+                                        ),
+                                    ]),
+                                ...(type === undefined
+                                  ? [
+                                      outlineH.small
+                                        .class("wb__type")
+                                        .children(
+                                          observed?.value == null
+                                            ? "Not evaluated"
+                                            : "Type unavailable",
+                                        ),
+                                    ]
+                                  : [outlineH.small.class("wb__type").children(type)]),
+                                ...(requirements.length === 0
+                                  ? []
+                                  : [
+                                      outlineH.small
+                                        .class("wb__requirements")
+                                        .children(`Requires ${requirements.join(", ")}`),
+                                    ]),
+                              );
+                          },
+                        },
+                        outlineH,
+                      ),
+                      outlineMessage,
+                    ),
+                  ],
+            ),
+            ...(model.inspector === null
+              ? []
+              : [
+                  h.aside
+                    .class("wb__inspector")
+                    .attr("aria-label", "Inspector")
+                    .children(
+                      h.h2.children("Inspector"),
+                      h.button
+                        .class("wb__close")
+                        .attr("type", "button")
+                        .on("click", Message.CloseInspector())
+                        .children("Close"),
+                      h.code.children(
                         model.analysis?.rows.find((row) => row.id === model.inspector)?.text ??
                           "Form",
-                      ],
-                    ),
-                    h.p([], [model.analysis?.types[model.inspector] ?? "Type unavailable"]),
-                    h.p(
-                      [],
-                      [
+                      ),
+                      h.p.children(model.analysis?.types[model.inspector] ?? "Type unavailable"),
+                      h.p.children(
                         `Requires: ${(model.analysis?.requirements[model.inspector] ?? []).join(", ") || "none"}`,
-                      ],
-                    ),
-                    h.p(
-                      [],
-                      [
+                      ),
+                      h.p.children(
                         model.analysis?.values[model.inspector]?.failure ??
                           (model.analysis?.values[model.inspector]?.origin === "elaboration"
                             ? "Elaborated declaration"
                             : `${model.analysis?.values[model.inspector]?.count ?? 0} evaluations`),
-                      ],
+                      ),
+                      ...symbolDetails(model, h),
+                      ValueTree.view(
+                        {
+                          model: model.valueTree,
+                          nodes: model.valueNodes,
+                          label: "Value",
+                          toParentMessage: (message) => Message.GotValueMessage({ message }),
+                        },
+                        h,
+                      ),
                     ),
-                    ...symbolDetails(model, h),
-                    ValueTree.view(
-                      {
-                        model: model.valueTree,
-                        nodes: model.valueNodes,
-                        label: "Value",
-                        toParentMessage: (message) => Message.GotValueMessage({ message }),
-                      },
-                      h,
-                    ),
-                  ],
-                ),
-              ]),
-        ],
-      ),
-    ],
+                ]),
+          ),
+      )
   );
-});
+};

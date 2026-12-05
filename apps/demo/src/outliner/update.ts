@@ -1,6 +1,4 @@
-import { Option } from "effect";
-import { Update } from "foldkit";
-import { modifyFields } from "foldkit/struct";
+import { Command, UiStruct } from "effect/ui";
 import { Outliner, find, updateItem } from "@foldworks/outliner";
 
 import { suggestionsAt } from "./mentions";
@@ -8,15 +6,20 @@ import { Message } from "./message";
 import type { Model } from "./model";
 import { outlinePolicy } from "./policy";
 
-const foldOutliner = Update.foldChild({
-  update: (outline: Outliner.Model, message: Outliner.Message) =>
-    Outliner.update(outline, message, outlinePolicy(outline.items)),
-  read: (model: Model) => Option.some(model.outline),
-  write: (model, outline) => modifyFields(model, { outline: () => outline }),
-  toParentMessage: (message) => Message.GotOutlinerMessage({ message }),
-});
+type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>> | undefined;
+}>;
 
-type UpdateReturn = Update.Return<Model, Message>;
+const foldOutliner = (model: Model, message: Outliner.Message): UpdateReturn => {
+  const result = Outliner.update(model.outline, message, outlinePolicy(model.outline.items));
+  return {
+    model: UiStruct.evolve(model, { outline: result.model }),
+    commands: (result.commands ?? []).map((command) =>
+      Command.map(command, (childMessage) => Message.GotOutlinerMessage({ message: childMessage })),
+    ),
+  };
+};
 
 /**
  * Offers people after `@` and tags after `#`, when asked with Ctrl+Space or as
@@ -71,7 +74,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     GotOutlinerMessage: ({ message: childMessage }) =>
       suggest(foldOutliner(model, childMessage), childMessage),
     ToggledCheckboxes: () => ({
-      model: modifyFields(model, { showCheckboxes: (value) => !value }),
+      model: UiStruct.evolve(model, { showCheckboxes: (value) => !value }),
     }),
     ToggledDone: ({ id }) => toggleDone(model, id),
   });

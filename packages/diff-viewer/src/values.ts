@@ -1,5 +1,6 @@
 import type { Diagnostic } from "@foldworks/text-intelligence";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import type { DiffAnnotation } from "./view";
 
 export type JsonValue =
@@ -108,50 +109,45 @@ export const ValueDiff = {
       label?: string;
       onSelectPath?: (change: ValueChange) => Message;
     }>,
-    h: HtmlBuilder<Message>,
-  ): Html => {
+    h: Html.H<Message>,
+  ): View.Content<Message> => {
     const groups = new Map<string, ValueChange[]>();
     for (const change of config.changes) {
       const group = valuePathLabel(change.path.slice(0, -1));
       groups.set(group, [...(groups.get(group) ?? []), change]);
     }
-    return h.section(
-      [h.Class("fk-value-diff"), h.AriaLabel(config.label ?? "Value changes")],
-      [
+    return h.section
+      .class("fk-value-diff")
+      .attr("aria-label", config.label ?? "Value changes")
+      .children(
         ...[...groups].map(([label, changes]) =>
-          h.div(
-            [],
-            [
-              h.h3([], [label]),
-              h.ul(
-                [],
-                changes.map((change) =>
-                  h.li(
-                    [h.DataAttribute("change-kind", change.kind)],
-                    [
-                      config.onSelectPath
-                        ? h.button(
-                            [h.Type("button"), h.OnClick(config.onSelectPath(change))],
-                            [valuePathLabel(change.path)],
-                          )
-                        : h.strong([], [valuePathLabel(change.path)]),
-                      h.span([], [` · ${change.kind}`]),
-                      ...(change.kind !== "added"
-                        ? [h.pre([], [h.del([], [JSON.stringify(change.before, null, 2)])])]
-                        : []),
-                      ...(change.kind !== "removed"
-                        ? [h.pre([], [h.ins([], [JSON.stringify(change.after, null, 2)])])]
-                        : []),
-                    ],
+          h.div.children(
+            h.h3.children(label),
+            h.ul.children(
+              ...changes.map((change) =>
+                h.li
+                  .attr("data-change-kind", change.kind)
+                  .children(
+                    config.onSelectPath
+                      ? h.button
+                          .attr("type", "button")
+                          .on("click", config.onSelectPath(change))
+                          .children(valuePathLabel(change.path))
+                      : h.strong.children(valuePathLabel(change.path)),
+                    h.span.children(` · ${change.kind}`),
+                    change.kind !== "added"
+                      ? h.pre.children(h.del.children(JSON.stringify(change.before, null, 2)))
+                      : null,
+                    change.kind !== "removed"
+                      ? h.pre.children(h.ins.children(JSON.stringify(change.after, null, 2)))
+                      : null,
                   ),
-                ),
               ),
-            ],
+            ),
           ),
         ),
-        ...(config.changes.length ? [] : [h.p([], ["No value changes."])]),
-      ],
-    );
+        config.changes.length ? null : h.p.children("No value changes."),
+      );
   },
 };
 /** Diagnostic offsets address the original UTF-16 text; to is exclusive. */

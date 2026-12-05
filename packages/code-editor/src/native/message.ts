@@ -1,6 +1,6 @@
-import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
 import { HoverSource } from "@foldworks/text-intelligence";
+import { Schema as S } from "effect";
+import { UiSchema } from "effect/ui";
 import { Selection, TextEdit } from "../document";
 import { Options } from "../model";
 import { DiagnosticBatch } from "../diagnostics";
@@ -28,7 +28,7 @@ export const Action = S.Literals([
 ]);
 export type Action = typeof Action.Type;
 export const Identity = { session: S.Number, lease: S.String };
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   Mounted: { ...Identity },
   FailedMount: { reason: S.String },
   Edited: {

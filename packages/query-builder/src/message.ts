@@ -1,10 +1,10 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
-import { DragAndDrop } from "@foldkit/ui";
+import { UiSchema } from "effect/ui";
 
+import * as DragAndDrop from "./interaction";
 import { Combinator } from "./query";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   GotInteractionMessage: { message: DragAndDrop.Message },
   CompletedGhostPortal: {},
   AddedRule: {

@@ -1,17 +1,18 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import { catalogStyles as styles } from "./catalog.styles";
 import {
+  applyRoot,
+  applySlot,
+  applyStyled,
   clamp,
-  rootAttrs,
-  slotAttrs,
-  styledAttrs,
   type Children,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
-import { sxAttrs } from "./sx";
 import { contentStyles } from "./primitive.styles";
+import { appendInlineStyle, applySx, type StylableBuilder } from "./sx";
 
 export type ProgressTone = "default" | "success" | "warning" | "danger" | "info";
 export type ProgressSlot = "root" | "track" | "indicator" | "caption";
@@ -36,7 +37,10 @@ const progressTones = {
   info: styles.progressInfo,
 } as const;
 
-const progress = <Message>(config: ProgressConfig<Message>, h: HtmlBuilder<Message>): Html => {
+const progress = <Message>(
+  config: ProgressConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const max = config.max ?? 100;
   const value = config.value === undefined ? undefined : clamp(config.value, 0, max);
   const slots = config.slotProps;
@@ -45,43 +49,44 @@ const progress = <Message>(config: ProgressConfig<Message>, h: HtmlBuilder<Messa
     value === undefined
       ? []
       : [
-          h.div([
-            ...slotAttrs(
-              slots?.indicator,
-              h,
-              styles.progressIndicator,
-              progressTones[config.tone ?? "default"],
+          appendInlineStyle(
+            h.div.pipe(
+              applySlot(
+                slots?.indicator,
+                styles.progressIndicator,
+                progressTones[config.tone ?? "default"],
+              ),
             ),
-            h.Style({ width: `${(value / max) * 100}%` }),
-          ]),
+            { width: `${(value / max) * 100}%` },
+          ),
         ];
-  const semantics = [
-    h.Role("progressbar"),
-    h.AriaLabel(config.ariaLabel),
-    h.AriaValuemin(0),
-    h.AriaValuemax(max),
-    ...(value === undefined ? [] : [h.AriaValuenow(value)]),
-    ...(config.caption === undefined ? [] : [h.AriaValuetext(config.caption)]),
-  ];
+
+  const applySemantics = <B extends ReturnType<typeof h.div.attr>>(builder: B): B => {
+    let out = builder
+      .attr("role", "progressbar")
+      .attr("aria-label", config.ariaLabel)
+      .attr("aria-valuemin", "0")
+      .attr("aria-valuemax", String(max));
+    if (value !== undefined) out = out.attr("aria-valuenow", String(value));
+    if (config.caption !== undefined) out = out.attr("aria-valuetext", config.caption);
+    return out as B;
+  };
+
   if (config.caption === undefined) {
-    return h.div(
-      [
-        ...rootAttrs(config, h, ...trackStyles, slots?.track?.sx),
-        ...(slots?.track?.attributes ?? []),
-        ...semantics,
-      ],
-      indicator,
-    );
+    let root = h.div.pipe(applyRoot(config, ...trackStyles)).pipe(applySlot(slots?.track));
+    root = applySemantics(root);
+    return root.children(...indicator);
   }
-  return h.div(
-    [...rootAttrs(config, h, styles.progressMeter), ...semantics],
-    [
-      h.div(slotAttrs(slots?.track, h, ...trackStyles, styles.progressTrack), indicator),
-      h.span(
-        [...slotAttrs(slots?.caption, h, styles.progressCaption), h.AriaHidden(true)],
-        [config.caption],
-      ),
-    ],
+
+  const root = applySemantics(h.div.pipe(applyRoot(config, styles.progressMeter)));
+  return root.children(
+    h.div
+      .pipe(applySlot(slots?.track, ...trackStyles, styles.progressTrack))
+      .children(...indicator),
+    h.span
+      .pipe(applySlot(slots?.caption, styles.progressCaption))
+      .attr("aria-hidden", "true")
+      .children(config.caption),
   );
 };
 
@@ -99,32 +104,34 @@ export type SkeletonConfig<Message> = StyledConfig<Message> &
     isAnimated?: boolean;
   }>;
 
-const skeleton = <Message>(config: SkeletonConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    [
-      ...rootAttrs(
+const skeleton = <Message>(
+  config: SkeletonConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  let root = h.div
+    .pipe(
+      applyRoot(
         config,
-        h,
         styles.skeleton,
         config.shape === "text" && styles.skeletonText,
         config.shape === "circle" && styles.skeletonCircle,
         config.isAnimated === false && styles.loadingStatic,
       ),
-      h.AriaHidden(config.label === undefined),
-      ...(config.label === undefined ? [] : [h.Role("status"), h.AriaLabel(config.label)]),
-      ...(config.width === undefined && config.height === undefined
-        ? []
-        : [
-            h.Style({
-              ...(config.width === undefined ? {} : { width: config.width }),
-              ...(config.height === undefined ? {} : { height: config.height }),
-            }),
-          ]),
-    ],
-    config.label === undefined
-      ? []
-      : [h.span(sxAttrs(h, contentStyles.visuallyHidden), [config.label])],
-  );
+    )
+    .attr("aria-hidden", `${config.label === undefined}`);
+  if (config.label !== undefined) {
+    root = root.attr("role", "status").attr("aria-label", config.label);
+  }
+  if (config.width !== undefined || config.height !== undefined) {
+    root = appendInlineStyle(root, {
+      ...(config.width === undefined ? {} : { width: config.width }),
+      ...(config.height === undefined ? {} : { height: config.height }),
+    });
+  }
+  return config.label === undefined
+    ? root
+    : root.children(h.span.pipe(applySx(contentStyles.visuallyHidden)).children(config.label));
+};
 
 export type SpinnerConfig<Message> = StyledConfig<Message> &
   WithSlotProps<Message, "root"> &
@@ -143,24 +150,27 @@ const spinnerSizes = {
   lg: styles.spinnerLg,
 } as const;
 
-const spinner = <Message>(config: SpinnerConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.span(
-    [
-      ...rootAttrs(
-        config,
-        h,
-        styles.spinner,
-        spinnerSizes[config.size ?? "sm"],
-        config.isAnimated === false && styles.loadingStatic,
-      ),
-      ...(config.decorative === true
-        ? [h.AriaHidden(true)]
-        : [h.Role("status"), h.AriaLabel(config.label ?? "Loading")]),
-    ],
-    config.decorative === true
-      ? []
-      : [h.span(sxAttrs(h, contentStyles.visuallyHidden), [config.label ?? "Loading"])],
+const spinner = <Message>(
+  config: SpinnerConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const base = h.span.pipe(
+    applyRoot(
+      config,
+      styles.spinner,
+      spinnerSizes[config.size ?? "sm"],
+      config.isAnimated === false && styles.loadingStatic,
+    ),
   );
+  if (config.decorative === true) {
+    return base.attr("aria-hidden", "true");
+  }
+  const label = config.label ?? "Loading";
+  return base
+    .attr("role", "status")
+    .attr("aria-label", label)
+    .children(h.span.pipe(applySx(contentStyles.visuallyHidden)).children(label));
+};
 
 export type LoaderSlot = "root" | "indicator" | "label" | "content";
 export type LoaderConfig<Message> = StyledConfig<Message> &
@@ -171,21 +181,24 @@ export type LoaderConfig<Message> = StyledConfig<Message> &
     layout?: "inline" | "block";
     hideLabel?: boolean;
     /** Decorative placeholders replacing the spinner. Defaults the layout to block. */
-    children?: Children;
+    children?: Children<Message>;
   }>;
 
 /** A single polite status for a spinner with text, or a composition of skeletons. */
-const loader = <Message>(config: LoaderConfig<Message>, h: HtmlBuilder<Message>): Html => {
+const loader = <Message>(
+  config: LoaderConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const label = config.label ?? "Loading";
   const layout = config.layout ?? (config.children === undefined ? "inline" : "block");
   const slots = config.slotProps;
-  const attributes = [
-    ...rootAttrs(config, h, styles.loader, layout === "block" && styles.loaderBlock),
-    h.Role("status"),
-    h.AriaLabel(label),
-    h.AriaLive("polite"),
-    h.AriaAtomic(true),
-  ];
+  const applyLoaderRoot = <B extends StylableBuilder<Message>>(builder: B): B =>
+    builder
+      .pipe(applyRoot(config, styles.loader, layout === "block" && styles.loaderBlock))
+      .attr("role", "status")
+      .attr("aria-label", label)
+      .attr("aria-live", "polite")
+      .attr("aria-atomic", "true") as B;
   const children = [
     config.children === undefined
       ? spinner(
@@ -196,23 +209,23 @@ const loader = <Message>(config: LoaderConfig<Message>, h: HtmlBuilder<Message>)
           },
           h,
         )
-      : h.div(
-          [...slotAttrs(slots?.content, h, styles.loaderContent), h.AriaHidden(true)],
-          config.children,
+      : h.div
+          .pipe(applySlot(slots?.content, styles.loaderContent))
+          .attr("aria-hidden", "true")
+          .children(...config.children),
+    h.span
+      .pipe(
+        applySlot(
+          slots?.label,
+          styles.loaderLabel,
+          config.hideLabel === true && contentStyles.visuallyHidden,
         ),
-    h.span(
-      slotAttrs(
-        slots?.label,
-        h,
-        styles.loaderLabel,
-        config.hideLabel === true && contentStyles.visuallyHidden,
-      ),
-      [label],
-    ),
+      )
+      .children(label),
   ];
   return layout === "inline" && config.children === undefined
-    ? h.span(attributes, children)
-    : h.div(attributes, children);
+    ? h.span.pipe(applyLoaderRoot).children(...children)
+    : h.div.pipe(applyLoaderRoot).children(...children);
 };
 
 export type Toast = Readonly<{
@@ -231,71 +244,64 @@ const sonner = <Message>(
       >;
       onDismiss?: (id: string) => Message;
     }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    [...styledAttrs(config, h), h.AriaLive("polite"), h.AriaRelevant("additions removals")],
-    config.toasts.map((toast) =>
-      h.div(
-        [
-          ...sxAttrs(
-            h,
-            styles.surface,
-            styles.alert,
-            toast.tone === "danger" && styles.alertDanger,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyStyled(config))
+    .attr("aria-live", "polite")
+    .attr("aria-relevant", "additions removals")
+    .children(
+      ...config.toasts.map((toast) =>
+        h.div
+          .pipe(
+            applySx(styles.surface, styles.alert, toast.tone === "danger" && styles.alertDanger),
+          )
+          .attr("data-toast-id", toast.id)
+          .children(
+            h.div.pipe(applySx(styles.title)).children(toast.title),
+            ...(toast.description === undefined
+              ? []
+              : [h.p.pipe(applySx(styles.description)).children(toast.description)]),
+            ...(toast.action === undefined
+              ? []
+              : [
+                  h.button
+                    .pipe(applySx(styles.menuItem))
+                    .on("click", toast.action.onClick)
+                    .children(toast.action.label),
+                ]),
+            ...(config.onDismiss === undefined
+              ? []
+              : [
+                  h.button
+                    .pipe(applySx(styles.menuItem))
+                    .on("click", config.onDismiss(toast.id))
+                    .attr("aria-label", `Dismiss ${toast.title}`)
+                    .children("Dismiss"),
+                ]),
           ),
-          h.DataAttribute("toast-id", toast.id),
-        ],
-        [
-          h.div(sxAttrs(h, styles.title), [toast.title]),
-          ...(toast.description === undefined
-            ? []
-            : [h.p(sxAttrs(h, styles.description), [toast.description])]),
-          ...(toast.action === undefined
-            ? []
-            : [
-                h.button(
-                  [...sxAttrs(h, styles.menuItem), h.OnClick(toast.action.onClick)],
-                  [toast.action.label],
-                ),
-              ]),
-          ...(config.onDismiss === undefined
-            ? []
-            : [
-                h.button(
-                  [
-                    ...sxAttrs(h, styles.menuItem),
-                    h.OnClick(config.onDismiss(toast.id)),
-                    h.AriaLabel(`Dismiss ${toast.title}`),
-                  ],
-                  ["Dismiss"],
-                ),
-              ]),
-        ],
       ),
-    ),
-  );
+    );
 
 const message = <Message>(
   config: StyledConfig<Message> &
     Readonly<{
       title?: string;
-      children: Children;
+      children: Children<Message>;
       isBusy?: boolean;
     }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    [
-      ...styledAttrs(config, h, styles.inset, styles.alert),
-      h.Role("status"),
-      h.AriaBusy(config.isBusy === true),
-    ],
-    [
-      ...(config.title === undefined ? [] : [h.div(sxAttrs(h, styles.title), [config.title])]),
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(applyStyled(config, styles.inset, styles.alert))
+    .attr("role", "status")
+    .attr("aria-busy", `${config.isBusy === true}`)
+    .children(
+      ...(config.title === undefined
+        ? []
+        : [h.div.pipe(applySx(styles.title)).children(config.title)]),
       ...config.children,
-    ],
-  );
+    );
 
 export const Progress = { view: progress } as const;
 export const Skeleton = { view: skeleton } as const;

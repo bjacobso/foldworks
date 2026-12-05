@@ -19,10 +19,11 @@ import {
   ReviewThreads,
   ReviewSubmit,
   ReviewerList,
+  type Suggestion,
 } from "@foldworks/review";
 import { TransactionTimeline, ChangeSetPreview } from "@foldworks/ui";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import type { Model, ReviewThread } from "./model";
 import { Message } from "./message";
 import { author, reviewer } from "./fixture";
@@ -40,16 +41,29 @@ import {
   reviewHighlight,
 } from "./domain";
 
-const button = (label: string, message: Message, h: HtmlBuilder<Message>, disabled = false) =>
-  h.button(
-    [h.Type("button"), h.Class("cr-demo__button"), h.OnClick(message), h.Disabled(disabled)],
-    [label],
-  );
-const threadView = (model: Model, thread: ReviewThread, h: HtmlBuilder<Message>): Html => {
+const button = (
+  label: string,
+  message: Message,
+  h: Html.H<Message>,
+  disabled = false,
+): View.Content<Message> =>
+  h.button
+    .attr("type", "button")
+    .class("cr-demo__button")
+    .on("click", message)
+    .disabled(disabled)
+    .children(label);
+
+const threadView = (
+  model: Model,
+  thread: ReviewThread,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const mapping = mappedThread(model, thread);
-  return h.div(
-    [h.Id(`review-thread-${thread.id}`), h.Tabindex(-1)],
-    [
+  return h.div
+    .attr("id", `review-thread-${thread.id}`)
+    .attr("tabindex", "-1")
+    .children(
       ReviewThreads.threadView(
         {
           model: model.reviewUi,
@@ -65,20 +79,22 @@ const threadView = (model: Model, thread: ReviewThread, h: HtmlBuilder<Message>)
           thread.status === "open" &&
           !thread.comments.some((c) => c.pending)
             ? {
-                onApplySuggestion: (
-                  suggestion: import("@foldworks/review").Suggestion,
-                  threadId: string,
-                ) => Message.AppliedSuggestion({ suggestion, threadId }),
+                onApplySuggestion: (suggestion: Suggestion, threadId: string) =>
+                  Message.AppliedSuggestion({ suggestion, threadId }),
               }
             : {}),
         },
         h,
       ),
-    ],
-  );
+    );
 };
-const lineWidgets = (model: Model, ref: DiffLineRef, h: HtmlBuilder<Message>): Html | undefined => {
-  const items = model.threads.flatMap((thread) => {
+
+const lineWidgets = (
+  model: Model,
+  ref: DiffLineRef,
+  h: Html.H<Message>,
+): View.Content<Message> | undefined => {
+  const items: Array<View.Content<Message>> = model.threads.flatMap((thread) => {
     const mapping = mappedThread(model, thread);
     return mapping.state !== "outdated" &&
       mapping.range.path === ref.path &&
@@ -97,7 +113,7 @@ const lineWidgets = (model: Model, ref: DiffLineRef, h: HtmlBuilder<Message>): H
     anchor.endLine === ref.line
   )
     items.push(
-      h.strong([], [selectionLabel(anchor)]),
+      h.strong(selectionLabel(anchor)),
       ReviewThreads.composerView(
         {
           model: model.reviewUi,
@@ -123,9 +139,10 @@ const lineWidgets = (model: Model, ref: DiffLineRef, h: HtmlBuilder<Message>): H
         h,
       ),
     );
-  return items.length ? h.div([], items) : undefined;
+  return items.length ? h.div(...items) : undefined;
 };
-const canvas = (model: Model, h: HtmlBuilder<Message>): Html => {
+
+const canvas = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const file = currentFile(model),
     before = parseValue(file.baseText),
     after = parseValue(file.text);
@@ -144,175 +161,144 @@ const canvas = (model: Model, h: HtmlBuilder<Message>): Html => {
     const gap = contextGaps(diff).find((g) => g.beforeHunkId === id);
     if (gap) diff = expandContext(diff, { oldText: file.baseText, newText: file.text }, gap, 20);
   }
-  return h.main(
-    [h.Class("cr-demo__canvas")],
-    [
-      h.section(
-        [h.Class("cr-demo__editor")],
-        [
-          h.div(
-            [h.Class("cr-demo__section-heading")],
-            [
-              h.h2(
-                [],
-                [model.actor === "author" ? "Working configuration" : "Proposed configuration"],
-              ),
-              h.span(
-                [],
-                [
-                  model.actor === "author" && model.status !== "merged"
-                    ? "Editable · Effect schema"
-                    : "Read only",
-                ],
-              ),
-            ],
+  return h.main.class("cr-demo__canvas").children(
+    h.section.class("cr-demo__editor").children(
+      h.div
+        .class("cr-demo__section-heading")
+        .children(
+          h.h2(model.actor === "author" ? "Working configuration" : "Proposed configuration"),
+          h.span(
+            model.actor === "author" && model.status !== "merged"
+              ? "Editable · Effect schema"
+              : "Read only",
           ),
-          CodeEditor.view(
-            {
-              model: {
-                ...model.editor,
-                options: {
-                  ...model.editor.options,
-                  theme: model.dark ? "dark" : "light",
-                  readOnly: model.actor !== "author" || model.status === "merged",
+        ),
+      CodeEditor.view(
+        {
+          model: {
+            ...model.editor,
+            options: {
+              ...model.editor.options,
+              theme: model.dark ? "dark" : "light",
+              readOnly: model.actor !== "author" || model.status === "merged",
+            },
+          },
+          label: "Configuration source",
+          meta: file.path,
+          showToolbar: false,
+          showInspector: false,
+          toParentMessage: (message) => Message.GotEditorMessage({ message }),
+        },
+        h,
+      ),
+    ),
+    h.section.class("cr-demo__diff").children(
+      h.div.class("cr-demo__section-heading").children(
+        h.h2("Review changes"),
+        h.div
+          .class("cr-demo__toolbar")
+          .attr("role", "group")
+          .attr("aria-label", "Diff layout")
+          .children(
+            button(model.semantic ? "Line diff" : "Semantic values", Message.ToggledSemantic(), h),
+            button("Unified diff", Message.ChangedMode({ mode: "Unified" }), h),
+            button("Side-by-side diff", Message.ChangedMode({ mode: "Split" }), h),
+          ),
+      ),
+      model.semantic && before !== undefined && after !== undefined
+        ? ValueDiff.view({ changes: diffValues(before, after) }, h)
+        : model.semantic
+          ? h.p("Fix syntax before comparing decoded values.")
+          : diff.hunks.length
+            ? DiffViewer.view(
+                {
+                  file: diff,
+                  highlight: reviewHighlight,
+                  mode: model.mode,
+                  ...(model.selection
+                    ? { selectedRange: normalizeSelection(model.selection) }
+                    : {}),
+                  annotations: diagnosticsToAnnotations(file.path, file.text, diagnostics(file)),
+                  threads: model.threads.flatMap((t) => {
+                    const mapping = mappedThread(model, t);
+                    return mapping.state === "outdated"
+                      ? []
+                      : [
+                          {
+                            ...mapping.range,
+                            count: t.comments.length,
+                            resolved: t.status === "resolved",
+                          },
+                        ];
+                  }),
+                  reviewed: model.viewedPaths.includes(file.path),
+                  onReviewedChange: (viewed) => Message.ChangedViewed({ path: file.path, viewed }),
+                  ...(model.status === "open"
+                    ? {
+                        onSelectLine: (ref: DiffLineRef) => Message.SelectedLine(ref),
+                        onStartSelection: (ref: DiffLineRef) => Message.StartedSelection(ref),
+                        onExtendSelection: (ref: DiffLineRef, method: "Pointer" | "Keyboard") =>
+                          Message.ExtendedSelection({ ...ref, method }),
+                        onEndSelection: () => Message.EndedSelection(),
+                        onCancelSelection: () => Message.CancelledSelection(),
+                      }
+                    : {}),
+                  lineWidgets: (ref) => lineWidgets(model, ref, h),
+                  onExpandGap: (gap) => Message.ExpandedGap({ id: gap.beforeHunkId }),
                 },
-              },
-              label: "Configuration source",
-              meta: file.path,
-              showToolbar: false,
-              showInspector: false,
-              toParentMessage: (message) => Message.GotEditorMessage({ message }),
-            },
-            h,
-          ),
+                h,
+              )
+            : h.p
+                .class("cr-demo__empty")
+                .children(
+                  model.status === "merged"
+                    ? "Saved configuration matches the merged proposal. See the activity below."
+                    : "Edit this file to compare it with the saved configuration.",
+                ),
+    ),
+    ChangeSetPreview.view(
+      {
+        label: "Local impact preview",
+        basis:
+          "This fixture changes checkout availability and the configuration approval requirement.",
+        consequences: [
+          {
+            kind: "changed",
+            label: "Checkout rollout",
+            detail: "The local policy limits the proposed rollout to 25%.",
+          },
         ],
-      ),
-      h.section(
-        [h.Class("cr-demo__diff")],
-        [
-          h.div(
-            [h.Class("cr-demo__section-heading")],
-            [
-              h.h2([], ["Review changes"]),
-              h.div(
-                [h.Class("cr-demo__toolbar"), h.Role("group"), h.AriaLabel("Diff layout")],
-                [
-                  button(
-                    model.semantic ? "Line diff" : "Semantic values",
-                    Message.ToggledSemantic(),
-                    h,
-                  ),
-                  button("Unified diff", Message.ChangedMode({ mode: "Unified" }), h),
-                  button("Side-by-side diff", Message.ChangedMode({ mode: "Split" }), h),
-                ],
-              ),
-            ],
-          ),
-          model.semantic && before !== undefined && after !== undefined
-            ? ValueDiff.view({ changes: diffValues(before, after) }, h)
-            : model.semantic
-              ? h.p([], ["Fix syntax before comparing decoded values."])
-              : diff.hunks.length
-                ? DiffViewer.view(
-                    {
-                      file: diff,
-                      highlight: reviewHighlight,
-                      mode: model.mode,
-                      ...(model.selection
-                        ? { selectedRange: normalizeSelection(model.selection) }
-                        : {}),
-                      annotations: diagnosticsToAnnotations(
-                        file.path,
-                        file.text,
-                        diagnostics(file),
-                      ),
-                      threads: model.threads.flatMap((t) => {
-                        const mapping = mappedThread(model, t);
-                        return mapping.state === "outdated"
-                          ? []
-                          : [
-                              {
-                                ...mapping.range,
-                                count: t.comments.length,
-                                resolved: t.status === "resolved",
-                              },
-                            ];
-                      }),
-                      reviewed: model.viewedPaths.includes(file.path),
-                      onReviewedChange: (viewed) =>
-                        Message.ChangedViewed({ path: file.path, viewed }),
-                      ...(model.status === "open"
-                        ? {
-                            onSelectLine: (ref: DiffLineRef) => Message.SelectedLine(ref),
-                            onStartSelection: (ref: DiffLineRef) => Message.StartedSelection(ref),
-                            onExtendSelection: (ref: DiffLineRef, method: "Pointer" | "Keyboard") =>
-                              Message.ExtendedSelection({ ...ref, method }),
-                            onEndSelection: () => Message.EndedSelection(),
-                            onCancelSelection: () => Message.CancelledSelection(),
-                          }
-                        : {}),
-                      lineWidgets: (ref) => lineWidgets(model, ref, h),
-                      onExpandGap: (gap) => Message.ExpandedGap({ id: gap.beforeHunkId }),
-                    },
-                    h,
-                  )
-                : h.p(
-                    [h.Class("cr-demo__empty")],
-                    [
-                      model.status === "merged"
-                        ? "Saved configuration matches the merged proposal. See the activity below."
-                        : "Edit this file to compare it with the saved configuration.",
-                    ],
-                  ),
-        ],
-      ),
-      ChangeSetPreview.view(
-        {
-          label: "Local impact preview",
-          basis:
-            "This fixture changes checkout availability and the configuration approval requirement.",
-          consequences: [
-            {
-              kind: "changed",
-              label: "Checkout rollout",
-              detail: "The local policy limits the proposed rollout to 25%.",
-            },
-          ],
-          actions: [],
-        },
-        h,
-      ),
-      TransactionTimeline.view(
-        {
-          label: "Change request activity",
-          entries: model.activity,
-          emptyText: "Open a change request to start its activity history.",
-          renderBody: (entry) =>
-            entry.kind === "review"
-              ? h.p([], ["Reviewer intent recorded by the local host."])
-              : undefined,
-        },
-        h,
-      ),
-    ],
+        actions: [],
+      },
+      h,
+    ),
+    TransactionTimeline.view(
+      {
+        label: "Change request activity",
+        entries: model.activity,
+        emptyText: "Open a change request to start its activity history.",
+        renderBody: (entry) =>
+          entry.kind === "review" ? h.p("Reviewer intent recorded by the local host.") : undefined,
+      },
+      h,
+    ),
   );
 };
-const inspector = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.aside(
-    [h.Class("cr-demo__inspector"), h.AriaLabel("Review details")],
-    [
+
+const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.aside
+    .class("cr-demo__inspector")
+    .attr("aria-label", "Review details")
+    .children(
       CheckList.view(
         {
           checks: checks(model),
           onRerun: () => Message.ReranChecks(),
           renderDetails: (check) =>
             h.p(
-              [],
-              [
-                check.id === "schema"
-                  ? "Synchronous Effect schema validation of JSON source. Runs in this browser."
-                  : "An illustrative local rule, evaluated in this browser. The host owns this policy.",
-              ],
+              check.id === "schema"
+                ? "Synchronous Effect schema validation of JSON source. Runs in this browser."
+                : "An illustrative local rule, evaluated in this browser. The host owns this policy.",
             ),
         },
         h,
@@ -411,28 +397,22 @@ const inspector = (model: Model, h: HtmlBuilder<Message>): Html =>
             !fileDiff(model.files.find((f) => f.path === t.anchor.path)!).hunks.length,
         )
         .map((t) => threadView(model, t, h)),
-    ],
-  );
-export const view = defineView<Model, Message>((model, h) =>
-  h.div(
-    [
-      h.Class("cr-demo"),
-      h.DataAttribute("change-request-demo", "true"),
-      h.DataAttribute("dark", String(model.dark)),
-    ],
-    [
-      h.div(
-        [h.Class("cr-demo__notice")],
-        [
-          h.strong([], ["LOCAL SIMULATION"]),
+    );
+
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.div
+    .class("cr-demo")
+    .attr("data-change-request-demo", "true")
+    .attr("data-dark", String(model.dark))
+    .children(
+      h.div
+        .class("cr-demo__notice")
+        .children(
+          h.strong("LOCAL SIMULATION"),
           h.span(
-            [],
-            [
-              "Synthetic configuration repository · stored in this browser · no Git provider integration",
-            ],
+            "Synthetic configuration repository · stored in this browser · no Git provider integration",
           ),
-        ],
-      ),
+        ),
       ChangeRequestHeader.view(
         {
           title: "Roll out the new checkout",
@@ -447,82 +427,66 @@ export const view = defineView<Model, Message>((model, h) =>
         },
         h,
       ),
-      h.div(
-        [h.Class("cr-demo__toolbar")],
-        [
-          h.label(
-            [],
-            [
-              "Configuration file ",
-              h.select(
-                [
-                  h.AriaLabel("Configuration file"),
-                  h.Value(model.activePath),
-                  h.OnChange((path) => Message.SelectedFile({ path })),
-                ],
-                model.files.map((file) => h.option([h.Value(file.path)], [file.path])),
+      h.div.class("cr-demo__toolbar").children(
+        h.label(
+          "Configuration file ",
+          h.select
+            .attr("aria-label", "Configuration file")
+            .value(model.activePath)
+            .on("change", ({ value }) => Message.SelectedFile({ path: value }))
+            .children(
+              ...model.files.map((file) => h.option.attr("value", file.path).children(file.path)),
+            ),
+        ),
+        h.span
+          .class("cr-demo__actor")
+          .children(`Acting as ${model.actor === "author" ? "author" : "reviewer"}`),
+        button(
+          model.actor === "author" ? "Act as reviewer" : "Act as author",
+          Message.SwitchedActor({ actor: model.actor === "author" ? "reviewer" : "author" }),
+          h,
+          model.status === "draft",
+        ),
+        ...(model.status === "draft"
+          ? [
+              button(
+                "Open change request",
+                Message.OpenedRequest(),
+                h,
+                !changedFiles(model).length || checks(model)[0]!.status !== "passed",
               ),
-            ],
-          ),
-          h.span(
-            [h.Class("cr-demo__actor")],
-            [`Acting as ${model.actor === "author" ? "author" : "reviewer"}`],
-          ),
-          button(
-            model.actor === "author" ? "Act as reviewer" : "Act as author",
-            Message.SwitchedActor({ actor: model.actor === "author" ? "reviewer" : "author" }),
-            h,
-            model.status === "draft",
-          ),
-          ...(model.status === "draft"
-            ? [
-                button(
-                  "Open change request",
-                  Message.OpenedRequest(),
-                  h,
-                  !changedFiles(model).length || checks(model)[0]!.status !== "passed",
-                ),
-              ]
-            : []),
-        ],
+            ]
+          : []),
       ),
-      h.p(
-        [h.Class("cr-demo__hint")],
-        [
+      h.p
+        .class("cr-demo__hint")
+        .children(
           model.status === "draft"
             ? "Edit checkout to true and rollout to 100; try a string for checkout to see schema diagnostics. Then open a change request."
             : "Review tip: select new lines 3–4 and suggest rollout 25 with a reviewedBy field. Arrow keys extend a range; Mod+Enter saves a pending comment.",
-        ],
-      ),
-      h.div(
-        [h.Class("cr-demo__workspace")],
-        [
-          h.aside(
-            [h.Class("cr-demo__navigation"), h.AriaLabel("File navigation")],
-            [
-              ChangedFiles.view(
-                {
-                  model: model.filesUi,
-                  files: changedFiles(model),
-                  toMessage: (message) => Message.GotFilesMessage({ message }),
-                },
-                h,
-              ),
-              h.p(
-                [],
-                [`${model.viewedPaths.length} files viewed · ${model.threads.length} discussions`],
-              ),
-            ],
+        ),
+      h.div.class("cr-demo__workspace").children(
+        h.aside
+          .class("cr-demo__navigation")
+          .attr("aria-label", "File navigation")
+          .children(
+            ChangedFiles.view(
+              {
+                model: model.filesUi,
+                files: changedFiles(model),
+                toMessage: (message) => Message.GotFilesMessage({ message }),
+              },
+              h,
+            ),
+            h.p(`${model.viewedPaths.length} files viewed · ${model.threads.length} discussions`),
           ),
-          canvas(model, h),
-          inspector(model, h),
-        ],
+        canvas(model, h),
+        inspector(model, h),
       ),
-      h.p(
-        [h.Role("status"), h.AriaLive("polite"), h.Class("cr-demo__announcement")],
-        [model.announcement],
-      ),
-      ...(model.storageError ? [h.p([h.Role("alert")], [model.storageError])] : []),
-    ],
-  ),
-);
+      h.p
+        .attr("role", "status")
+        .attr("aria-live", "polite")
+        .class("cr-demo__announcement")
+        .children(model.announcement),
+      ...(model.storageError ? [h.p.attr("role", "alert").children(model.storageError)] : []),
+    );

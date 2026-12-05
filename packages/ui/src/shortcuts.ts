@@ -1,75 +1,70 @@
 import * as Keyboard from "@foldworks/keyboard";
 import { Schema as S, Stream } from "effect";
-import { Mount } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import type { HtmlBuilder } from "foldkit/html";
-import { sxAttrs } from "./sx";
+import { Mount, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+
 import { desktopStyles as styles } from "./desktop.styles";
+import { applySx } from "./sx";
+
 export * from "@foldworks/keyboard";
-export const Message = defineMessageUnion({ Invoked: { id: S.String } });
-export const Register = Mount.defineStream("RegisterKeyboardCommands", {
-  args: { bindings: S.Array(Keyboard.Binding), platform: Keyboard.Platform },
-  messages: [Message.Invoked],
-  execute: ({ bindings, platform, element }) =>
+
+export const Message = UiSchema.TaggedEnum({ Invoked: { id: S.String } });
+export type Message = typeof Message.Type;
+
+export const Register = Mount.makeStream(
+  "RegisterKeyboardCommands",
+  { args: { bindings: S.Array(Keyboard.Binding), platform: Keyboard.Platform } },
+  (element: HTMLElement, { bindings, platform }) =>
     Keyboard.events(() => (element.isConnected ? bindings : []), platform).pipe(
       Stream.map((id) => Message.Invoked({ id })),
     ),
-});
+);
+
 /** Insert a keyed marker so changing bindings replaces the stream without remounting controls. */
 export const registration = <ParentMessage>(
   config: Readonly<{
     bindings: ReadonlyArray<Keyboard.Binding>;
     platform: Keyboard.Platform;
-    toParentMessage: (message: typeof Message.Type) => ParentMessage;
+    toParentMessage: (message: Message) => ParentMessage;
   }>,
-  h: HtmlBuilder<ParentMessage>,
-) =>
-  h.span(
-    [
-      h.Key(JSON.stringify([config.platform, config.bindings])),
-      h.Hidden(true),
-      h.OnMount(
-        Mount.mapMessage(
-          Register({ bindings: config.bindings, platform: config.platform }),
-          config.toParentMessage,
-        ),
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> =>
+  h.span
+    .key(JSON.stringify([config.platform, config.bindings]))
+    .attr("hidden", "")
+    .onMount(
+      Mount.map(
+        Register({ bindings: config.bindings, platform: config.platform }),
+        config.toParentMessage,
       ),
-    ],
-    [],
-  );
+    );
+
 export const reference = <Message>(
   config: Readonly<{
     bindings: ReadonlyArray<Keyboard.Binding>;
     platform: Keyboard.Platform;
     onInvoke: (id: string) => Message;
   }>,
-  h: HtmlBuilder<Message>,
-) =>
-  h.dl(
-    sxAttrs(h, styles.column),
-    config.bindings.map((binding) =>
-      h.div(sxAttrs(h, styles.row), [
-        h.dt(
-          [],
-          [
-            h.button(
-              [
-                h.Type("button"),
-                h.Disabled(binding.isDisabled === true),
-                h.AriaKeyshortcuts(
-                  Keyboard.aria(binding.shortcut, config.platform),
-                ),
-                h.OnClick(config.onInvoke(binding.id)),
-                ...sxAttrs(h, styles.button),
-              ],
-              [binding.label],
-            ),
-          ],
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.dl.pipe(applySx(styles.column)).children(
+    ...config.bindings.map((binding) =>
+      h.div.pipe(applySx(styles.row)).children(
+        h.dt.children(
+          h.button
+            .attr("type", "button")
+            .disabled(binding.isDisabled === true)
+            .attr("aria-keyshortcuts", Keyboard.aria(binding.shortcut, config.platform))
+            .on("click", config.onInvoke(binding.id))
+            .pipe(applySx(styles.button))
+            .children(binding.label),
         ),
-        h.dd(sxAttrs(h, styles.muted), [
-          h.kbd([], [Keyboard.display(binding.shortcut, config.platform)]),
-          binding.scope ? ` · ${binding.scope}` : " · Global",
-        ]),
-      ]),
+        h.dd
+          .pipe(applySx(styles.muted))
+          .children(
+            h.kbd.children(Keyboard.display(binding.shortcut, config.platform)),
+            binding.scope ? ` · ${binding.scope}` : " · Global",
+          ),
+      ),
     ),
   );

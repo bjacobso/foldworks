@@ -1,22 +1,28 @@
-import { Effect, Schema as S } from "effect";
-import { Command } from "foldkit";
-import { Analysis } from "./analysis.js";
-import { previewEdit, Script } from "./edits.js";
+import { Effect } from "effect";
+import type { Analysis } from "./analysis.js";
+import { previewEdit, type Script } from "./edits.js";
+import { defineHostCommand } from "./host-command.js";
 import { Message } from "./message.js";
 
-export const PrepareEdit = Command.define("PreviewFormaStructuralEdit", {
-  args: {
-    basis: Analysis,
-    script: Script,
-    title: S.String,
-    proposer: S.String,
-    token: S.Number,
-    direct: S.Boolean,
-  },
-  messages: [Message.PreparedEdit, Message.FailedEdit],
-  execute: ({ basis, script, title, proposer, token, direct }) =>
+export const PrepareEdit = defineHostCommand(
+  "PreviewFormaStructuralEdit",
+  ({
+    basis,
+    script,
+    title,
+    proposer,
+    token,
+    direct,
+  }: {
+    basis: Analysis;
+    script: typeof Script.Type;
+    title: string;
+    proposer: string;
+    token: number;
+    direct: boolean;
+  }) =>
     previewEdit(basis, script, title, proposer, token).pipe(
       Effect.map((proposal) => Message.PreparedEdit({ proposal, direct })),
       Effect.catch((reason) => Effect.succeed(Message.FailedEdit({ token, reason }))),
     ),
-});
+);

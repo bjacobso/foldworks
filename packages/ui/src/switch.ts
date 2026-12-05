@@ -1,8 +1,8 @@
-import { Switch } from "@foldkit/ui";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { Switch } from "effect/ui/kit";
 
-import * as Description from "./description";
-import { rootAttrs, slotAttrs, type StyledConfig, type WithSlotProps } from "./catalog.shared";
+import { applyRoot, applySlot, type StyledConfig, type WithSlotProps } from "./catalog.shared";
 import { switchStyles } from "./styles";
 
 export type Slot = "root" | "copy" | "label" | "description" | "control" | "thumb" | "hiddenInput";
@@ -21,69 +21,70 @@ export type ViewConfig<Message> = StyledConfig<Message> &
     value?: string;
   }>;
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  Switch.view(
-    {
-      id: config.id,
-      hasDescription: true,
-      isChecked: config.isChecked,
-      onToggle: config.onToggle,
-      ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
-      ...(config.isReadOnly === undefined ? {} : { isReadOnly: config.isReadOnly }),
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const labelId = `${config.id}-label`;
+  const descriptionId = `${config.id}-description`;
+  return Switch(h, {
+    props: {
+      checked: config.isChecked,
+      ...(config.isDisabled === undefined ? {} : { disabled: config.isDisabled }),
+      ...(config.isReadOnly === undefined ? {} : { readOnly: config.isReadOnly }),
       ...(config.name === undefined ? {} : { name: config.name }),
       ...(config.value === undefined ? {} : { value: config.value }),
-      toView: (attributes) =>
-        h.div(
-          rootAttrs(
-            config,
-            h,
-            switchStyles.root,
-            config.isDisabled === true && switchStyles.disabled,
-          ),
-          [
-            h.div(slotAttrs(config.slotProps?.copy, h, switchStyles.copy), [
-              h.span(
-                [...attributes.label, ...slotAttrs(config.slotProps?.label, h, switchStyles.label)],
-                [config.label],
-              ),
-              Description.view(
-                config.description,
-                attributes.description,
-                slotAttrs(config.slotProps?.description, h, switchStyles.description),
-                h,
-              ),
-            ]),
-            h.button(
-              [
-                ...attributes.button,
-                ...slotAttrs(
-                  config.slotProps?.control,
-                  h,
-                  switchStyles.control,
-                  config.isChecked && switchStyles.checked,
+    },
+    onToggle: ({ checked }) => config.onToggle(checked),
+    view: (parts) =>
+      h.div
+        .pipe(
+          applyRoot(config, switchStyles.root, config.isDisabled === true && switchStyles.disabled),
+        )
+        .children(
+          h.div
+            .pipe(applySlot(config.slotProps?.copy, switchStyles.copy))
+            .children(
+              h.label
+                .id(labelId)
+                .attr("for", config.id)
+                .pipe(applySlot(config.slotProps?.label, switchStyles.label))
+                .children(config.label),
+              config.description === undefined
+                ? null
+                : h.p
+                    .id(descriptionId)
+                    .pipe(applySlot(config.slotProps?.description, switchStyles.description))
+                    .children(config.description),
+            ),
+          parts
+            .root(
+              h.button
+                .id(config.id)
+                .attr("aria-labelledby", labelId)
+                .attr(
+                  "aria-describedby",
+                  config.description === undefined ? undefined : descriptionId,
+                )
+                .pipe(
+                  applySlot(
+                    config.slotProps?.control,
+                    switchStyles.control,
+                    config.isChecked && switchStyles.checked,
+                  ),
                 ),
-              ],
-              [
-                h.span(
-                  slotAttrs(
+            )
+            .children(
+              parts.thumb(
+                h.span.pipe(
+                  applySlot(
                     config.slotProps?.thumb,
-                    h,
                     switchStyles.thumb,
                     config.isChecked && switchStyles.thumbChecked,
                   ),
                 ),
-              ],
+              ),
             ),
-            ...(attributes.hiddenInput.length === 0
-              ? []
-              : [
-                  h.input([
-                    ...attributes.hiddenInput,
-                    ...slotAttrs(config.slotProps?.hiddenInput, h, switchStyles.hiddenInput),
-                  ]),
-                ]),
-          ],
         ),
-    },
-    h,
-  );
+  });
+};

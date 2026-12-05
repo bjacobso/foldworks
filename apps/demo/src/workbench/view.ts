@@ -1,7 +1,10 @@
 import { Option } from "effect";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { DataGrid } from "@foldworks/data-grid";
 import {
   Alert,
+  applySx,
   Badge,
   Button,
   ChangeSetPreview,
@@ -11,11 +14,8 @@ import {
   TransactionTimeline,
   ValueInspector,
   ValueTree,
-  sxAttrs,
 } from "@foldworks/ui";
 import { ArrowRight, Braces, CircleHelp, History, Table2, Users } from "@lucide/icons";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { defineView } from "foldkit/submodel";
 
 import { consequences, eligible, requirements, RULE_VERSION, type Worker } from "./domain";
 import { Message } from "./message";
@@ -23,8 +23,14 @@ import type { Model } from "./model";
 import { recordNodes } from "./record";
 import { styles as s } from "./styles";
 
-const text = (value: string, h: HtmlBuilder<Message>): Html => h.p(sxAttrs(h, s.subtitle), [value]);
-const action = (label: string, onClick: Message, h: HtmlBuilder<Message>, disabled = false): Html =>
+const text = (value: string, h: Html.H<Message>): View.Content<Message> =>
+  h.p.pipe(applySx(s.subtitle)).children(value);
+const action = (
+  label: string,
+  onClick: Message,
+  h: Html.H<Message>,
+  disabled = false,
+): View.Content<Message> =>
   Button.view({ label, onClick, size: "sm", variant: "outline", isDisabled: disabled }, h);
 
 const columns = (model: Model) =>
@@ -35,16 +41,13 @@ const columns = (model: Model) =>
       width: 205,
       accessor: (worker) => worker.name,
       renderCell: ({ row }, h) =>
-        h.button(
-          [
-            ...sxAttrs(h, s.link, model.selectedId === row.id && s.selected),
-            h.Type("button"),
-            h.Disabled(model.applying || Option.isSome(model.proposal)),
-            h.AriaLabel(`Inspect ${row.name}`),
-            h.OnClick(Message.SelectedWorker({ id: row.id, panel: "Overview" })),
-          ],
-          [row.name],
-        ),
+        h.button
+          .pipe(applySx(s.link, model.selectedId === row.id && s.selected))
+          .attr("type", "button")
+          .disabled(model.applying || Option.isSome(model.proposal))
+          .attr("aria-label", `Inspect ${row.name}`)
+          .on("click", Message.SelectedWorker({ id: row.id, panel: "Overview" }))
+          .children(row.name),
     },
     { id: "employer", header: "Employer", width: 100, accessor: (worker) => worker.employer },
     {
@@ -53,16 +56,13 @@ const columns = (model: Model) =>
       width: 84,
       accessor: (worker) => worker.state,
       renderCell: ({ row }, h) =>
-        h.button(
-          [
-            ...sxAttrs(h, s.link),
-            h.Type("button"),
-            h.AriaLabel(`Edit ${row.name} state, ${row.state}`),
-            h.Disabled(model.applying || Option.isSome(model.proposal) || !!model.storageError),
-            h.OnClick(Message.SelectedWorker({ id: row.id, panel: "Edit" })),
-          ],
-          [row.state],
-        ),
+        h.button
+          .pipe(applySx(s.link))
+          .attr("type", "button")
+          .attr("aria-label", `Edit ${row.name} state, ${row.state}`)
+          .disabled(model.applying || Option.isSome(model.proposal) || !!model.storageError)
+          .on("click", Message.SelectedWorker({ id: row.id, panel: "Edit" }))
+          .children(row.state),
     },
     {
       id: "i9",
@@ -84,15 +84,13 @@ const columns = (model: Model) =>
       width: 125,
       accessor: eligible,
       renderCell: ({ row }, h) =>
-        h.button(
-          [
-            ...sxAttrs(h, s.link),
-            h.Type("button"),
-            h.AriaLabel(`Explain ${row.name} eligibility`),
-            h.Disabled(model.applying || Option.isSome(model.proposal)),
-            h.OnClick(Message.SelectedWorker({ id: row.id, panel: "Explain" })),
-          ],
-          [
+        h.button
+          .pipe(applySx(s.link))
+          .attr("type", "button")
+          .attr("aria-label", `Explain ${row.name} eligibility`)
+          .disabled(model.applying || Option.isSome(model.proposal))
+          .on("click", Message.SelectedWorker({ id: row.id, panel: "Explain" }))
+          .children(
             Badge.view(
               {
                 label: eligible(row) ? "✓ Eligible" : "× Ineligible",
@@ -100,8 +98,7 @@ const columns = (model: Model) =>
               },
               h,
             ),
-          ],
-        ),
+          ),
     },
     {
       id: "tasks",
@@ -112,20 +109,21 @@ const columns = (model: Model) =>
     },
   ]);
 
-const overview = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
-  h.div(sxAttrs(h, s.stack), [
-    h.dl(
-      [],
-      [
-        ...[
+const overview = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(s.stack)).children(
+    h.dl.children(
+      ...(
+        [
           ["Employer", worker.employer],
           ["State", worker.state],
           ["Employment", worker.active ? "Active" : "Inactive"],
           ["I-9", worker.i9Complete ? "Complete" : "Missing"],
-        ].map(([label, value]) =>
-          h.div(sxAttrs(h, s.property), [h.dt(sxAttrs(h, s.label), [label!]), h.dd([], [value!])]),
-        ),
-      ],
+        ] as const
+      ).map(([label, value]) =>
+        h.div
+          .pipe(applySx(s.property))
+          .children(h.dt.pipe(applySx(s.label)).children(label), h.dd.children(value)),
+      ),
     ),
     ValueInspector.view(
       {
@@ -148,11 +146,13 @@ const overview = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =
       },
       h,
     ),
-    h.div(sxAttrs(h, s.stack), [
-      h.h3(sxAttrs(h, s.cardTitle), [`Open tasks · ${requirements(worker).length}`]),
-      ...requirements(worker).map((item) => text(item, h)),
-      ...(requirements(worker).length ? [] : [text("No open tasks.", h)]),
-    ]),
+    h.div
+      .pipe(applySx(s.stack))
+      .children(
+        h.h3.pipe(applySx(s.cardTitle)).children(`Open tasks · ${requirements(worker).length}`),
+        ...requirements(worker).map((item) => text(item, h)),
+        ...(requirements(worker).length ? [] : [text("No open tasks.", h)]),
+      ),
     Button.view(
       {
         label: "Propose state change",
@@ -162,10 +162,10 @@ const overview = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =
       },
       h,
     ),
-  ]);
+  );
 
-const explain = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
-  h.div(sxAttrs(h, s.stack), [
+const explain = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(s.stack)).children(
     ValueInspector.view(
       {
         label: "Eligibility",
@@ -199,19 +199,20 @@ const explain = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
       },
       h,
     ),
-    h.pre(sxAttrs(h, s.rule), [
-      "eligible(worker) :=\n  employment = active\n  and i9 = complete\n  and blockingViolations = 0",
-    ]),
-    h.details(
-      [],
-      [
-        h.summary(sxAttrs(h, s.link), ["Evidence · 3 evaluated inputs"]),
-        h.ul(sxAttrs(h, s.evidence), [
-          h.li([], [`${worker.id} / active = ${worker.active}`]),
-          h.li([], [`${worker.id} / i9Complete = ${worker.i9Complete}`]),
-          h.li([], [`${worker.id} / blockingViolations = ${worker.blockingViolations}`]),
-        ]),
-      ],
+    h.pre
+      .pipe(applySx(s.rule))
+      .children(
+        "eligible(worker) :=\n  employment = active\n  and i9 = complete\n  and blockingViolations = 0",
+      ),
+    h.details.children(
+      h.summary.pipe(applySx(s.link)).children("Evidence · 3 evaluated inputs"),
+      h.ul
+        .pipe(applySx(s.evidence))
+        .children(
+          h.li.children(`${worker.id} / active = ${worker.active}`),
+          h.li.children(`${worker.id} / i9Complete = ${worker.i9Complete}`),
+          h.li.children(`${worker.id} / blockingViolations = ${worker.blockingViolations}`),
+        ),
     ),
     Button.view(
       {
@@ -222,16 +223,18 @@ const explain = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
       },
       h,
     ),
-  ]);
+  );
 
-const edit = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
-  h.div(sxAttrs(h, s.stack), [
-    h.h3(sxAttrs(h, s.cardTitle), ["Propose a state change"]),
+const edit = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(s.stack)).children(
+    h.h3.pipe(applySx(s.cardTitle)).children("Propose a state change"),
     text("Explore the consequences before changing this record.", h),
-    h.div(sxAttrs(h, s.property), [
-      h.span(sxAttrs(h, s.label), ["Saved state"]),
-      h.strong([], [worker.state]),
-    ]),
+    h.div
+      .pipe(applySx(s.property))
+      .children(
+        h.span.pipe(applySx(s.label)).children("Saved state"),
+        h.strong.children(worker.state),
+      ),
     Select.control(
       {
         value: Option.getOrUndefined(model.proposal)?.after ?? worker.state,
@@ -246,10 +249,12 @@ const edit = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
       },
       h,
     ),
-    h.div(sxAttrs(h, s.hint), [
-      "This is a draft. The table continues to show saved values until you apply the change.",
-    ]),
-    h.div(sxAttrs(h, s.row), [
+    h.div
+      .pipe(applySx(s.hint))
+      .children(
+        "This is a draft. The table continues to show saved values until you apply the change.",
+      ),
+    h.div.pipe(applySx(s.row)).children(
       Button.view(
         {
           label: "Preview consequences",
@@ -259,12 +264,12 @@ const edit = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
         h,
       ),
       action("Cancel", Message.Discarded(), h),
-    ]),
-  ]);
+    ),
+  );
 
-const preview = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html => {
+const preview = (model: Model, worker: Worker, h: Html.H<Message>): View.Input<Message> => {
   const proposal = Option.getOrUndefined(model.proposal);
-  if (!proposal) return h.empty;
+  if (!proposal) return null;
   const diff = consequences(worker, proposal.after);
   return ChangeSetPreview.view(
     {
@@ -310,7 +315,7 @@ const preview = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
   );
 };
 
-const history = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
+const history = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
   TransactionTimeline.view(
     {
       label: "Change history",
@@ -340,15 +345,14 @@ const history = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
     },
     h,
   );
-
-const record = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
-  h.div(sxAttrs(h, s.stack), [
-    h.h3(sxAttrs(h, s.cardTitle), ["Source record"]),
+const record = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(applySx(s.stack)).children(
+    h.h3.pipe(applySx(s.cardTitle)).children("Source record"),
     text(
       `${worker.name} as stored in the system of record at saved revision ${model.snapshot.revision}. Open a field to load it.`,
       h,
     ),
-    h.div(sxAttrs(h, s.tree), [
+    h.div.pipe(applySx(s.tree)).children(
       ValueTree.view(
         {
           model: model.record,
@@ -358,15 +362,15 @@ const record = (model: Model, worker: Worker, h: HtmlBuilder<Message>): Html =>
         },
         h,
       ),
-    ]),
-  ]);
+    ),
+  );
 
-const inspector = (model: Model, h: HtmlBuilder<Message>): Html => {
+const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const worker = model.snapshot.workers.find((item) => item.id === model.selectedId);
-  if (!worker)
-    return h.div(sxAttrs(h, s.empty), [
+  if (!worker) {
+    return h.div.pipe(applySx(s.empty)).children(
       Badge.view({ label: "Object inspector" }, h),
-      h.h2(sxAttrs(h, s.recordTitle), ["Every value has a story."]),
+      h.h2.pipe(applySx(s.recordTitle)).children("Every value has a story."),
       text(
         "Select a worker to inspect their record, understand a derived value, or explore a change.",
         h,
@@ -380,32 +384,33 @@ const inspector = (model: Model, h: HtmlBuilder<Message>): Html => {
         },
         h,
       ),
-    ]);
-  return h.div(sxAttrs(h, s.inspector), [
-    h.div(sxAttrs(h, s.record), [
-      h.span(
-        [...sxAttrs(h, s.avatar), h.AriaHidden(true)],
-        [
+    );
+  }
+  return h.div.pipe(applySx(s.inspector)).children(
+    h.div.pipe(applySx(s.record)).children(
+      h.span
+        .pipe(applySx(s.avatar))
+        .attr("aria-hidden", "true")
+        .children(
           worker.name
             .split(" ")
             .map((part) => part[0])
             .join(""),
-        ],
+        ),
+      h.div.children(
+        h.h2
+          .pipe(applySx(s.recordTitle))
+          .attr("id", "worker-inspector-heading")
+          .attr("tabindex", "-1")
+          .children(worker.name),
+        text(`${worker.employer} · Worker`, h),
       ),
-      h.div(
-        [],
-        [
-          h.h2(
-            [...sxAttrs(h, s.recordTitle), h.Id("worker-inspector-heading"), h.Tabindex(-1)],
-            [worker.name],
-          ),
-          text(`${worker.employer} · Worker`, h),
-        ],
-      ),
-    ]),
-    h.div(
-      [...sxAttrs(h, s.tabs), h.Role("group"), h.AriaLabel("Inspector views")],
-      [
+    ),
+    h.div
+      .pipe(applySx(s.tabs))
+      .attr("role", "group")
+      .attr("aria-label", "Inspector views")
+      .children(
         ...(["Overview", "Explain", "History", "Record"] as const).map((panel) =>
           Button.view(
             {
@@ -419,15 +424,14 @@ const inspector = (model: Model, h: HtmlBuilder<Message>): Html => {
                     : {}),
               size: "sm",
               variant: model.panel === panel ? "secondary" : "ghost",
-              attributes: [h.AriaPressed(String(model.panel === panel))],
+              attrs: { "aria-pressed": String(model.panel === panel) },
               onClick: Message.OpenedPanel({ panel }),
               isDisabled: model.applying || Option.isSome(model.proposal),
             },
             h,
           ),
         ),
-      ],
-    ),
+      ),
     ...(model.error
       ? [Alert.view({ title: "Change not applied", description: model.error, tone: "danger" }, h)]
       : []),
@@ -442,22 +446,20 @@ const inspector = (model: Model, h: HtmlBuilder<Message>): Html => {
             : model.panel === "Record"
               ? record(model, worker, h)
               : overview(model, worker, h),
-  ]);
+  );
 };
 
-export const view = defineView<Model, Message>((model, h) => {
+export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const eligibleCount = model.snapshot.workers.filter(eligible).length;
-  return h.div(
-    [...sxAttrs(h, s.root), h.DataAttribute("workbench", "workers")],
-    [
-      h.div(sxAttrs(h, s.heading), [
-        h.div(
-          [],
-          [
-            h.p(sxAttrs(h, s.eyebrow), ["Workforce / Operations"]),
-            h.h1(sxAttrs(h, s.title), ["Workers"]),
-            text("Understand your people. Explore a change. Know what happens next.", h),
-          ],
+  return h.div
+    .pipe(applySx(s.root))
+    .attr("data-workbench", "workers")
+    .children(
+      h.div.pipe(applySx(s.heading)).children(
+        h.div.children(
+          h.p.pipe(applySx(s.eyebrow)).children("Workforce / Operations"),
+          h.h1.pipe(applySx(s.title)).children("Workers"),
+          text("Understand your people. Explore a change. Know what happens next.", h),
         ),
         Badge.view(
           {
@@ -467,7 +469,7 @@ export const view = defineView<Model, Message>((model, h) => {
           },
           h,
         ),
-      ]),
+      ),
       ...(model.storageError
         ? [
             Alert.view(
@@ -476,30 +478,39 @@ export const view = defineView<Model, Message>((model, h) => {
             ),
           ]
         : []),
-      h.div(sxAttrs(h, s.stats), [
-        ...[
-          [String(model.snapshot.workers.length), "Total workers"],
-          [String(eligibleCount), "Eligible to work"],
-          [String(model.snapshot.workers.length - eligibleCount), "Need attention"],
-        ].map(([number, label]) =>
-          h.div(sxAttrs(h, s.stat), [
-            h.p(sxAttrs(h, s.number), [number!]),
-            h.p(sxAttrs(h, s.label), [label!]),
-          ]),
-        ),
-      ]),
-      h.div(sxAttrs(h, s.workspace), [
-        h.section(
-          [...sxAttrs(h, s.card), h.AriaLabel("Worker directory")],
+      h.div.pipe(applySx(s.stats)).children(
+        ...(
           [
-            h.div(sxAttrs(h, s.cardHeader), [
-              h.div(sxAttrs(h, s.row), [
-                Icon.view({ icon: Table2, size: 16 }, h),
-                h.h2(sxAttrs(h, s.cardTitle), ["All workers"]),
-                Badge.view({ label: `${model.snapshot.workers.length} records` }, h),
-              ]),
-              h.span(sxAttrs(h, s.label), [`Saved revision ${model.snapshot.revision}`]),
-            ]),
+            [String(model.snapshot.workers.length), "Total workers"],
+            [String(eligibleCount), "Eligible to work"],
+            [String(model.snapshot.workers.length - eligibleCount), "Need attention"],
+          ] as const
+        ).map(([number, label]) =>
+          h.div
+            .pipe(applySx(s.stat))
+            .children(
+              h.p.pipe(applySx(s.number)).children(number),
+              h.p.pipe(applySx(s.label)).children(label),
+            ),
+        ),
+      ),
+      h.div.pipe(applySx(s.workspace)).children(
+        h.section
+          .pipe(applySx(s.card))
+          .attr("aria-label", "Worker directory")
+          .children(
+            h.div
+              .pipe(applySx(s.cardHeader))
+              .children(
+                h.div
+                  .pipe(applySx(s.row))
+                  .children(
+                    Icon.view({ icon: Table2, size: 16 }, h),
+                    h.h2.pipe(applySx(s.cardTitle)).children("All workers"),
+                    Badge.view({ label: `${model.snapshot.workers.length} records` }, h),
+                  ),
+                h.span.pipe(applySx(s.label)).children(`Saved revision ${model.snapshot.revision}`),
+              ),
             DataGrid.view(
               {
                 model: model.grid,
@@ -513,20 +524,26 @@ export const view = defineView<Model, Message>((model, h) => {
               },
               h,
             ),
-            h.footer(sxAttrs(h, s.footer), [
-              "Select a name to inspect · Select a state to edit · ƒ marks a derived value",
-            ]),
-          ],
-        ),
-        h.aside([...sxAttrs(h, s.card), h.AriaLabel("Worker inspector")], [inspector(model, h)]),
-      ]),
-      h.p(sxAttrs(h, s.subtitle), [
-        "Reference workspace · Illustrative workforce rules · Changes saved in this browser",
-      ]),
-      h.div(
-        [h.Role("status"), h.AriaLive("polite"), ...sxAttrs(h, s.srOnly)],
-        [model.announcement],
+            h.footer
+              .pipe(applySx(s.footer))
+              .children(
+                "Select a name to inspect · Select a state to edit · ƒ marks a derived value",
+              ),
+          ),
+        h.aside
+          .pipe(applySx(s.card))
+          .attr("aria-label", "Worker inspector")
+          .children(inspector(model, h)),
       ),
-    ],
-  );
-});
+      h.p
+        .pipe(applySx(s.subtitle))
+        .children(
+          "Reference workspace · Illustrative workforce rules · Changes saved in this browser",
+        ),
+      h.div
+        .pipe(applySx(s.srOnly))
+        .attr("role", "status")
+        .attr("aria-live", "polite")
+        .children(model.announcement),
+    );
+};

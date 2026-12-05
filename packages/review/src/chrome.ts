@@ -1,5 +1,6 @@
 import { Schema as S } from "effect";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { AppHeader, Badge, ExplanationTree, type ExplanationNode } from "@foldworks/ui";
 import type { Author } from "./data";
 
@@ -26,46 +27,44 @@ export const CheckList = {
     config: Readonly<{
       checks: readonly Check[];
       onRerun?: (check: Check) => Message;
-      renderDetails?: (check: Check) => Html | undefined;
+      renderDetails?: (check: Check) => View.Content<Message> | undefined;
     }>,
-    h: HtmlBuilder<Message>,
-  ): Html =>
-    h.section(
-      [h.Class("fk-review__panel"), h.AriaLabel("Checks")],
-      [
-        h.h3([], ["Checks"]),
-        h.p([h.Role("status"), h.AriaLive("polite")], [checkSummary(config.checks)]),
-        h.ul(
-          [],
-          config.checks.map((check) => {
+    h: Html.H<Message>,
+  ): View.Content<Message> =>
+    h.section
+      .class("fk-review__panel")
+      .attr("aria-label", "Checks")
+      .children(
+        h.h3.children("Checks"),
+        h.p
+          .attr("role", "status")
+          .attr("aria-live", "polite")
+          .children(checkSummary(config.checks)),
+        h.ul.children(
+          ...config.checks.map((check) => {
             const details = config.renderDetails?.(check);
-            return h.li(
-              [h.DataAttribute("check-status", check.status)],
-              [
-                h.strong([], [check.name]),
-                h.span([], [` · ${check.status}`]),
-                ...(check.duration ? [h.span([], [` · ${check.duration}`])] : []),
-                ...(check.summary ? [h.p([], [check.summary])] : []),
-                ...(check.detailsHref ? [h.a([h.Href(check.detailsHref)], ["Check details"])] : []),
-                ...(details ? [h.details([], [h.summary([], ["Show details"]), details])] : []),
-                ...(config.onRerun
-                  ? [
-                      h.button(
-                        [
-                          h.Type("button"),
-                          h.OnClick(config.onRerun(check)),
-                          h.AriaLabel(`Re-run ${check.name}`),
-                        ],
-                        ["Re-run"],
-                      ),
-                    ]
-                  : []),
-              ],
-            );
+            return h.li
+              .attr("data-check-status", check.status)
+              .children(
+                h.strong.children(check.name),
+                h.span.children(` · ${check.status}`),
+                check.duration ? h.span.children(` · ${check.duration}`) : null,
+                check.summary ? h.p.children(check.summary) : null,
+                check.detailsHref
+                  ? h.a.attr("href", check.detailsHref).children("Check details")
+                  : null,
+                details ? h.details.children(h.summary.children("Show details"), details) : null,
+                config.onRerun
+                  ? h.button
+                      .attr("type", "button")
+                      .on("click", config.onRerun(check))
+                      .attr("aria-label", `Re-run ${check.name}`)
+                      .children("Re-run")
+                  : null,
+              );
           }),
         ),
-      ],
-    ),
+      ),
 };
 export type MergeRequirement<Message> = Readonly<{
   id: string;
@@ -86,8 +85,8 @@ export const MergeReadiness = {
       strategy?: string;
       onStrategyChange?: (strategy: string) => Message;
     }>,
-    h: HtmlBuilder<Message>,
-  ): Html => {
+    h: Html.H<Message>,
+  ): View.Content<Message> => {
     const nodes = (
       requirements: readonly MergeRequirement<Message>[],
     ): readonly ExplanationNode[] =>
@@ -97,39 +96,39 @@ export const MergeReadiness = {
         outcome: r.outcome === "met" ? "passed" : r.outcome === "unmet" ? "failed" : "unknown",
         ...(r.children ? { children: nodes(r.children) } : {}),
       }));
-    const actions = (requirements: readonly MergeRequirement<Message>[]): readonly Html[] =>
+    const actions = (
+      requirements: readonly MergeRequirement<Message>[],
+    ): readonly View.Content<Message>[] =>
       requirements.flatMap((r) => [
         ...(r.action
-          ? [h.button([h.Type("button"), h.OnClick(r.action.message)], [r.action.label])]
+          ? [h.button.attr("type", "button").on("click", r.action.message).children(r.action.label)]
           : []),
         ...actions(r.children ?? []),
       ]);
-    return h.section(
-      [h.Class("fk-review__panel"), h.AriaLabel("Merge readiness")],
-      [
-        h.h3([], ["Merge readiness"]),
+    return h.section
+      .class("fk-review__panel")
+      .attr("aria-label", "Merge readiness")
+      .children(
+        h.h3.children("Merge readiness"),
         ExplanationTree.view({ label: "Merge requirements", nodes: nodes(config.requirements) }, h),
         ...actions(config.requirements),
-        ...(config.strategies?.length && config.onStrategyChange
-          ? [
-              h.select(
-                [
-                  h.AriaLabel("Merge strategy"),
-                  h.Value(config.strategy ?? ""),
-                  h.OnChange(config.onStrategyChange),
-                ],
-                config.strategies.map((strategy) =>
-                  h.option([h.Value(strategy.id)], [strategy.label]),
+        config.strategies?.length && config.onStrategyChange
+          ? h.select
+              .attr("aria-label", "Merge strategy")
+              .value(config.strategy ?? "")
+              .on("change", ({ value }) => config.onStrategyChange!(value))
+              .children(
+                ...config.strategies.map((strategy) =>
+                  h.option.attr("value", strategy.id).children(strategy.label),
                 ),
-              ),
-            ]
-          : []),
-        h.button(
-          [h.Type("button"), h.Disabled(!config.canMerge), h.OnClick(config.onMerge)],
-          ["Merge change request"],
-        ),
-      ],
-    );
+              )
+          : null,
+        h.button
+          .attr("type", "button")
+          .disabled(!config.canMerge)
+          .on("click", config.onMerge)
+          .children("Merge change request"),
+      );
   },
 };
 export type ChangeRequestStatus = "draft" | "open" | "merged" | "closed";
@@ -141,27 +140,24 @@ export const ChangeRequestHeader = {
       author: Author;
       baseLabel: string;
       headLabel: string;
-      actions?: readonly Html[];
+      actions?: readonly View.Content<Message>[];
     }>,
-    h: HtmlBuilder<Message>,
-  ): Html =>
-    h.div(
-      [h.Class("fk-review__header")],
-      [
-        AppHeader.view(
-          {
-            title: config.title,
-            status: [
-              Badge.view(
-                { label: config.status, tone: config.status === "merged" ? "info" : "neutral" },
-                h,
-              ),
-            ],
-            ...(config.actions ? { actions: config.actions } : {}),
-          },
-          h,
-        ),
-        h.p([], [`${config.author.name} proposes ${config.headLabel} → ${config.baseLabel}`]),
-      ],
+    h: Html.H<Message>,
+  ): View.Content<Message> =>
+    h.div.class("fk-review__header").children(
+      AppHeader.view(
+        {
+          title: config.title,
+          status: [
+            Badge.view(
+              { label: config.status, tone: config.status === "merged" ? "info" : "neutral" },
+              h,
+            ),
+          ],
+          ...(config.actions ? { actions: config.actions } : {}),
+        },
+        h,
+      ),
+      h.p.children(`${config.author.name} proposes ${config.headLabel} → ${config.baseLabel}`),
     ),
 };

@@ -1,9 +1,26 @@
 import { Schema as S } from "effect";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
+import type { View } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { expect, it } from "vitest";
 import { Comment, Thread } from "./data";
 import * as Threads from "./threads";
+
+const render = (
+  renderView: (h: Html.H<Threads.Message>) => View.Content<Threads.Message>,
+): Locator.Node => {
+  const Component = Html.component({
+    name: "ReviewThreadsTest",
+    model: S.Struct({}),
+    message: Threads.Message,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) => renderView(h),
+  });
+  return HtmlScene.start(Component, {}).view as Locator.Node;
+};
 
 const initial = Threads.init({ id: "review" });
 const comment = {
@@ -69,26 +86,27 @@ it("keeps drafts when cancelling and emits host-owned mutations", () => {
   ).toBe("RequestedResolve");
 });
 it("renders pending-safe plain text, resolved expansion, composer keys and a single list tab stop", () => {
-  const h = inertHtml as unknown as HtmlBuilder<Threads.Message>;
   const config = { model: initial, toMessage: (m: Threads.Message) => m, thread };
-  expect(Scene.findAll(Threads.threadView(config, h)!, "script")).toHaveLength(0);
+  expect(Locator.tag("script").all(render((h) => Threads.threadView(config, h)))).toHaveLength(0);
   expect(
-    Scene.findAll(
-      Threads.threadView({ ...config, thread: { ...thread, status: "resolved" } }, h)!,
-      ".fk-review__comment",
+    Locator.className("fk-review__comment").all(
+      render((h) =>
+        Threads.threadView({ ...config, thread: { ...thread, status: "resolved" } }, h),
+      ),
     ),
   ).toHaveLength(0);
-  const list = Threads.listView(
-    { ...config, threads: [thread, { ...thread, id: "t2" }], groupBy: (t) => t.anchor.path },
-    h,
-  )!;
-  expect(Scene.findAll(list, '[tabIndex="0"]')).toHaveLength(1);
-  expect(Scene.findAll(list, '[role="option"]')).toHaveLength(2);
-  const composer = Threads.composerView(
-    { ...config, draftKey: "new", targetId: "new", kind: "create" },
-    h,
-  )!;
-  expect(Scene.findAll(composer, "textarea")).toHaveLength(1);
+  const list = render((h) =>
+    Threads.listView(
+      { ...config, threads: [thread, { ...thread, id: "t2" }], groupBy: (t) => t.anchor.path },
+      h,
+    ),
+  );
+  expect(Locator.attr("tabindex", "0").all(list)).toHaveLength(1);
+  expect(Locator.attr("role", "option").all(list)).toHaveLength(2);
+  const composer = render((h) =>
+    Threads.composerView({ ...config, draftKey: "new", targetId: "new", kind: "create" }, h),
+  );
+  expect(Locator.tag("textarea").all(composer)).toHaveLength(1);
 });
 
 it("retains newer suggestion edits across acknowledgements and clears matching suggestion drafts", () => {

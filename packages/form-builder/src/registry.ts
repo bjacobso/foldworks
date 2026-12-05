@@ -1,4 +1,5 @@
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import type { FormField } from "./document";
 
@@ -7,28 +8,20 @@ export type FieldPalette = Readonly<{
   description: string;
 }>;
 
-export type FieldRenderContext<
-  Field extends FormField,
-  Message,
-  Value = string,
-> = Readonly<{
+export type FieldRenderContext<Field extends FormField, Message, Value = string> = Readonly<{
   field: Field;
   mode: "Editor" | "Runner";
   value: Value;
   onInput: (value: Value) => Message;
 }>;
 
-export type FieldTypeDefinition<
-  Field extends FormField,
-  Message,
-  Value = string,
-> = Readonly<{
+export type FieldTypeDefinition<Field extends FormField, Message, Value = string> = Readonly<{
   palette: FieldPalette;
   create: (id: string) => Field;
   render: (
     context: FieldRenderContext<Field, Message, Value>,
-    h: HtmlBuilder<Message>,
-  ) => Html;
+    h: Html.H<Message>,
+  ) => View.Content<Message>;
 }>;
 
 export const defineFieldTypes = <const Definitions>(definitions: Definitions): Definitions =>

@@ -4,6 +4,7 @@ import { sourceToOutline } from "@formalang/ts/syntax";
 import { analyzeProgram } from "../src/workbench/analysis.js";
 import { resumeRun, startRun } from "../src/workbench/run.js";
 import { FormaHost } from "../src/workbench/host.js";
+import { isHostCommand } from "../src/workbench/host-command.js";
 import { Message } from "../src/workbench/message.js";
 import { update } from "../src/workbench/update.js";
 import { init } from "../src/workbench/init.js";
@@ -97,10 +98,10 @@ it("gates every host call, propagates requirements, and cancels a stale permissi
       );
       expect(edited.model.run).toBeNull();
       const aborted = edited.commands?.find(
-        (command) => command.name === "AbortSupersededFormaRun",
+        (command) => isHostCommand(command) && command.name === "AbortSupersededFormaRun",
       );
       expect(aborted).toBeDefined();
-      yield* aborted!.effect;
+      if (aborted && isHostCommand(aborted)) yield* aborted.effect;
       const { host } = yield* FormaHost;
       const info = yield* Effect.promise(() =>
         host.sessionInfo({ sessionId: waiting.sessionId }),

@@ -84,7 +84,7 @@ type Normalized = Readonly<{ text: string; sources: readonly (Source | undefined
 const normalize = (raw: string, sources: readonly (Source | undefined)[]): Normalized => {
   let text = "";
   const mapped: Array<Source | undefined> = [];
-  for (let index = 0; index < raw.length; ) {
+  for (let index = 0; index < raw.length;) {
     // Only join a hyphen at an explicit line/page break, never ordinary word hyphens.
     const hyphen =
       raw[index] === "-" || raw[index] === "\u00ad"

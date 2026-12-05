@@ -1,10 +1,11 @@
 import { ArrowDown, ArrowUp, Minus } from "@lucide/icons";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import type { Tone } from "./badge";
 import {
-  rootAttrs,
-  slotAttrs,
+  applyRoot,
+  applySlot,
   type Children,
   type StyledConfig,
   type WithSlotProps,
@@ -12,7 +13,7 @@ import {
 import { contentStyles } from "./primitive.styles";
 import { statStyles as styles, toneColorStyles } from "./details.styles";
 import * as Icon from "./icon";
-import { sxAttrs } from "./sx";
+import { applySx } from "./sx";
 
 export type { Tone };
 export type Trend = "up" | "down" | "flat";
@@ -43,9 +44,9 @@ export type ViewConfig<Message> = StyledConfig<Message> &
     description?: string;
     delta?: Delta;
     /** Decorative media before the label, usually an Icon. */
-    media?: Html;
+    media?: View.Input<Message>;
     /** Extra content below the value, such as a Progress meter. */
-    children?: Children;
+    children?: Children<Message>;
   }>;
 
 const tileTones = {
@@ -78,68 +79,74 @@ const trendTones = { up: "success", down: "danger", flat: "neutral" } as const s
 const deltaView = <Message>(
   delta: Delta,
   config: ViewConfig<Message>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const tone = delta.tone ?? trendTones[delta.trend];
-  return h.span(
-    slotAttrs(
-      config.slotProps?.delta,
-      h,
-      styles.delta,
-      tone === "neutral" ? styles.valueMuted : valueTones[tone],
-    ),
-    [
+  return h.span
+    .pipe(
+      applySlot(
+        config.slotProps?.delta,
+        styles.delta,
+        tone === "neutral" ? styles.valueMuted : valueTones[tone],
+      ),
+    )
+    .children(
       Icon.view({ icon: trendIcons[delta.trend], size: 12, strokeWidth: 2.25 }, h),
-      h.span(sxAttrs(h, contentStyles.visuallyHidden), [
-        `${delta.trendLabel ?? trendLabels[delta.trend]} `,
-      ]),
+      h.span
+        .pipe(applySx(contentStyles.visuallyHidden))
+        .children(`${delta.trendLabel ?? trendLabels[delta.trend]} `),
       delta.value,
       ...(delta.label === undefined
         ? []
-        : [h.span(sxAttrs(h, styles.deltaLabel), [` ${delta.label}`])]),
-    ],
-  );
+        : [h.span.pipe(applySx(styles.deltaLabel)).children(` ${delta.label}`)]),
+    );
 };
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const tone = config.tone ?? "neutral";
   const isTile = (config.variant ?? "tile") === "tile";
   const isSmall = config.size === "sm";
-  return h.dl(
-    rootAttrs(
-      config,
-      h,
-      styles.root,
-      isTile && styles.tile,
-      isTile && isSmall && styles.tileSm,
-      isTile && tileTones[tone],
-    ),
-    [
-      h.dt(slotAttrs(config.slotProps?.label, h, styles.label), [
-        ...(config.media === undefined ? [] : [config.media]),
-        config.label,
-      ]),
-      h.dd(sxAttrs(h, styles.valueRow), [
-        h.span(
-          slotAttrs(
-            config.slotProps?.value,
-            h,
-            styles.value,
-            isSmall && styles.valueSm,
-            valueTones[tone],
-          ),
-          [config.value],
+  return h.dl
+    .pipe(
+      applyRoot(
+        config,
+        styles.root,
+        isTile && styles.tile,
+        isTile && isSmall && styles.tileSm,
+        isTile && tileTones[tone],
+      ),
+    )
+    .children(
+      h.dt
+        .pipe(applySlot(config.slotProps?.label, styles.label))
+        .children(...(config.media === undefined ? [] : [config.media]), config.label),
+      h.dd
+        .pipe(applySx(styles.valueRow))
+        .children(
+          h.span
+            .pipe(
+              applySlot(
+                config.slotProps?.value,
+                styles.value,
+                isSmall && styles.valueSm,
+                valueTones[tone],
+              ),
+            )
+            .children(config.value),
+          ...(config.delta === undefined ? [] : [deltaView(config.delta, config, h)]),
         ),
-        ...(config.delta === undefined ? [] : [deltaView(config.delta, config, h)]),
-      ]),
       ...(config.description === undefined
         ? []
         : [
-            h.dd(slotAttrs(config.slotProps?.description, h, styles.description), [
-              config.description,
-            ]),
+            h.dd
+              .pipe(applySlot(config.slotProps?.description, styles.description))
+              .children(config.description),
           ]),
-      ...(config.children === undefined ? [] : [h.dd(sxAttrs(h, styles.extra), config.children)]),
-    ],
-  );
+      ...(config.children === undefined
+        ? []
+        : [h.dd.pipe(applySx(styles.extra)).children(...config.children)]),
+    );
 };

@@ -38,26 +38,18 @@ describe("workflow update", () => {
         }),
       }),
     ).model;
-    const arrowed = update(
+    const resolved = update(
       pickedUp,
       Message.GotWorkflowMessage({
-        message: Workflow.Message.PressedArrowKey({ direction: "Down" }),
-      }),
-    );
-    expect(arrowed.commands).toHaveLength(1);
-
-    const resolved = update(
-      arrowed.model,
-      Message.GotWorkflowMessage({
-        message: Workflow.Message.CompletedResolveKeyboardMove({
-          targetContainerId: sourceContainer,
-          targetIndex: 1,
+        message: Workflow.Message.MovedKeyboardTarget({
+          containerId: sourceContainer,
+          index: 1,
         }),
       }),
     ).model;
     const childDrop = Workflow.update(
       resolved.workflow,
-      Workflow.Message.ConfirmedKeyboardDrop(),
+      Workflow.Message.ConfirmedKeyboardDrag(),
     ).outMessage;
     expect(childDrop?._tag).toBe("Reordered");
     if (childDrop?._tag !== "Reordered") throw new Error("Expected a reorder");
@@ -66,7 +58,7 @@ describe("workflow update", () => {
     const dropped = update(
       resolved,
       Message.GotWorkflowMessage({
-        message: Workflow.Message.ConfirmedKeyboardDrop(),
+        message: Workflow.Message.ConfirmedKeyboardDrag(),
       }),
     ).model;
     expect(dropped.document.root.elements.map((node) => node.id)).toEqual([
@@ -76,7 +68,7 @@ describe("workflow update", () => {
     ]);
   });
 
-  it("folds a completed Foldkit drag into a nested flow insertion", () => {
+  it("folds a completed drag into a nested flow insertion", () => {
     const itemId = "palette:approval";
     const targetId = flowLocationId({ flowId: "flow:condition:then", index: 0 });
     const pressed = update(
@@ -86,8 +78,8 @@ describe("workflow update", () => {
           itemId,
           containerId: "node-palette",
           index: 1,
-          screenX: 10,
-          screenY: 10,
+          clientX: 10,
+          clientY: 10,
         }),
       }),
     ).model;
@@ -95,8 +87,6 @@ describe("workflow update", () => {
       pressed,
       Message.GotWorkflowMessage({
         message: Workflow.Message.MovedPointer({
-          screenX: 30,
-          screenY: 30,
           clientX: 300,
           clientY: 240,
           maybeDropTarget: Option.some({ containerId: targetId, index: 0 }),
@@ -111,17 +101,15 @@ describe("workflow update", () => {
     ).model;
 
     expect(allNodes(dropped.document)).toHaveLength(6);
-    expect(findFlow(dropped.document, "flow:condition:then")?.elements)
-      .toContainEqual(expect.objectContaining({ id: "node-1", type: "approval" }));
+    expect(findFlow(dropped.document, "flow:condition:then")?.elements).toContainEqual(
+      expect.objectContaining({ id: "node-1", type: "approval" }),
+    );
     expect(dropped.revision).toBe(1);
     expect(dropped.announcement).toContain("added");
   });
 
   it("opens the Foldkit dialog when a nested node is selected", () => {
-    const selected = update(
-      initialModel,
-      Message.ClickedNode({ nodeId: "node-action" }),
-    ).model;
+    const selected = update(initialModel, Message.ClickedNode({ nodeId: "node-action" })).model;
 
     expect(Option.getOrUndefined(selected.selectedNodeId)).toBe("node-action");
     expect(selected.inspector.isOpen).toBe(true);
@@ -150,5 +138,4 @@ describe("workflow update", () => {
     const undone = update(second, Message.ClickedUndo()).model;
     expect(findNode(undone.document, "node-action")?.data.title).toBe("Action");
   });
-
 });

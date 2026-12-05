@@ -1,5 +1,5 @@
 import { Option, Schema as S } from "effect";
-import { defineTaggedUnion } from "foldkit/schema";
+import { UiSchema } from "effect/ui";
 
 import { DEFAULT_COLUMN_WIDTH, type ColumnDef } from "./core";
 import { ActiveEdit, Draft, Submission } from "./editing-model";
@@ -25,7 +25,7 @@ export const ColumnSize = S.Struct({
 });
 export type ColumnSize = typeof ColumnSize.Type;
 
-export const ResizeState = defineTaggedUnion({
+export const ResizeState = UiSchema.TaggedEnum({
   Idle: {},
   Resizing: {
     columnId: S.String,

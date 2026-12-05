@@ -1,6 +1,5 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
-import { Stateful } from "@foldworks/ui";
+import { UiSchema } from "effect/ui";
 import { ThemeName } from "../theme";
 import {
   EditMode,
@@ -12,7 +11,7 @@ import {
   WorkingTheme,
 } from "./model";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   Initialize: {},
   Loaded: {
     presets: S.Record(S.String, ModeTokens),
@@ -40,7 +39,7 @@ export const Message = defineMessageUnion({
   Reset: {},
   Share: {},
   OpenExport: {},
-  GotDialogMessage: { message: Stateful.Dialog.Message },
+  CloseExport: {},
   ChangedExportFormat: { value: ExportFormat },
   ChangedName: { value: S.String },
   CopyExport: {},

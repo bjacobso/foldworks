@@ -1,5 +1,5 @@
 import { Effect, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
+import { Command } from "effect/ui";
 import { base64ToBytes, bytesToBase64, downloadBytes, readPdfPages } from "@foldworks/pdf";
 
 import { Message } from "./viewer-message";
@@ -15,7 +15,10 @@ import {
   type ViewerPage,
 } from "./viewer-model";
 
-type UpdateReturn = Update.Return<Model, Message>;
+export type UpdateReturn = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Issued<Message, never, any, any>>;
+}>;
 
 const failureReason = (error: unknown): string =>
   typeof error === "object" &&
@@ -34,23 +37,21 @@ const inspect = (revision: number, name: string, bytes: Uint8Array) =>
         revision,
         name,
         bytesBase64: bytesToBase64(bytes),
-        pages: pages.map(
-          (page): PageInfo => ({
-            pageIndex: page.pageIndex,
-            width: page.width,
-            height: page.height,
-            cropBox: page.cropBox,
-            rotation: page.rotation,
-          }),
-        ),
+        pages: pages.map((page): PageInfo => ({
+          pageIndex: page.pageIndex,
+          width: page.width,
+          height: page.height,
+          cropBox: page.cropBox,
+          rotation: page.rotation,
+        })),
       }),
     ),
   );
 
-const LoadUrl = Command.define("LoadPdfViewerUrl", {
-  args: { revision: S.Number, url: S.String, name: S.String },
-  messages: [Message.CompletedLoad, Message.FailedLoad],
-  execute: ({ revision, url, name }) =>
+const LoadUrl = Command.make(
+  "LoadPdfViewerUrl",
+  { args: { revision: S.Number, url: S.String, name: S.String } },
+  ({ revision, url, name }) =>
     Effect.tryPromise({
       try: async () => {
         const response = await fetch(url);
@@ -70,12 +71,12 @@ const LoadUrl = Command.define("LoadPdfViewerUrl", {
         ),
       ),
     ),
-});
+);
 
-const LoadBytes = Command.define("LoadPdfViewerBytes", {
-  args: { revision: S.Number, name: S.String, bytesBase64: S.String },
-  messages: [Message.CompletedLoad, Message.FailedLoad],
-  execute: ({ revision, name, bytesBase64 }) =>
+const LoadBytes = Command.make(
+  "LoadPdfViewerBytes",
+  { args: { revision: S.Number, name: S.String, bytesBase64: S.String } },
+  ({ revision, name, bytesBase64 }) =>
     Effect.suspend(() => inspect(revision, name, base64ToBytes(bytesBase64))).pipe(
       Effect.catch((error) =>
         Effect.succeed(
@@ -87,7 +88,7 @@ const LoadBytes = Command.define("LoadPdfViewerBytes", {
         ),
       ),
     ),
-});
+);
 
 const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -103,10 +104,10 @@ const nextFrame = <A>(run: () => A): Effect.Effect<A> =>
 const viewerScroller = (id: string): HTMLElement | null =>
   document.getElementById(id)?.querySelector<HTMLElement>("[data-pdf-viewer-scroller]") ?? null;
 
-const ScrollToPage = Command.define("ScrollPdfViewerToPage", {
-  args: { id: S.String, pageIndex: S.Number },
-  messages: [Message.CompletedScrollToPage],
-  execute: ({ id, pageIndex }) =>
+const ScrollToPage = Command.make(
+  "ScrollPdfViewerToPage",
+  { args: { id: S.String, pageIndex: S.Number } },
+  ({ id, pageIndex }) =>
     nextFrame(() => {
       const scroller = viewerScroller(id);
       const page = scroller?.querySelector<HTMLElement>(`[data-pdf-viewer-page="${pageIndex}"]`);
@@ -117,12 +118,12 @@ const ScrollToPage = Command.define("ScrollPdfViewerToPage", {
       }
       return Message.CompletedScrollToPage();
     }),
-});
+);
 
-const ScrollToOverlay = Command.define("ScrollPdfViewerToOverlay", {
-  args: { id: S.String, overlayKey: S.String },
-  messages: [Message.CompletedScrollToOverlay],
-  execute: ({ id, overlayKey }) =>
+const ScrollToOverlay = Command.make(
+  "ScrollPdfViewerToOverlay",
+  { args: { id: S.String, overlayKey: S.String } },
+  ({ id, overlayKey }) =>
     nextFrame(() => {
       const overlay = viewerScroller(id)?.querySelector<HTMLElement>(
         `[data-pdf-overlay-key="${CSS.escape(overlayKey)}"]`,
@@ -133,18 +134,18 @@ const ScrollToOverlay = Command.define("ScrollPdfViewerToOverlay", {
         found: overlay !== null && overlay !== undefined,
       });
     }),
-});
+);
 
-const Download = Command.define("DownloadPdfViewerDocument", {
-  args: { bytesBase64: S.String, name: S.String },
-  messages: [Message.CompletedDownload],
-  execute: ({ bytesBase64, name }) =>
+const Download = Command.make(
+  "DownloadPdfViewerDocument",
+  { args: { bytesBase64: S.String, name: S.String } },
+  ({ bytesBase64, name }) =>
     Effect.sync(() => {
       const fileName = /\.pdf$/i.test(name) ? name : `${name || "document"}.pdf`;
       downloadBytes(base64ToBytes(bytesBase64), fileName, "application/pdf");
       return Message.CompletedDownload();
     }),
-});
+);
 
 const pageLabel = (pageIndex: number, pageCount: number): string =>
   `Page ${pageIndex + 1} of ${pageCount}`;
@@ -202,11 +203,14 @@ export const update = (model: Model, message: Message): UpdateReturn =>
   Message.match(message, {
     RequestedLoadUrl: ({ url, name }) => {
       const next = startLoad(model, name);
-      return { model: next, commands: [LoadUrl({ revision: next.revision, url, name })] };
+      return { model: next, commands: [LoadUrl.make({ revision: next.revision, url, name })] };
     },
     RequestedLoadBytes: ({ name, bytesBase64 }) => {
       const next = startLoad(model, name);
-      return { model: next, commands: [LoadBytes({ revision: next.revision, name, bytesBase64 })] };
+      return {
+        model: next,
+        commands: [LoadBytes.make({ revision: next.revision, name, bytesBase64 })],
+      };
     },
     CompletedLoad: ({ revision, name, bytesBase64, pages }) =>
       revision !== model.revision
@@ -294,7 +298,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           currentPageIndex: target,
           announcement: pageLabel(target, pages.length),
         },
-        commands: [ScrollToPage({ id: model.id, pageIndex: target })],
+        commands: [ScrollToPage.make({ id: model.id, pageIndex: target })],
       };
     },
     CompletedScrollToPage: () => ({ model }),
@@ -314,7 +318,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     SelectedFitWidth: () => setZoom(model, Zoom.FitWidth()),
     RequestedScrollToOverlay: ({ overlayKey }) => ({
       model,
-      commands: [ScrollToOverlay({ id: model.id, overlayKey })],
+      commands: [ScrollToOverlay.make({ id: model.id, overlayKey })],
     }),
     CompletedScrollToOverlay: () => ({ model }),
     ClickedDownload: () =>
@@ -323,7 +327,7 @@ export const update = (model: Model, message: Message): UpdateReturn =>
         : {
             model: { ...model, announcement: `Downloading ${model.document.name}.` },
             commands: [
-              Download({ bytesBase64: model.document.bytesBase64, name: model.document.name }),
+              Download.make({ bytesBase64: model.document.bytesBase64, name: model.document.name }),
             ],
           },
     CompletedDownload: () => ({ model }),

@@ -1,7 +1,8 @@
 import { segments, offsetAtPoint, optionId, mostSevere } from "@foldworks/text-intelligence";
+import { Effect, Queue, Schema as S, Stream } from "effect";
+import { Mount, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import type { TextIntelligence } from "./intelligence";
-import type { Html, HtmlBuilder } from "foldkit/html";
-import { Option, Schema } from "effect";
 import {
   collapsed,
   find,
@@ -19,10 +20,9 @@ import {
   type Run,
   type Selection,
 } from "./document";
-import { Message, reduce, type Model } from "./model";
+import { Message, Model, reduce } from "./model";
 import { mountBlockView } from "./node-view";
 
-const EVENT = "foldworks-editor-message";
 const surfaces = new WeakMap<Element, Surface>();
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const domLength = (node: Node): number => {
@@ -126,6 +126,7 @@ class Surface {
     private host: HTMLElement,
     model: Model,
     private registry: Registry,
+    private onMessage: (message: Message) => void,
     private intelligence?: TextIntelligence,
   ) {
     this.model = model;
@@ -255,12 +256,11 @@ class Surface {
   }
   private send(message: Message, focus = true) {
     if (this.destroyed) return;
-    // Foldkit updates synchronously and renders on the next frame. Project the same
-    // pure reducer immediately so a second native event reads current DOM/ranges.
+    // Project the same pure reducer immediately so a second native event reads current DOM/ranges.
     const next = reduce(this.model, message, this.registry, this.intelligence);
     this.model = next;
     this.render(focus);
-    this.host.dispatchEvent(new CustomEvent(EVENT, { detail: message }));
+    this.onMessage(message);
   }
   dispatchControl(message: Message) {
     if (this.composing || this.composition) return;
@@ -981,14 +981,47 @@ export const dispatchControl = (root: Element, message: Message): boolean => {
   return true;
 };
 
-/** Foldkit owns the keyed host; its editor surface owns the host's child DOM. */
+const AttachEditorSurface = Mount.makeStream(
+  "FoldworksEditorSurface",
+  { args: { model: Model, registry: S.Any, intelligence: S.Any } },
+  (host: HTMLElement, args, changes) =>
+    Stream.callback<Message>((queue) =>
+      Effect.gen(function* () {
+        const surface = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const instance = new Surface(
+              host,
+              args.model,
+              args.registry as Registry,
+              (message) => {
+                Queue.offerUnsafe(queue, message);
+              },
+              args.intelligence as TextIntelligence | undefined,
+            );
+            surfaces.set(host, instance);
+            return instance;
+          }),
+          (instance) =>
+            Effect.sync(() => {
+              instance.destroy();
+              surfaces.delete(host);
+            }),
+        );
+        yield* Effect.forkScoped(
+          Stream.runForEach(changes, ({ model }) => Effect.sync(() => surface.sync(model))),
+        );
+      }),
+    ),
+);
+
+/** Effect UI owns the keyed host; its editor surface owns the host's child DOM. */
 export const contentView = (
   model: Model,
   registry: Registry,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
   label = "Document content",
   intelligence?: TextIntelligence,
-): Html => {
+): View.Content<Message> => {
   const hoveredNode = model.hover && find(model.document, model.hover.id);
   const info =
     hoveredNode && model.hover
@@ -1006,45 +1039,17 @@ export const contentView = (
           (problem) => problem.from <= model.hover!.offset && model.hover!.offset < problem.to,
         )
       : false;
-  const vnode = h.div(
-    [
-      h.Key(model.id),
-      h.Class("fw-editor__content"),
-      h.Role("textbox"),
-      h.AriaLabel(label),
-      h.Attribute("aria-multiline", "true"),
-      ...(info || hasProblems ? [h.AriaDescribedBy(`${model.id}-hover`)] : []),
-      h.Spellcheck(true),
-      h.Tabindex(0),
-      {
-        _tag: "OnCustomEvent",
-        name: EVENT,
-        f: (event: CustomEvent<unknown>): Option.Option<Message> =>
-          Schema.is(Message)(event.detail) ? Option.some(event.detail) : Option.none(),
-      },
-    ],
-    [],
-  );
-  if (!vnode) return vnode;
-  return {
-    ...vnode,
-    data: {
-      ...vnode.data,
-      hook: {
-        insert: (node) => {
-          if (node.elm instanceof HTMLElement)
-            surfaces.set(node.elm, new Surface(node.elm, model, registry, intelligence));
-        },
-        postpatch: (_old, node) => {
-          if (node.elm instanceof HTMLElement) surfaces.get(node.elm)?.sync(model);
-        },
-        destroy: (node) => {
-          if (node.elm instanceof HTMLElement) {
-            surfaces.get(node.elm)?.destroy();
-            surfaces.delete(node.elm);
-          }
-        },
-      },
-    },
-  };
+  let host = h.div
+    .key(model.id)
+    .class("fw-editor__content")
+    .attr("role", "textbox")
+    .attr("aria-label", label)
+    .attr("aria-multiline", "true");
+  if (info || hasProblems) {
+    host = host.attr("aria-describedby", `${model.id}-hover`);
+  }
+  return host
+    .attr("spellcheck", "true")
+    .attr("tabindex", "0")
+    .onMount(AttachEditorSurface({ model, registry, intelligence }));
 };

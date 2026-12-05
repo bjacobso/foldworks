@@ -1,6 +1,8 @@
+import { Schema as S } from "effect";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator } from "effect/ui/testing";
 import { expect, it } from "vitest";
-import { inertHtml, type HtmlBuilder } from "foldkit/html";
-import { Scene } from "foldkit/test";
 import { diffFile, formatUnifiedDiff } from "./file";
 import { parseUnifiedDiff } from "./core";
 import { view } from "./view";
@@ -40,32 +42,41 @@ it("renders full row slots, accessible annotations, custom tokens and semantic i
     oldText: "const a = false;\n",
     newText: "const a = true;\n",
   });
-  const h = inertHtml as unknown as HtmlBuilder<string>;
   for (const mode of ["Unified", "Split"] as const) {
-    const html = view(
-      {
-        file,
-        mode,
-        onSelectLine: () => "select",
-        lineWidgets: (ref) => (ref.side === "new" ? h.p([], ["Thread"]) : undefined),
-        annotations: [
+    const Component = Html.component({
+      name: `DiffFileView${mode}`,
+      model: S.Struct({}),
+      message: S.String,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        view(
           {
-            path: "x.ts",
-            side: "new",
-            startLine: 1,
-            endLine: 1,
-            tone: "danger",
-            label: "Invalid flag",
+            file,
+            mode,
+            onSelectLine: () => "select",
+            lineWidgets: (ref) => (ref.side === "new" ? h.p.children("Thread") : undefined),
+            annotations: [
+              {
+                path: "x.ts",
+                side: "new",
+                startLine: 1,
+                endLine: 1,
+                tone: "danger",
+                label: "Invalid flag",
+              },
+            ],
+            highlight: () => [{ from: 0, to: 5, kind: "keyword" }],
           },
-        ],
-        highlight: () => [{ from: 0, to: 5, kind: "keyword" }],
-      },
-      h,
-    )!;
-    expect(Scene.findAll(html, "ins")).toHaveLength(1);
-    expect(Scene.findAll(html, "del")).toHaveLength(1);
-    expect(Scene.findAll(html, ".fk-diff-viewer__widget")).toHaveLength(1);
-    expect(Scene.findAll(html, '[data-annotation-tone="danger"]')).toHaveLength(1);
+          h,
+        ),
+    });
+    const s = HtmlScene.start(Component, {});
+    s.expect(Locator.tag("ins")).toHaveCount(1);
+    s.expect(Locator.tag("del")).toHaveCount(1);
+    s.expect(Locator.className("fk-diff-viewer__widget")).toHaveCount(1);
+    s.expect(Locator.attr("data-annotation-tone", "danger")).toHaveCount(1);
   }
 });
 
@@ -82,16 +93,29 @@ it("preserves header-looking source lines and binary status when serializing", (
 
 it("calls the highlighting hook with complete source lines for replacements", () => {
   const seen: string[] = [];
-  const h = inertHtml as unknown as HtmlBuilder<string>;
-  view(
-    {
-      file: diffFile({ path: "f", oldText: "prefix old suffix\n", newText: "prefix new suffix\n" }),
-      highlight: (content) => {
-        seen.push(content);
-        return [{ from: 0, to: content.length, kind: "custom" }];
-      },
-    },
-    h,
-  );
+  const Component = Html.component({
+    name: "DiffFileHighlightHook",
+    model: S.Struct({}),
+    message: S.String,
+  }).make({
+    init: () => ({}),
+    update: ($) => $.model,
+    view: (h) =>
+      view(
+        {
+          file: diffFile({
+            path: "f",
+            oldText: "prefix old suffix\n",
+            newText: "prefix new suffix\n",
+          }),
+          highlight: (content) => {
+            seen.push(content);
+            return [{ from: 0, to: content.length, kind: "custom" }];
+          },
+        },
+        h,
+      ),
+  });
+  HtmlScene.start(Component, {});
   expect(seen).toEqual(["prefix old suffix", "prefix new suffix"]);
 });

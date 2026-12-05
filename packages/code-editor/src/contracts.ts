@@ -1,5 +1,3 @@
-import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
 import {
   CompletionItem,
   HoverSource,
@@ -7,8 +5,9 @@ import {
   TextRange,
   type Hover,
 } from "@foldworks/text-intelligence";
-import type { Update } from "foldkit";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Schema as S } from "effect";
+import { UiSchema, type Command, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import { Document, Selection, TextEdit } from "./document";
 import { DiagnosticBatch } from "./diagnostics";
 import { Options, type InitConfig, Model as BaseModel } from "./model";
@@ -36,7 +35,7 @@ export const documentVersion = ({ uri, session, revision }: Document): DocumentV
 });
 
 /** Host operations shared by editor implementations. Edit batches are atomic and undoable. */
-export const Operation = defineMessageUnion({
+export const Operation = UiSchema.TaggedEnum({
   ApplyEdits: {
     expected: DocumentVersion,
     edits: S.Array(TextEdit),
@@ -73,7 +72,7 @@ export const Operation = defineMessageUnion({
 export type Operation = typeof Operation.Type;
 export const Origin = S.Literals(["input", "external", "undo", "redo"]);
 export type Origin = typeof Origin.Type;
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   ChangedDocument: { document: Document, origin: Origin },
   ChangedSelection: { selection: Selection },
   RejectedOperation: { reason: S.String },
@@ -101,9 +100,15 @@ export type ViewConfig<State, Message, ParentMessage> = Readonly<{
    * describes and content built with the parent's `h`, or `null`. Diagnostics
    * at the offset are shown with it.
    */
-  hover?: (request: HoverRequest) => Hover | null;
+  hover?: (request: HoverRequest) => Hover<ParentMessage> | null;
   /** Ranges another view corresponds to, painted behind the text. */
   highlights?: ReadonlyArray<Highlight>;
+}>;
+
+export type EditorUpdateResult<State, Message> = Readonly<{
+  model: State;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+  outMessage?: OutMessage;
 }>;
 
 export type HoverRequest = Readonly<{
@@ -115,20 +120,17 @@ export type HoverRequest = Readonly<{
 /** A range painted behind the text, with `kind` exposed as `data-highlight`. */
 export type Highlight = Readonly<{ from: number; to: number; kind?: string }>;
 
-/** Implementations retain their own Foldkit model/message schemas and runtime lifecycle. */
+/** Implementations retain their own Effect UI model/message schemas and runtime lifecycle. */
 export interface EditorImplementation<State, Message> {
   readonly id: string;
   readonly Model: S.Schema<State>;
   readonly Message: S.Schema<Message>;
   readonly init: (config: InitConfig) => State;
   readonly execute: (operation: Operation) => Message;
-  readonly update: (
-    model: State,
-    message: Message,
-  ) => Update.ReturnWithOutMessage<State, Message, OutMessage>;
+  readonly update: (model: State, message: Message) => EditorUpdateResult<State, Message>;
   readonly view: <ParentMessage>(
     config: ViewConfig<State, Message, ParentMessage>,
-    h: HtmlBuilder<ParentMessage>,
-  ) => Html;
+    h: Html.H<ParentMessage>,
+  ) => View.Content<ParentMessage>;
   readonly snapshot: (model: State) => EditorSnapshot;
 }

@@ -1,4 +1,4 @@
-import type { DragAndDrop } from "@foldkit/ui";
+import type { OutMessage } from "./interaction";
 
 import {
   dragItemFromId,
@@ -41,7 +41,7 @@ export type ReorderResult<Field extends FormField> =
 
 export type ApplyReorderConfig<Field extends FormField> = Readonly<{
   document: FormDocument<Field>;
-  reordered: Extract<DragAndDrop.OutMessage, { readonly _tag: "Reordered" }>;
+  reordered: Extract<OutMessage, { readonly _tag: "Reordered" }>;
   operations: ReorderOperations<Field>;
   createFromPalette: (type: string, location: FieldLocation) => Field | undefined;
 }>;
@@ -57,19 +57,10 @@ export const applyReorder = <Field extends FormField>(
     const field = config.createFromPalette(paletteType, location);
     if (field === undefined) return undefined;
     const document = config.operations.insertField(config.document, location, field);
-    return document === undefined
-      ? undefined
-      : { _tag: "Inserted", document, field, location };
+    return document === undefined ? undefined : { _tag: "Inserted", document, field, location };
   }
   const item = dragItemFromId(config.reordered.itemId);
   if (item === undefined || item.kind !== location.kind) return undefined;
-  const document = config.operations.moveItem(
-    config.document,
-    item.kind,
-    item.id,
-    location,
-  );
-  return document === undefined
-    ? undefined
-    : { _tag: "Moved", document, item, location };
+  const document = config.operations.moveItem(config.document, item.kind, item.id, location);
+  return document === undefined ? undefined : { _tag: "Moved", document, item, location };
 };

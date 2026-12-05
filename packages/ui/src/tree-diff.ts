@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
-import { sxAttrs } from "./sx";
+import { appendInlineStyle, applySx } from "./sx";
 import { colors, radii, space, typography } from "./tokens.stylex.js";
 
 /**
@@ -325,7 +326,7 @@ export type TreeDiffConfig = Readonly<{
  * added, removed, moved, or edited. Unchanged runs fold into a count.
  */
 export const TreeDiff = {
-  view: <Message>(config: TreeDiffConfig, h: HtmlBuilder<Message>): Html => {
+  view: <Message>(config: TreeDiffConfig, h: Html.H<Message>): View.Content<Message> => {
     const rows = changedRegion(diffTrees(config.before, config.after), config.context ?? 1);
     const counts = summarizeDiff(rows);
     const summary = [
@@ -336,83 +337,87 @@ export const TreeDiff = {
     ]
       .filter((part) => part !== "")
       .join(" · ");
-    return h.section(
-      [...sxAttrs(h, styles.root), h.AriaLabel(config.label), h.DataAttribute("tree-diff", "true")],
-      [
-        h.p(sxAttrs(h, styles.summary), [
-          rows.length === 0 ? (config.emptyText ?? "No changes.") : summary,
-        ]),
+    return h.section
+      .pipe(applySx(styles.root))
+      .attr("aria-label", config.label)
+      .attr("data-tree-diff", "true")
+      .children(
+        h.p
+          .pipe(applySx(styles.summary))
+          .children(rows.length === 0 ? (config.emptyText ?? "No changes.") : summary),
         ...(rows.length === 0
           ? []
           : [
-              h.ul(
-                [...sxAttrs(h, styles.list), h.Role("list")],
-                rows.map((row) =>
-                  row._tag === "Elided"
-                    ? h.li(
-                        [
-                          ...sxAttrs(h, styles.row, styles.elided),
-                          h.DataAttribute("tree-diff-elided", String(row.count)),
-                          h.Style({
-                            paddingInlineStart: `calc(${row.depth} * 16px + 1.25em + 4px)`,
-                          }),
-                        ],
-                        [`⋯ ${row.count} unchanged`],
-                      )
-                    : h.li(
-                        [
-                          ...sxAttrs(
-                            h,
-                            styles.row,
-                            row.status === "Added" && styles.added,
-                            row.status === "Removed" && styles.removed,
-                            row.status === "Moved" && styles.moved,
-                            row.status === "Edited" && styles.edited,
-                          ),
-                          h.DataAttribute("tree-diff-row", row.id),
-                          h.DataAttribute("status", row.status),
-                          h.Style({ paddingInlineStart: `calc(${row.depth} * 16px + 4px)` }),
-                        ],
-                        [
-                          h.span(
-                            [
-                              ...sxAttrs(
-                                h,
-                                styles.marker,
-                                row.status === "Added" && styles.addedMarker,
-                                row.status === "Removed" && styles.removedMarker,
-                                row.status === "Moved" && styles.movedMarker,
-                                row.status === "Edited" && styles.editedMarker,
-                              ),
-                              h.AriaHidden(true),
-                            ],
-                            [MARKERS[row.status]],
-                          ),
-                          h.span(
-                            [...sxAttrs(h, styles.label), h.Title(row.label)],
-                            [row.label.split("\n")[0] || "Untitled"],
-                          ),
-                          ...(row.was === undefined
-                            ? []
-                            : [
-                                h.span(
-                                  [...sxAttrs(h, styles.was), h.Title(row.was)],
-                                  [`was ${row.was.split("\n")[0]}`],
+              h.ul
+                .pipe(applySx(styles.list))
+                .attr("role", "list")
+                .children(
+                  ...rows.map((row) =>
+                    row._tag === "Elided"
+                      ? h.li
+                          .pipe(applySx(styles.row, styles.elided))
+                          .attr("data-tree-diff-elided", String(row.count))
+                          .pipe((el) =>
+                            appendInlineStyle(el, {
+                              paddingInlineStart: `calc(${row.depth} * 16px + 1.25em + 4px)`,
+                            }),
+                          )
+                          .children(`⋯ ${row.count} unchanged`)
+                      : h.li
+                          .pipe(
+                            applySx(
+                              styles.row,
+                              row.status === "Added" && styles.added,
+                              row.status === "Removed" && styles.removed,
+                              row.status === "Moved" && styles.moved,
+                              row.status === "Edited" && styles.edited,
+                            ),
+                          )
+                          .attr("data-tree-diff-row", row.id)
+                          .attr("data-status", row.status)
+                          .pipe((el) =>
+                            appendInlineStyle(el, {
+                              paddingInlineStart: `calc(${row.depth} * 16px + 4px)`,
+                            }),
+                          )
+                          .children(
+                            h.span
+                              .pipe(
+                                applySx(
+                                  styles.marker,
+                                  row.status === "Added" && styles.addedMarker,
+                                  row.status === "Removed" && styles.removedMarker,
+                                  row.status === "Moved" && styles.movedMarker,
+                                  row.status === "Edited" && styles.editedMarker,
                                 ),
-                              ]),
-                          ...(row.status === "Unchanged"
-                            ? []
-                            : [
-                                h.span(sxAttrs(h, styles.hidden), [
-                                  ` (${row.status === "Moved" && row.was !== undefined ? "moved and edited" : row.status.toLowerCase()})`,
+                              )
+                              .attr("aria-hidden", "true")
+                              .children(MARKERS[row.status]),
+                            h.span
+                              .pipe(applySx(styles.label))
+                              .attr("title", row.label)
+                              .children(row.label.split("\n")[0] || "Untitled"),
+                            ...(row.was === undefined
+                              ? []
+                              : [
+                                  h.span
+                                    .pipe(applySx(styles.was))
+                                    .attr("title", row.was)
+                                    .children(`was ${row.was.split("\n")[0]}`),
                                 ]),
-                              ]),
-                        ],
-                      ),
+                            ...(row.status === "Unchanged"
+                              ? []
+                              : [
+                                  h.span
+                                    .pipe(applySx(styles.hidden))
+                                    .children(
+                                      ` (${row.status === "Moved" && row.was !== undefined ? "moved and edited" : row.status.toLowerCase()})`,
+                                    ),
+                                ]),
+                          ),
+                  ),
                 ),
-              ),
             ]),
-      ],
-    );
+      );
   },
 };

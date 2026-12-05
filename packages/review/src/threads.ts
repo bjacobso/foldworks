@@ -1,11 +1,9 @@
-import * as Dom from "foldkit/dom";
 import { diffFile, DiffViewer } from "@foldworks/diff-viewer";
-import { Suggestion } from "./suggestions";
-import { Effect, Option, Schema as S } from "effect";
-import { Command, type Update } from "foldkit";
-import { defineMessageUnion } from "foldkit/message";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import { Effect, Schema as S } from "effect";
+import { Command, UiSchema, type View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 import type { AnchorState, Comment, Thread } from "./data";
+import { Suggestion } from "./suggestions";
 
 export const Model = S.Struct({
   id: S.String,
@@ -27,7 +25,7 @@ const SuggestionAnchor = S.Struct({
   endLine: S.Number,
   expected: S.String,
 });
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   OpenedComposer: { draftKey: S.String, returnFocusId: S.String },
   ChangedSuggestion: { draftKey: S.String, value: S.String },
   ToggledSuggestion: { draftKey: S.String, value: S.String, enabled: S.Boolean },
@@ -51,7 +49,7 @@ export const Message = defineMessageUnion({
   RevealedThread: { threadId: S.String },
 });
 export type Message = typeof Message.Type;
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   RequestedCreateThread: {
     draftKey: S.String,
     anchorKey: S.String,
@@ -71,6 +69,11 @@ export const OutMessage = defineMessageUnion({
   RequestedActivate: { threadId: S.String },
 });
 export type OutMessage = typeof OutMessage.Type;
+export type UpdateResult = Readonly<{
+  model: Model;
+  commands?: ReadonlyArray<Command.Command<Message>>;
+  outMessage?: OutMessage;
+}>;
 export const init = ({ id }: Readonly<{ id: string }>): Model => ({
   id,
   composerKey: "",
@@ -84,29 +87,27 @@ export const init = ({ id }: Readonly<{ id: string }>): Model => ({
   returnFocusId: "",
   announcement: "",
 });
-const Focus = Command.define("FocusReviewTarget", {
-  args: { id: S.String },
-  messages: [Message.CompletedFocus],
-  execute: ({ id }) =>
-    Dom.focus(`#${CSS.escape(id)}`).pipe(Effect.ignore, Effect.as(Message.CompletedFocus())),
-});
+const Focus = Command.make("FocusReviewTarget", { args: { id: S.String } }, ({ id }) =>
+  Effect.sync(() => {
+    if (typeof document === "undefined") return;
+    const target = document.getElementById(id);
+    if (target instanceof HTMLElement) target.focus();
+  }).pipe(Effect.as(Message.CompletedFocus())),
+);
 // Encode ids once at render time and once in the selector; callers pass raw ids.
 export const composerId = (model: Model, key: string): string =>
   encodeURIComponent(`${model.id}-draft-${key}`);
-const focus = (id: string) => (id ? [Focus({ id })] : []);
-export const update = (
-  model: Model,
-  message: Message,
-): Update.ReturnWithOutMessage<Model, Message, OutMessage> =>
+const focus = (id: string) => (id ? [Focus.make({ id })] : []);
+export const update = (model: Model, message: Message): UpdateResult =>
   Message.match(message, {
-    OpenedComposer: ({ draftKey, returnFocusId }) => ({
+    OpenedComposer: ({ draftKey, returnFocusId }): UpdateResult => ({
       model: { ...model, composerKey: draftKey, editingCommentId: "", returnFocusId },
       commands: focus(composerId(model, draftKey)),
     }),
-    ChangedSuggestion: ({ draftKey, value }) => ({
+    ChangedSuggestion: ({ draftKey, value }): UpdateResult => ({
       model: { ...model, suggestionDrafts: { ...model.suggestionDrafts, [draftKey]: value } },
     }),
-    ToggledSuggestion: ({ draftKey, value, enabled }) => ({
+    ToggledSuggestion: ({ draftKey, value, enabled }): UpdateResult => ({
       model: {
         ...model,
         suggestionKeys: enabled
@@ -118,10 +119,10 @@ export const update = (
         },
       },
     }),
-    ChangedDraft: ({ draftKey, value }) => ({
+    ChangedDraft: ({ draftKey, value }): UpdateResult => ({
       model: { ...model, drafts: { ...model.drafts, [draftKey]: value } },
     }),
-    StartedEdit: ({ commentId, body, draftKey, returnFocusId }) => ({
+    StartedEdit: ({ commentId, body, draftKey, returnFocusId }): UpdateResult => ({
       model: {
         ...model,
         composerKey: draftKey,
@@ -131,7 +132,7 @@ export const update = (
       },
       commands: focus(composerId(model, draftKey)),
     }),
-    Submitted: ({ draftKey, kind, targetId, suggestionAnchor }) => {
+    Submitted: ({ draftKey, kind, targetId, suggestionAnchor }): UpdateResult => {
       const body = model.drafts[draftKey] ?? "";
       const currentSuggestion =
         suggestionAnchor && model.suggestionKeys.includes(draftKey)
@@ -158,7 +159,7 @@ export const update = (
               : OutMessage.RequestedEdit({ draftKey, commentId: targetId, body }),
       };
     },
-    Committed: ({ draftKey, body, suggestion }) => {
+    Committed: ({ draftKey, body, suggestion }): UpdateResult => {
       // An acknowledgement for an older save must not erase newer typing.
       if (
         model.drafts[draftKey] !== body ||
@@ -185,7 +186,7 @@ export const update = (
         commands: closed ? focus(model.returnFocusId) : [],
       };
     },
-    Cancelled: () => ({
+    Cancelled: (): UpdateResult => ({
       model: {
         ...model,
         composerKey: "",
@@ -194,17 +195,20 @@ export const update = (
       },
       commands: focus(model.returnFocusId),
     }),
-    CompletedFocus: () => ({ model }),
-    RequestedDelete: (args) => ({ model, outMessage: OutMessage.RequestedDelete(args) }),
-    RequestedResolve: (args) => ({
+    CompletedFocus: (): UpdateResult => ({ model }),
+    RequestedDelete: (args): UpdateResult => ({
+      model,
+      outMessage: OutMessage.RequestedDelete(args),
+    }),
+    RequestedResolve: (args): UpdateResult => ({
       model: { ...model, announcement: "Resolution requested." },
       outMessage: OutMessage.RequestedResolve(args),
     }),
-    RequestedReopen: (args) => ({
+    RequestedReopen: (args): UpdateResult => ({
       model: { ...model, announcement: "Reopen requested." },
       outMessage: OutMessage.RequestedReopen(args),
     }),
-    ToggledExpanded: ({ threadId }) => ({
+    ToggledExpanded: ({ threadId }): UpdateResult => ({
       model: {
         ...model,
         expandedResolved: model.expandedResolved.includes(threadId)
@@ -212,9 +216,13 @@ export const update = (
           : [...model.expandedResolved, threadId],
       },
     }),
-    ChangedFilter: ({ filter }) => ({ model: { ...model, filter, activeThreadId: "" } }),
-    ActivatedThread: ({ threadId }) => ({ model: { ...model, activeThreadId: threadId } }),
-    RevealedThread: (args) => ({
+    ChangedFilter: ({ filter }): UpdateResult => ({
+      model: { ...model, filter, activeThreadId: "" },
+    }),
+    ActivatedThread: ({ threadId }): UpdateResult => ({
+      model: { ...model, activeThreadId: threadId },
+    }),
+    RevealedThread: (args): UpdateResult => ({
       model,
       outMessage: OutMessage.RequestedActivate({ threadId: args.threadId }),
     }),
@@ -232,8 +240,8 @@ export type ComposerConfig<Message> = Base<Message> &
   }>;
 export const composerView = <ParentMessage>(
   config: ComposerConfig<ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { model, draftKey, toMessage } = config;
   const submit = () =>
     toMessage(
@@ -244,66 +252,61 @@ export const composerView = <ParentMessage>(
         ...(config.suggestionAnchor ? { suggestionAnchor: config.suggestionAnchor } : {}),
       }),
     );
-  return h.form(
-    [h.Class("fk-review__composer"), h.OnSubmit(submit())],
-    [
-      h.label([h.For(composerId(model, draftKey))], [config.label ?? "Review comment"]),
-      h.textarea([
-        h.Id(composerId(model, draftKey)),
-        h.AriaLabel(config.label ?? "Review comment"),
-        h.Value(model.drafts[draftKey] ?? ""),
-        h.OnInput((value) => toMessage(Message.ChangedDraft({ draftKey, value }))),
-        h.OnKeyDownPreventDefault((key, modifiers) =>
-          key === "Escape"
-            ? Option.some(toMessage(Message.Cancelled()))
-            : key === "Enter" && (modifiers.metaKey || modifiers.ctrlKey)
-              ? Option.some(submit())
-              : Option.none(),
-        ),
-      ]),
+  const onComposerKeyDown = (event: Html.KeyPayload): ParentMessage | undefined =>
+    event.key === "Escape"
+      ? toMessage(Message.Cancelled())
+      : event.key === "Enter" && (event.meta || event.ctrl)
+        ? submit()
+        : undefined;
+  return h.form
+    .class("fk-review__composer")
+    .on("submit", submit())
+    .children(
+      h.label.attr("for", composerId(model, draftKey)).children(config.label ?? "Review comment"),
+      h.textarea
+        .id(composerId(model, draftKey))
+        .attr("aria-label", config.label ?? "Review comment")
+        .value(model.drafts[draftKey] ?? "")
+        .on("input", ({ value }) => toMessage(Message.ChangedDraft({ draftKey, value })))
+        .on("keydown", onComposerKeyDown, { preventDefault: true }),
       ...(config.suggestionAnchor
         ? [
-            h.button(
-              [
-                h.Type("button"),
-                h.AriaPressed(String(model.suggestionKeys.includes(draftKey))),
-                h.OnClick(
-                  toMessage(
-                    Message.ToggledSuggestion({
-                      draftKey,
-                      enabled: !model.suggestionKeys.includes(draftKey),
-                      value: config.suggestionAnchor.expected,
-                    }),
-                  ),
+            h.button
+              .attr("type", "button")
+              .attr("aria-pressed", model.suggestionKeys.includes(draftKey) ? "true" : "false")
+              .on(
+                "click",
+                toMessage(
+                  Message.ToggledSuggestion({
+                    draftKey,
+                    enabled: !model.suggestionKeys.includes(draftKey),
+                    value: config.suggestionAnchor.expected,
+                  }),
                 ),
-              ],
-              [model.suggestionKeys.includes(draftKey) ? "Remove suggestion" : "Add suggestion"],
-            ),
-            ...(model.suggestionKeys.includes(draftKey)
-              ? [
-                  h.textarea([
-                    h.AriaLabel("Suggested replacement"),
-                    h.Value(model.suggestionDrafts[draftKey] ?? ""),
-                    h.OnInput((value) => toMessage(Message.ChangedSuggestion({ draftKey, value }))),
-                    h.OnKeyDownPreventDefault((key, modifiers) =>
-                      key === "Escape"
-                        ? Option.some(toMessage(Message.Cancelled()))
-                        : key === "Enter" && (modifiers.metaKey || modifiers.ctrlKey)
-                          ? Option.some(submit())
-                          : Option.none(),
-                    ),
-                  ]),
-                ]
-              : []),
+              )
+              .children(
+                model.suggestionKeys.includes(draftKey) ? "Remove suggestion" : "Add suggestion",
+              ),
+            model.suggestionKeys.includes(draftKey)
+              ? h.textarea
+                  .attr("aria-label", "Suggested replacement")
+                  .value(model.suggestionDrafts[draftKey] ?? "")
+                  .on("input", ({ value }) =>
+                    toMessage(Message.ChangedSuggestion({ draftKey, value })),
+                  )
+                  .on("keydown", onComposerKeyDown, { preventDefault: true })
+              : null,
           ]
         : []),
-      h.button(
-        [h.Type("submit"), h.Disabled(!(model.drafts[draftKey] ?? "").trim())],
-        [config.kind === "edit" ? "Save edit" : "Add comment"],
-      ),
-      h.button([h.Type("button"), h.OnClick(toMessage(Message.Cancelled()))], ["Cancel"]),
-    ],
-  );
+      h.button
+        .attr("type", "submit")
+        .disabled(!(model.drafts[draftKey] ?? "").trim())
+        .children(config.kind === "edit" ? "Save edit" : "Add comment"),
+      h.button
+        .attr("type", "button")
+        .on("click", toMessage(Message.Cancelled()))
+        .children("Cancel"),
+    );
 };
 export type ThreadConfig<Anchor, Message> = Base<Message> &
   Readonly<{
@@ -312,117 +315,98 @@ export type ThreadConfig<Anchor, Message> = Base<Message> &
     anchorState?: AnchorState;
     label?: string;
     onApplySuggestion?: (suggestion: Suggestion, threadId: string) => Message;
-    renderBody?: (comment: Comment) => Html;
+    renderBody?: (comment: Comment) => View.Content<Message>;
     canEdit?: (comment: Comment) => boolean;
     canDelete?: (comment: Comment) => boolean;
   }>;
 export const threadView = <Anchor, ParentMessage>(
   config: ThreadConfig<Anchor, ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { thread, model, toMessage } = config;
-  const action = (label: string, message: MessageType, id?: string) =>
-    h.button([h.Type("button"), ...(id ? [h.Id(id)] : []), h.OnClick(toMessage(message))], [label]);
+  const action = (label: string, message: MessageType, id?: string) => {
+    let button = h.button.attr("type", "button").on("click", toMessage(message));
+    if (id) button = button.id(id);
+    return button.children(label);
+  };
   const collapsed = thread.status === "resolved" && !model.expandedResolved.includes(thread.id);
   const replyKey = `reply:${thread.id}`;
-  return h.article(
-    [
-      h.Class("fk-review__thread"),
-      h.DataAttribute("thread-id", thread.id),
-      h.DataAttribute("anchor-state", config.anchorState ?? "current"),
-      h.AriaLabel(config.label ?? "Review thread"),
-    ],
-    [
-      h.header(
-        [],
-        [
-          h.strong([], [config.label ?? "Discussion"]),
-          h.span([], [` · ${thread.status} · ${config.anchorState ?? "current"}`]),
-          ...(thread.status === "resolved"
-            ? [
-                action(
-                  collapsed ? "Show resolved thread" : "Hide resolved thread",
-                  Message.ToggledExpanded({ threadId: thread.id }),
-                ),
-              ]
-            : []),
-        ],
+  return h.article
+    .class("fk-review__thread")
+    .attr("data-thread-id", thread.id)
+    .attr("data-anchor-state", config.anchorState ?? "current")
+    .attr("aria-label", config.label ?? "Review thread")
+    .children(
+      h.header.children(
+        h.strong.children(config.label ?? "Discussion"),
+        h.span.children(` · ${thread.status} · ${config.anchorState ?? "current"}`),
+        thread.status === "resolved"
+          ? action(
+              collapsed ? "Show resolved thread" : "Hide resolved thread",
+              Message.ToggledExpanded({ threadId: thread.id }),
+            )
+          : null,
       ),
       ...(!collapsed
         ? [
             ...thread.comments.map((comment) =>
-              h.div(
-                [h.Class("fk-review__comment")],
-                [
-                  h.strong([], [comment.author.name]),
-                  h.time([h.Datetime(comment.createdAt)], [comment.createdAt]),
-                  ...(comment.pending ? [h.span([], ["Pending"])] : []),
-                  model.editingCommentId === comment.id &&
-                  model.composerKey === `edit:${comment.id}`
-                    ? composerView(
+              h.div.class("fk-review__comment").children(
+                h.strong.children(comment.author.name),
+                h.time.attr("datetime", comment.createdAt).children(comment.createdAt),
+                comment.pending ? h.span.children("Pending") : null,
+                model.editingCommentId === comment.id && model.composerKey === `edit:${comment.id}`
+                  ? composerView(
+                      {
+                        ...config,
+                        draftKey: `edit:${comment.id}`,
+                        targetId: comment.id,
+                        kind: "edit",
+                        label: "Edit comment",
+                      },
+                      h,
+                    )
+                  : (config.renderBody?.(comment) ??
+                      h.p.class("fk-review__body").children(comment.body)),
+                ...(comment.suggestion
+                  ? [
+                      DiffViewer.view(
                         {
-                          ...config,
-                          draftKey: `edit:${comment.id}`,
-                          targetId: comment.id,
-                          kind: "edit",
-                          label: "Edit comment",
+                          file: diffFile({
+                            path: comment.suggestion.path,
+                            oldText: comment.suggestion.expected + "\n",
+                            newText: comment.suggestion.replacement
+                              ? comment.suggestion.replacement.replace(/\n$/, "") + "\n"
+                              : "",
+                          }),
                         },
                         h,
-                      )
-                    : (config.renderBody?.(comment) ??
-                      h.p([h.Class("fk-review__body")], [comment.body])),
-                  ...(comment.suggestion
-                    ? [
-                        DiffViewer.view(
-                          {
-                            file: diffFile({
-                              path: comment.suggestion.path,
-                              oldText: comment.suggestion.expected + "\n",
-                              newText: comment.suggestion.replacement
-                                ? comment.suggestion.replacement.replace(/\n$/, "") + "\n"
-                                : "",
-                            }),
-                          },
-                          h,
-                        ),
-                        ...(!config.readOnly && config.onApplySuggestion
-                          ? [
-                              h.button(
-                                [
-                                  h.Type("button"),
-                                  h.OnClick(
-                                    config.onApplySuggestion(comment.suggestion, thread.id),
-                                  ),
-                                ],
-                                ["Apply suggestion"],
-                              ),
-                            ]
-                          : []),
-                      ]
-                    : []),
-                  ...(!config.readOnly && config.canEdit?.(comment)
-                    ? [
-                        action(
-                          "Edit",
-                          Message.StartedEdit({
-                            commentId: comment.id,
-                            body: comment.body,
-                            draftKey: `edit:${comment.id}`,
-                            returnFocusId: `${model.id}-edit-${comment.id}`,
-                          }),
-                          `${model.id}-edit-${comment.id}`,
-                        ),
-                      ]
-                    : []),
-                  ...(!config.readOnly && config.canDelete?.(comment)
-                    ? [
-                        action(
-                          "Delete",
-                          Message.RequestedDelete({ threadId: thread.id, commentId: comment.id }),
-                        ),
-                      ]
-                    : []),
-                ],
+                      ),
+                      !config.readOnly && config.onApplySuggestion
+                        ? h.button
+                            .attr("type", "button")
+                            .on("click", config.onApplySuggestion(comment.suggestion, thread.id))
+                            .children("Apply suggestion")
+                        : null,
+                    ]
+                  : []),
+                !config.readOnly && config.canEdit?.(comment)
+                  ? action(
+                      "Edit",
+                      Message.StartedEdit({
+                        commentId: comment.id,
+                        body: comment.body,
+                        draftKey: `edit:${comment.id}`,
+                        returnFocusId: `${model.id}-edit-${comment.id}`,
+                      }),
+                      `${model.id}-edit-${comment.id}`,
+                    )
+                  : null,
+                !config.readOnly && config.canDelete?.(comment)
+                  ? action(
+                      "Delete",
+                      Message.RequestedDelete({ threadId: thread.id, commentId: comment.id }),
+                    )
+                  : null,
               ),
             ),
             ...(config.readOnly
@@ -456,12 +440,12 @@ export const threadView = <Anchor, ParentMessage>(
                 ]),
           ]
         : []),
-      h.div(
-        [h.Role("status"), h.AriaLive("polite"), h.Class("fk-review__sr")],
-        [model.announcement],
-      ),
-    ],
-  );
+      h.div
+        .attr("role", "status")
+        .attr("aria-live", "polite")
+        .class("fk-review__sr")
+        .children(model.announcement),
+    );
 };
 export type ListConfig<Anchor, Message> = Base<Message> &
   Readonly<{
@@ -471,8 +455,8 @@ export type ListConfig<Anchor, Message> = Base<Message> &
   }>;
 export const listView = <Anchor, ParentMessage>(
   config: ListConfig<Anchor, ParentMessage>,
-  h: HtmlBuilder<ParentMessage>,
-): Html => {
+  h: Html.H<ParentMessage>,
+): View.Content<ParentMessage> => {
   const { model, toMessage } = config;
   const entries = config.threads.filter(
     (t) =>
@@ -483,73 +467,66 @@ export const listView = <Anchor, ParentMessage>(
   );
   const active = entries.find((t) => t.id === model.activeThreadId) ?? entries[0];
   const id = (threadId: string) => encodeURIComponent(`${model.id}-list-${threadId}`);
-  return h.section(
-    [h.Class("fk-review__list")],
-    [
-      h.div(
-        [h.Role("group"), h.AriaLabel("Thread filter")],
-        (["all", "open", "resolved", "outdated"] as const).map((filter) =>
-          h.button(
-            [
-              h.Type("button"),
-              h.AriaPressed(String(model.filter === filter)),
-              h.OnClick(toMessage(Message.ChangedFilter({ filter }))),
-            ],
-            [filter],
-          ),
+  let listbox = h.div
+    .attr("role", "listbox")
+    .attr("aria-label", "Review threads")
+    .attr("tabindex", "0")
+    .on(
+      "keydown",
+      ({ key }) => {
+        if (key === "Enter" && active)
+          return toMessage(Message.RevealedThread({ threadId: active.id }));
+        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key) || !entries.length)
+          return undefined;
+        const index = entries.findIndex((t) => t.id === active?.id);
+        const next =
+          entries[
+            key === "Home"
+              ? 0
+              : key === "End"
+                ? entries.length - 1
+                : Math.max(0, Math.min(entries.length - 1, index + (key === "ArrowDown" ? 1 : -1)))
+          ]!;
+        return toMessage(Message.ActivatedThread({ threadId: next.id }));
+      },
+      { preventDefault: true },
+    );
+  if (active) listbox = listbox.attr("aria-activedescendant", id(active.id));
+  return h.section.class("fk-review__list").children(
+    h.div
+      .attr("role", "group")
+      .attr("aria-label", "Thread filter")
+      .children(
+        ...(["all", "open", "resolved", "outdated"] as const).map((filter) =>
+          h.button
+            .attr("type", "button")
+            .attr("aria-pressed", model.filter === filter ? "true" : "false")
+            .on("click", toMessage(Message.ChangedFilter({ filter })))
+            .children(filter),
         ),
       ),
-      h.div(
-        [
-          h.Role("listbox"),
-          h.AriaLabel("Review threads"),
-          h.Tabindex(0),
-          ...(active ? [h.AriaActiveDescendant(id(active.id))] : []),
-          h.OnKeyDownPreventDefault((key) => {
-            if (key === "Enter" && active)
-              return Option.some(toMessage(Message.RevealedThread({ threadId: active.id })));
-            if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key) || !entries.length)
-              return Option.none();
-            const index = entries.findIndex((t) => t.id === active?.id);
-            const next =
-              entries[
-                key === "Home"
-                  ? 0
-                  : key === "End"
-                    ? entries.length - 1
-                    : Math.max(
-                        0,
-                        Math.min(entries.length - 1, index + (key === "ArrowDown" ? 1 : -1)),
-                      )
-              ]!;
-            return Option.some(toMessage(Message.ActivatedThread({ threadId: next.id })));
-          }),
-        ],
-        [...new Set(entries.map(config.groupBy))].map((group) =>
-          h.div(
-            [h.Role("group"), h.AriaLabel(group)],
-            [
-              h.h4([], [group]),
-              ...entries
-                .filter((t) => config.groupBy(t) === group)
-                .map((t) =>
-                  h.div(
-                    [
-                      h.Id(id(t.id)),
-                      h.Role("option"),
-                      h.AriaSelected(t.id === active?.id),
-                      h.OnClick(toMessage(Message.RevealedThread({ threadId: t.id }))),
-                    ],
-                    [
-                      `${t.comments[0]?.author.name ?? "Thread"}: ${t.comments[0]?.body ?? ""} · ${t.status} · ${config.anchorState?.(t) ?? "current"}`,
-                    ],
+    listbox.children(
+      ...[...new Set(entries.map(config.groupBy))].map((group) =>
+        h.div
+          .attr("role", "group")
+          .attr("aria-label", group)
+          .children(
+            h.h4.children(group),
+            ...entries
+              .filter((t) => config.groupBy(t) === group)
+              .map((t) =>
+                h.div
+                  .id(id(t.id))
+                  .attr("role", "option")
+                  .attr("aria-selected", t.id === active?.id ? "true" : "false")
+                  .on("click", toMessage(Message.RevealedThread({ threadId: t.id })))
+                  .children(
+                    `${t.comments[0]?.author.name ?? "Thread"}: ${t.comments[0]?.body ?? ""} · ${t.status} · ${config.anchorState?.(t) ?? "current"}`,
                   ),
-                ),
-            ],
+              ),
           ),
-        ),
       ),
-      ...(entries.length ? [] : [h.p([], ["No matching threads."])]),
-    ],
+    ),
+    entries.length ? null : h.p.children("No matching threads."),
   );
 };

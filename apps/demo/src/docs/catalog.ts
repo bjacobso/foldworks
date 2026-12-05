@@ -1,4 +1,4 @@
-import type { MarkdownDocumentEncoded } from "@foldkit/markdown";
+import type { Markdown } from "effect/ui/html";
 
 export type ApiSymbol = Readonly<{
   name: string;
@@ -25,7 +25,7 @@ export type PackageDoc = Readonly<{
   name: string;
   version: string;
   description: string;
-  readme: MarkdownDocumentEncoded;
+  readme: Markdown.DocumentEncoded;
   dependencies: ReadonlyArray<string>;
   entrypoints: ReadonlyArray<string>;
   modules: ReadonlyArray<ModuleDoc>;

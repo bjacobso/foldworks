@@ -1,15 +1,17 @@
 import * as stylex from "@stylexjs/stylex";
-import type { Html, HtmlBuilder } from "foldkit/html";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
 
 import {
-  rootAttrs,
+  applyRoot,
+  applySlot,
   type Children,
   type SlotProps,
   type StyledConfig,
   type WithSlotProps,
 } from "./catalog.shared";
 import type { Gap, ResponsiveTo } from "./layout";
-import { sxAttrs } from "./sx";
+import { appendInlineStyle } from "./sx";
 import { colors, space } from "./tokens.stylex.js";
 
 export type Slot = "root" | "pane";
@@ -22,7 +24,7 @@ export type Pane<Message> = SlotProps<Message> &
     key?: string;
     /** Accessible region name. Labeled scrolling panes are keyboard focusable. */
     label?: string;
-    children: Children;
+    children: Children<Message>;
     /**
      * Column track while split, such as `"320px"`, `"minmax(280px, 1fr)"`, or `"2fr"`.
      * Defaults to `"minmax(0, 1fr)"`. For a resizable pane this is its initial CSS length.
@@ -411,71 +413,83 @@ const validate = <Message>(config: ViewConfig<Message>): void => {
   }
 };
 
-export const view = <Message>(config: ViewConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ViewConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   validate(config);
   const collapseBelow = config.collapseBelow ?? "md";
   const fill = config.height === "fill";
-  const pane = (value: Pane<Message>, index: number): Html => {
+  const pane = (value: Pane<Message>, index: number): View.Content<Message> => {
     const resizable = isResizable(value);
     const scrolls = fill || value.sticky === true || resizable;
     const limits = typeof value.resizable === "object" ? value.resizable : {};
-    const tag = value.label === undefined ? "div" : "section";
-    // Foldkit keeps one class attribute per element, so the shared slot and the pane merge here.
-    // Offstage hiding is applied last: it owns `display` for panes that are hidden when stacked.
-    const attributes = [
-      ...(config.slotProps?.pane?.attributes ?? []),
-      ...(value.attributes ?? []),
-      ...sxAttrs(
-        h,
-        styles.pane,
-        scrolls && styles.scrolls,
-        !fill && value.sticky === true && styles.sticky,
-        resizable && styles.resizable,
-        config.slotProps?.pane?.sx,
-        value.sx,
-        config.collapsedPane !== undefined && value.key !== config.collapsedPane && styles.offstage,
-      ),
-      h.DataAttribute("split-pane", value.key ?? String(index + 1)),
-      ...(value.label === undefined
-        ? []
-        : [h.AriaLabel(value.label), ...(scrolls ? [h.Tabindex(0)] : [])]),
-      ...(resizable
-        ? [
-            h.Style({
-              "--foldworks-split-pane-width": value.width ?? defaultResizableWidth,
-              "--foldworks-split-pane-min": limits.minWidth ?? "0px",
-              "--foldworks-split-pane-max": limits.maxWidth ?? "100%",
-            }),
-          ]
-        : []),
-    ];
-    if (value.key !== undefined) return h.keyed(tag)(value.key, attributes, value.children);
-    return tag === "section"
-      ? h.section(attributes, value.children)
-      : h.div(attributes, value.children);
+    const paneSlot = config.slotProps?.pane;
+    const paneSlotWithoutSx = paneSlot === undefined ? undefined : { ...paneSlot, sx: undefined };
+    const valueWithoutSx: SlotProps<Message> = { ...value, sx: undefined };
+    const buildPane = <B extends Html.Element<Message, never, any, any, any>>(
+      base: B,
+    ): View.Content<Message> => {
+      // Offstage hiding is applied last: it owns `display` for panes that are hidden when stacked.
+      let el: B = base
+        .pipe(applySlot(paneSlotWithoutSx))
+        .pipe(
+          applySlot(
+            valueWithoutSx,
+            styles.pane,
+            scrolls && styles.scrolls,
+            !fill && value.sticky === true && styles.sticky,
+            resizable && styles.resizable,
+            paneSlot?.sx,
+            value.sx,
+            config.collapsedPane !== undefined &&
+              value.key !== config.collapsedPane &&
+              styles.offstage,
+          ),
+        )
+        .attr("data-split-pane", value.key ?? String(index + 1));
+      if (value.key !== undefined) {
+        el = el.key(value.key);
+      }
+      if (value.label !== undefined) {
+        el = el.attr("aria-label", value.label);
+        if (scrolls) {
+          el = el.attr("tabindex", "0");
+        }
+      }
+      if (resizable) {
+        el = appendInlineStyle(el, {
+          "--foldworks-split-pane-width": value.width ?? defaultResizableWidth,
+          "--foldworks-split-pane-min": limits.minWidth ?? "0px",
+          "--foldworks-split-pane-max": limits.maxWidth ?? "100%",
+        });
+      }
+      return el.children(...value.children);
+    };
+    return value.label === undefined ? buildPane(h.div) : buildPane(h.section);
   };
-  return h.div(
-    [
-      ...rootAttrs(
+  let root = h.div
+    .pipe(
+      applyRoot(
         config,
-        h,
         styles.root,
         collapseBelow === "never"
           ? styles.always
           : breakpointStyles[config.responsiveTo ?? "viewport"][collapseBelow],
         fill && styles.fill,
       ),
-      h.DataAttribute("split-view", String(config.panes.length)),
-      ...(config.ariaLabel === undefined ? [] : [h.Role("group"), h.AriaLabel(config.ariaLabel)]),
-      h.Style({
-        "--foldworks-split-columns": columnTemplate(config.panes),
-        columnGap: gapValues[config.gap ?? "lg"],
-        rowGap: gapValues[config.gap ?? "lg"],
-        ...(config.stickyOffset === undefined
-          ? {}
-          : { "--foldworks-split-offset": config.stickyOffset }),
-      }),
-    ],
-    config.panes.map(pane),
-  );
+    )
+    .attr("data-split-view", String(config.panes.length));
+  if (config.ariaLabel !== undefined) {
+    root = root.attr("role", "group").attr("aria-label", config.ariaLabel);
+  }
+  root = appendInlineStyle(root, {
+    "--foldworks-split-columns": columnTemplate(config.panes),
+    columnGap: gapValues[config.gap ?? "lg"],
+    rowGap: gapValues[config.gap ?? "lg"],
+    ...(config.stickyOffset === undefined
+      ? {}
+      : { "--foldworks-split-offset": config.stickyOffset }),
+  });
+  return root.children(...config.panes.map(pane));
 };

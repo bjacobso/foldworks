@@ -1,12 +1,10 @@
-import type { Update } from "foldkit";
 import { CodeEditor } from "@foldworks/code-editor";
 import { ValueTree } from "@foldworks/ui";
 import { Outliner } from "@foldworks/outliner";
 
 import { ReadProgram } from "./commands.js";
-import type { FormaHost } from "./host.js";
-import type { Message } from "./message.js";
-import { domIds, type Model } from "./model.js";
+import { domIds } from "./model.js";
+import type { UpdateReturn } from "./update.js";
 
 export type InitConfig = Readonly<{
   /** Prefixes element ids. Unique on the page. */
@@ -17,7 +15,7 @@ export type InitConfig = Readonly<{
   title: string;
 }>;
 
-export const init = (config: InitConfig): Update.Return<Model, Message, FormaHost> => ({
+export const init = (config: InitConfig): UpdateReturn => ({
   model: {
     id: config.id,
     title: config.title,

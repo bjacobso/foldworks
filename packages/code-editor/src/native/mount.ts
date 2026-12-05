@@ -1,6 +1,6 @@
-import { Effect, Queue, Stream } from "effect";
-import { Mount } from "foldkit";
 import { Completion, isOver, offsetAtPoint } from "@foldworks/text-intelligence";
+import { Effect, Queue, Stream } from "effect";
+import { Mount } from "effect/ui";
 import {
   applyEdits,
   normalizeText,
@@ -10,7 +10,7 @@ import {
 } from "../document";
 import { Message } from "./message";
 import { difference, editingPlan, pairPlan, type EditPlan } from "./operations";
-import type { Model } from "./model";
+import { Model } from "./model";
 import type { NativeInput, Request } from "./update";
 import { lineAt } from "./tokenize";
 
@@ -47,26 +47,14 @@ type BrowserMessage = Extract<
 /** How long the pointer rests on text before asking about it. */
 const HOVER_DELAY = 350;
 
-/** Browser input/selection plumbing only. Foldkit renders every highlighted line and owns history. */
-export const ObserveInput = Mount.defineStream("ObserveNativeEditor", {
-  messages: [
-    Message.Mounted,
-    Message.Edited,
-    Message.Selected,
-    Message.Scrolled,
-    Message.Composition,
-    Message.Run,
-    Message.OpenSearch,
-    Message.OpenCompletion,
-    Message.MoveCompletion,
-    Message.FailedMount,
-    Message.Hovered,
-    Message.DismissedHover,
-  ],
-  execute: ({ element }) =>
+/** Browser input/selection plumbing only. Effect UI renders every highlighted line and owns history. */
+export const ObserveInput = Mount.makeStream(
+  "ObserveNativeEditor",
+  { args: { model: Model } },
+  (element: HTMLTextAreaElement, args, changes) =>
     Stream.callback<BrowserMessage>((queue) =>
       Effect.gen(function* () {
-        yield* Effect.acquireRelease(
+        const reconcileRef = yield* Effect.acquireRelease(
           Effect.sync(() => {
             const input = element as NativeInput;
             const surface = input.closest<HTMLElement>(".native-editor__surface")!;
@@ -74,7 +62,7 @@ export const ObserveInput = Mount.defineStream("ObserveNativeEditor", {
             const doc = input.ownerDocument;
             const mirror = surface.querySelector<HTMLElement>(".native-editor__mirror")!;
             const gutter = surface.querySelector<HTMLElement>(".native-editor__gutter-lines")!;
-            let model = input.foldkitNative;
+            let model = args.model;
             let text = model.document.text;
             let revision = model.document.revision;
             let session = model.document.session;
@@ -510,25 +498,32 @@ export const ObserveInput = Mount.defineStream("ObserveNativeEditor", {
             observer.observe(input);
             scheduleLayout();
             emit(Message.Mounted(identity()));
-            return () => {
-              disposed = true;
-              observer.disconnect();
-              cancelAnimationFrame(layoutFrame);
-              clearTimeout(hoverTimer);
-              for (const [event, handler] of events) input.removeEventListener(event, handler);
-              editorRoot.removeEventListener("pointermove", pointermove);
-              editorRoot.removeEventListener("pointerleave", pointerleave);
-              delete input.nativeRequest;
-              Object.defineProperty(input, "foldkitNative", {
-                configurable: true,
-                writable: true,
-                value: model,
-              });
+            return {
+              reconcile,
+              dispose: () => {
+                disposed = true;
+                observer.disconnect();
+                cancelAnimationFrame(layoutFrame);
+                clearTimeout(hoverTimer);
+                for (const [event, handler] of events) input.removeEventListener(event, handler);
+                editorRoot.removeEventListener("pointermove", pointermove);
+                editorRoot.removeEventListener("pointerleave", pointerleave);
+                delete input.nativeRequest;
+                Object.defineProperty(input, "foldkitNative", {
+                  configurable: true,
+                  writable: true,
+                  value: model,
+                });
+              },
             };
           }),
-          (dispose) => Effect.sync(dispose),
+          ({ dispose }) => Effect.sync(dispose),
         );
-        return yield* Effect.never;
+        yield* Effect.forkScoped(
+          Stream.runForEach(changes, ({ model: next }) =>
+            Effect.sync(() => reconcileRef.reconcile(next)),
+          ),
+        );
       }),
     ),
-});
+);

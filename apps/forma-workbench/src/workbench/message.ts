@@ -1,5 +1,5 @@
 import { Schema as S } from "effect";
-import { defineMessageUnion } from "foldkit/message";
+import { UiSchema } from "effect/ui";
 import { CodeEditor } from "@foldworks/code-editor";
 import { ValueTree } from "@foldworks/ui";
 import { ValueNodeSchema } from "./values.js";
@@ -10,7 +10,7 @@ import { Proposal } from "./edits.js";
 import { Analysis } from "./analysis.js";
 import { Document, OutlineRow } from "./document.js";
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   SetPrompt: { value: S.String },
   AskAssistant: {},
   AssistantReply: { token: S.Number, proposer: S.String, text: S.String },

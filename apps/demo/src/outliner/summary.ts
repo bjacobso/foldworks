@@ -1,8 +1,9 @@
 // A folded checklist shows how far along it is instead of nothing: a bar of
 // done against total, and each entry as a chip that marks it done or not.
 
-import type { HtmlBuilder } from "foldkit/html";
-import { find, type FoldedView, type Items, type Row } from "@foldworks/outliner";
+import type { View } from "effect/ui";
+import type { Html } from "effect/ui/html";
+import { find, type Items, type Row } from "@foldworks/outliner";
 
 import { marksOf } from "./mentions";
 import { Message } from "./message";
@@ -25,8 +26,8 @@ const plain = (text: string): string =>
 export const checklistView = (
   items: Items,
   row: Row,
-  h: HtmlBuilder<Message>,
-): FoldedView | null => {
+  h: Html.H<Message>,
+): Readonly<{ label: string; content: View.Content<Message> }> | null => {
   const noun = CHECKLISTS[row.text];
   const entries = noun === undefined ? undefined : find(items, row.id)?.children;
   if (noun === undefined || entries === undefined || entries.length === 0) return null;
@@ -34,44 +35,30 @@ export const checklistView = (
   const summary = `${done} of ${entries.length} ${noun} done`;
   return {
     label: `${row.text}: ${summary}`,
-    content: h.div(
-      [h.Class("outliner-demo__summary")],
-      [
-        h.div(
-          [h.Class("outliner-demo__progress")],
-          [
-            h.span(
-              [h.Class("outliner-demo__bar"), h.AriaHidden(true)],
-              [
-                h.span(
-                  [
-                    h.Class("outliner-demo__bar-fill"),
-                    h.Style({ width: `${(done / entries.length) * 100}%` }),
-                  ],
-                  [],
-                ),
-              ],
-            ),
-            h.span([h.Class("outliner-demo__progress-text")], [summary]),
-          ],
-        ),
-        h.div(
-          [h.Class("outliner-demo__chips")],
-          entries.map((entry) =>
-            h.button(
-              [
-                h.Class("outliner-demo__chip"),
-                h.Type("button"),
-                h.AriaPressed(String(entry.checked)),
-                h.Title(entry.checked ? "Mark not done" : "Mark done"),
-                h.DataAttribute("done", String(entry.checked)),
-                h.OnClick(Message.ToggledDone({ id: entry.id })),
-              ],
-              [plain(entry.text)],
-            ),
+    content: h.div.class("outliner-demo__summary").children(
+      h.div.class("outliner-demo__progress").children(
+        h.span
+          .class("outliner-demo__bar")
+          .attr("aria-hidden", "true")
+          .children(
+            h.span
+              .class("outliner-demo__bar-fill")
+              .style({ width: `${(done / entries.length) * 100}%` }),
           ),
+        h.span.class("outliner-demo__progress-text").children(summary),
+      ),
+      h.div.class("outliner-demo__chips").children(
+        ...entries.map((entry) =>
+          h.button
+            .class("outliner-demo__chip")
+            .attr("type", "button")
+            .attr("aria-pressed", entry.checked ? "true" : "false")
+            .attr("title", entry.checked ? "Mark not done" : "Mark done")
+            .attr("data-done", String(entry.checked))
+            .on("click", Message.ToggledDone({ id: entry.id }))
+            .children(plain(entry.text)),
         ),
-      ],
+      ),
     ),
   };
 };
