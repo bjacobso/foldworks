@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/form-builder",
   "version": "0.1.1",
-  "description": "Composable multi-page and multi-actor form-building primitives for Foldkit.",
+  "description": "Composable multi-page and multi-actor form-building primitives for Effect UI.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -21,7 +21,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "form-builder",
     "forms",
     "drag-and-drop",

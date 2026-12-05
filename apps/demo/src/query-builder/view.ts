@@ -96,7 +96,7 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
                 h.p
                   .pipe(applySx(styles.intro))
                   .children(
-                    "Compose typed filters with nested logic. One Foldkit model drives editing, validation, serialization, and the compact display surface.",
+                    "Compose typed filters with nested logic. One Effect UI model drives editing, validation, serialization, and the compact display surface.",
                   ),
               ),
             h.div

@@ -1,6 +1,6 @@
 # @foldworks/pdf-viewer
 
-A read-only Foldkit PDF viewer composed from `@foldworks/pdf` page surfaces,
+A read-only Effect UI PDF viewer composed from `@foldworks/pdf` page surfaces,
 rendering, and geometry.
 
 `PdfViewer` renders pages near the viewport and adds page navigation,
@@ -17,8 +17,8 @@ foldViewer(model, PdfViewer.loadBytes("i-9.pdf", filledBytes));
 foldViewer(model, PdfViewer.loadUrl("/forms/i-9.pdf"));
 ```
 
-Embed the model as a submodel, wrap `PdfViewer.Message`, and fold
-`PdfViewer.update` (for example with `Update.foldChild`). No subscriptions are
+Embed the model in the parent, wrap `PdfViewer.Message`, call
+`PdfViewer.update`, and map returned commands with `Command.map`. No subscriptions are
 needed. Render it with a config object so overlays can send your own messages:
 
 ```ts

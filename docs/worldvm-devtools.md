@@ -30,7 +30,7 @@ depends on them. Promote an item into implementation work the same way as the
   actions, and they do not fetch records, evaluate rules, or execute changes.
 
 `@foldworks/codebase` is the nearest precedent for the delivery shape: a local
-server that serves a prebuilt, read-only Foldkit workbench. `worldvm dev` could
+server that serves a prebuilt, read-only Effect UI workbench. `worldvm dev` could
 serve `apps/devtools` the same way. The codebase server itself is Git-specific
 and would not be reused.
 
@@ -81,8 +81,7 @@ primitive if a second use appears; until then, build it in `apps/devtools`.
 
 ## Constraints
 
-- **Shared runtimes.** Foldworks is tested with `foldkit@0.170.0` and
-  Effect `4.1.1`; see
+- **Shared runtimes.** Foldworks is tested with Effect `4.2.0` (`effect/ui`); see
   [dependency compatibility](../README.md#dependency-compatibility). If
   `apps/devtools` imports WorldVM schemas or clients that are built on Effect,
   WorldVM must use the same Effect version or keep those imports out of the

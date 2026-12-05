@@ -1,6 +1,6 @@
 # @foldworks/workflow
 
-Internal structured-workflow primitives for Foldkit applications.
+Internal structured-workflow primitives for Effect UI applications.
 
 The package owns:
 
@@ -8,7 +8,7 @@ The package owns:
 - stable flow locations for inserting and moving elements;
 - a deterministic orthogonal layout with derived connectors, labels, junctions,
   and insertion targets in vertical or horizontal orientation;
-- a workflow-specific facade over Foldkit UI drag and drop;
+- a workflow-specific facade over `effect/ui/kit` drag and drop;
 - a generic node-type registry contract.
 
 Structured workflows are one adapter over

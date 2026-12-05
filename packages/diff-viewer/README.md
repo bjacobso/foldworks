@@ -1,6 +1,6 @@
 # @foldworks/diff-viewer
 
-A controlled Foldkit view for rendering Git-style patches in unified or
+A controlled Effect UI view for rendering Git-style patches in unified or
 side-by-side layouts. The package parses unified patches, aligns replacement
 blocks for split rendering, exposes single-line and range-selection callbacks
 for review tools, and leaves comment storage and repository transport to the

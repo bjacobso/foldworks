@@ -1,5 +1,9 @@
 # Adopting from foldkit-plus
 
+> **Historical note:** Foldworks now targets **Effect UI** (`effect@4.2.0`:
+> `effect/ui`, `effect/ui/html`, `effect/ui/kit`) rather than Foldkit. This
+> evaluation is retained as historical reference for portable ideas.
+
 [foldkit-plus](https://github.com/doeixd/foldkit-plus) is an MIT-licensed
 collection of Foldkit packages by Patrick Glenn. It works at a different layer
 from Foldworks. It covers state ownership and integration: agents, server

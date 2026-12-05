@@ -1,5 +1,10 @@
 # Foldkit upstream log
 
+> **Historical note:** Foldworks has migrated from Foldkit to **Effect UI**
+> (`effect@4.2.0`: `effect/ui`, `effect/ui/html`, `effect/ui/kit`) and no longer
+> depends on Foldkit or carries Foldkit patches. This log is retained for
+> historical context.
+
 A running list of changes we think belong in
 [Foldkit](https://github.com/foldkit/foldkit) rather than in Foldworks. Add an
 entry when Foldworks carries a patch against Foldkit, relies on Foldkit

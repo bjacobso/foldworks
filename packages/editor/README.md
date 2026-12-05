@@ -1,6 +1,6 @@
 # @foldworks/editor
 
-A native Foldkit document editor. Its own immutable document engine handles text
+A native Effect UI document editor. Its own immutable document engine handles text
 edits, marks, selection, block transactions, and undo. The browser surface uses
 contenteditable and a scoped renderer; there is no Tiptap or ProseMirror dependency.
 
@@ -26,19 +26,14 @@ const editor = Article.init({
 // GotEditor: { message: Article.Message }
 
 // In the parent's view:
-h.submodel({
-  slotId: "article",
-  model: model.editor,
-  view: Article.view,
-  toParentMessage: (message) => ParentMessage.GotEditor({ message }),
-});
+View.map(Article.view(model.editor, Html.h), (message) => ParentMessage.GotEditor({ message }));
 ```
 
-Lift `Article.update` with `Update.foldChild`, writing its model into the parent.
+Call `Article.update(model.editor, message)` in the parent update, writing `result.model`
+into the parent and mapping `result.commands` with `Command.map`.
 Handle `Article.OutMessage.Changed` to persist `{ document, revision }`. The package
 does not save to a backend or localStorage automatically. Instance IDs must be
-unique. Browser listeners belong to the mounted view; `Article.subscriptions` is
-provided as an empty integration facade because the surface owns those listeners.
+unique. Browser listeners belong to the mounted view.
 
 `Article.init` accepts `document`, `markdown`, and `editable`. Use the exported
 `Document` schema to decode saved JSON before passing it to `init`. Invalid native
@@ -64,11 +59,12 @@ const Project: BlockDefinition = {
   defaults: { label: "New project", projectId: "draft" },
   validate: (attrs) => Boolean(attrs.label) && Boolean(attrs.projectId),
   view: (node, h) =>
-    h.input([
-      h.AriaLabel("Project label"),
-      h.Value(node.attrs.label ?? ""),
-      h.OnChange((value) => Message.Attributes({ id: node.id, key: "label", value })),
-    ]),
+    h.input
+      .ariaLabel("Project label")
+      .value(node.attrs.label ?? "")
+      .onChange((event) =>
+        Message.Attributes({ id: node.id, key: "label", value: event.target.value }),
+      ),
   portable: (node) => node.attrs.label ?? "Project",
 };
 
@@ -76,8 +72,8 @@ const Article = Editor.define({ blocks: [Project] });
 ```
 
 Use `kind: "container"` for a custom block with editable child blocks and `"text"`
-for an inline-content leaf. `view` supplies non-editable Foldkit chrome; the engine
-owns the editable content beneath it. Chrome is a scoped `Runtime.makeElement`
+for an inline-content leaf. `view` supplies non-editable Effect UI chrome; the engine
+owns the editable content beneath it. Chrome is mounted as a scoped Effect UI element
 with an inbound node port. Compatible attribute updates preserve its runtime,
 and removal destroys it. Never put editor-managed text content into custom chrome.
 Use `validate` to call an application Effect Schema validator when needed.
@@ -139,17 +135,17 @@ limited to 1 MB.
   Click a handle to open labeled actions with a block preview and target outline;
   the panel stays open until an action, outside click, or Escape.
 - `.md` import, export/download, source Apply/Cancel, and read-only mode.
-- Native Foldkit custom block chrome and semantic token-based styling.
+- Native Effect UI custom block chrome and semantic token-based styling.
 
 The exported document operations and codecs are DOM-independent. `toolbarView` and
 `contentView` are available for custom presentation. `contentView` needs the model,
-registry, a Foldkit message builder, and optionally an accessible label.
+registry, an Effect UI `Html.H` builder, and optionally an accessible label.
 
 ## Browser boundary and current limits
 
-The surface owns the editable host's children through Foldkit VNode lifecycle
+The surface owns the editable host's children through Effect UI mount lifecycle
 hooks. It projects the same pure reducer synchronously between browser events;
-Foldkit remains the owner of the committed model. Editing controls use that same
+Effect UI remains the owner of the committed model. Editing controls use that same
 surface dispatch path so immediate typing sees current DOM and selection. Each
 frame reconciles the projection with the parent model.
 

@@ -1,6 +1,6 @@
 # @foldworks/data-table
 
-A controlled, accessible resource table for CRUD-oriented Foldkit applications.
+A controlled, accessible resource table for CRUD-oriented Effect UI applications.
 It complements `@foldworks/data-grid`: tables optimize for reading and opening
 records, while grids optimize for selecting and editing individual cells.
 
@@ -31,21 +31,24 @@ const columns = DataTable.defineColumns<Person, Message>()([
     header: "Company",
     accessor: (person) => person.company,
   },
-])
+]);
 
-DataTable.view({
-  id: "people",
-  label: "People",
-  columns,
-  rows,
-  getRowId: (person) => person.id,
-  getRowLabel: (person) => person.name,
-  sorting,
-  onSortingChange: (sorting) => Message.ChangedSorting({ sorting }),
-  selectedRowIds,
-  onSelectedRowsChange: (rowIds) => Message.ChangedSelection({ rowIds }),
-  density: "Compact",
-}, h)
+DataTable.view(
+  {
+    id: "people",
+    label: "People",
+    columns,
+    rows,
+    getRowId: (person) => person.id,
+    getRowLabel: (person) => person.name,
+    sorting,
+    onSortingChange: (sorting) => Message.ChangedSorting({ sorting }),
+    selectedRowIds,
+    onSelectedRowsChange: (rowIds) => Message.ChangedSelection({ rowIds }),
+    density: "Compact",
+  },
+  h,
+);
 ```
 
 Import `@foldworks/data-table/styles.css` once in the application.

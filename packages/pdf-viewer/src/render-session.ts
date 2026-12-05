@@ -93,7 +93,7 @@ export const RenderVisiblePages = Mount.makeStream(
               inFlight.delete(index);
               continue;
             }
-            // Keep the completed result until Foldkit has applied the corresponding patch.
+            // Keep the completed result until Effect UI has applied the corresponding patch.
             if (inFlight.has(index)) continue;
             resource.layer?.cancel();
             node.querySelector<HTMLElement>("[data-pdf-text-layer]")?.replaceChildren();
@@ -239,7 +239,7 @@ export const RenderVisiblePages = Mount.makeStream(
                   }),
                 ),
               );
-              // Wait for Foldkit's patch before releasing the request. A result
+              // Wait for Effect UI's patch before releasing the request. A result
               // can be evicted immediately if the viewport changed during rendering;
               // that must not leave the page permanently marked as in flight.
               yield* Effect.promise(

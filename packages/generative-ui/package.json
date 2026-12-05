@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/generative-ui",
   "version": "0.1.0",
-  "description": "Schema-first generative UI contracts and a safe Foldkit renderer.",
+  "description": "Schema-first generative UI contracts and a safe Effect UI renderer.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -21,7 +21,7 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
     "generative-ui",
     "effect",
     "mcp",

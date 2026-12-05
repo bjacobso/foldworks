@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/pdf-viewer",
   "version": "0.1.0",
-  "description": "A composable read-only PDF viewer for Foldkit.",
+  "description": "A composable read-only PDF viewer for Effect UI.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -23,7 +23,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "pdf",
     "viewer",
     "overlays"

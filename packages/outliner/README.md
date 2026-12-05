@@ -1,6 +1,6 @@
 # @foldworks/outliner
 
-A keyboard-first outliner for Foldkit applications, in the spirit of the
+A keyboard-first outliner for Effect UI applications, in the spirit of the
 classic Mac outliners. Every item is a line of text you can type into. Tab
 nests it, Shift+Tab lifts it back out, Return starts the next item, and items
 move, fold, and hoist without leaving the keyboard. Drag a bullet to move an
@@ -29,18 +29,15 @@ const imported = Outliner.init({
 });
 ```
 
-Render `Outliner.view` through a Foldkit submodel boundary and fold its
-messages with `Outliner.update`. The view accepts `label`, `showCheckboxes`,
-`showBreadcrumbs`, `emptyLabel`, and `spellcheck`.
+Render `Outliner.view` and map its messages to your parent message union, then
+forward updates with `Outliner.update` and `Command.map`. The view accepts
+`label`, `showCheckboxes`, `showBreadcrumbs`, `emptyLabel`, and `spellcheck`.
 
 ```ts
-h.submodel({
-  slotId: "notes",
-  model: model.outline,
-  view: Outliner.view,
-  viewInputs: { label: "Meeting notes", showCheckboxes: true },
-  toParentMessage: (message) => Message.GotOutlinerMessage({ message }),
-});
+View.map(
+  Outliner.view(model.outline, { label: "Meeting notes", showCheckboxes: true }, Html.h),
+  (message) => Message.GotOutlinerMessage({ message }),
+);
 ```
 
 `model.revision` increases whenever the document changes. Save
@@ -69,7 +66,7 @@ viewInputs: {
   label: "Program",
   spellcheck: false,
   decorations: { [id]: { spans: [{ text: "defn", kind: "keyword" }, { text: " total" }], tone: "warning" } },
-  rowAccessory: (row) => h.span([], [valueOf(row.id)]),
+  rowAccessory: (row) => h.span(valueOf(row.id)),
 }
 ```
 
@@ -87,7 +84,7 @@ viewInputs: {
     const word = wordAt(text, offset);
     return word === undefined
       ? null
-      : { from: word.from, to: word.to, content: h.p([], [describe(word.text)]) };
+      : { from: word.from, to: word.to, content: h.p(describe(word.text)) };
   },
 }
 ```

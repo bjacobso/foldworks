@@ -1,9 +1,9 @@
 # @foldworks/review
 
-Provider-neutral review UI for Foldkit. The host owns transport, persistence,
+Provider-neutral review UI for Effect UI. The host owns transport, persistence,
 identity, permissions, policy, and merging. Import `@foldworks/review/styles.css`
 once for the package CSS. Suggestion previews also need
-`@foldworks/diff-viewer/styles.css`. This package uses the same Effect and Foldkit peers as
+`@foldworks/diff-viewer/styles.css`. This package uses the same Effect peer as
 the other Foldworks primitives.
 
 ## Threads and drafts
@@ -15,8 +15,8 @@ The default body renderer preserves plain text. Supply `renderBody(comment)`
 for Markdown, mentions or links, and `canEdit`/`canDelete` for visible actions.
 The host must enforce permissions for every request.
 
-Initialize `ReviewThreads.init({ id })`; fold its `update` with
-`Update.foldChild`. It returns `RequestedCreateThread`, `RequestedReply`,
+Initialize `ReviewThreads.init({ id })`; call `ReviewThreads.update` in your
+parent update and map returned commands with `Command.map`. It returns `RequestedCreateThread`, `RequestedReply`,
 `RequestedEdit`, `RequestedDelete`, `RequestedResolve`, `RequestedReopen`, or
 `RequestedActivate` out-messages. These express intent and never mutate host data.
 New anchors use a host `anchorKey`, so the submodel is independent of anchor

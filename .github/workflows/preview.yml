@@ -87,7 +87,7 @@ jobs:
               if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev')) {
                 throw new Error('Expected a workers.dev preview URL in Alchemy stack outputs');
               }
-              body = `${marker}\nFoldworks preview: ${url.href}\n\nForma workbench: ${new URL('/forma/', url).href}\n\nRevision: ${context.payload.pull_request.head.sha}`;
+              body = `${marker}\nFoldworks preview: ${url.href}\n\nRevision: ${context.payload.pull_request.head.sha}`;
             }
             const comments = await github.paginate(github.rest.issues.listComments, {
               ...context.repo, issue_number, per_page: 100,

@@ -55,9 +55,6 @@ jobs:
       - name: Install visual-test browser
         run: pnpm --filter @foldworks/demo exec playwright install --with-deps chromium
 
-      - name: Run Forma workbench browser interactions
-        run: pnpm --filter @foldworks/forma-workbench test:e2e
-
       - name: Compare component screenshots
         run: pnpm --filter @foldworks/demo test:visual
 
