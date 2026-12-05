@@ -11,6 +11,10 @@ import {
   typography,
 } from "./tokens.stylex.js";
 
+const buttonSpin = stylex.keyframes({
+  to: { transform: "rotate(360deg)" },
+});
+
 export const buttonStyles = stylex.create({
   base: {
     alignItems: "center",
@@ -18,7 +22,12 @@ export const buttonStyles = stylex.create({
     borderRadius: "var(--radius-button)",
     borderStyle: "solid",
     borderWidth: "1px",
-    cursor: "pointer",
+    cursor: {
+      default: "pointer",
+      ":disabled": "not-allowed",
+      "[data-busy]": "progress",
+      "[data-pending]": "progress",
+    },
     display: "inline-flex",
     flexShrink: 0,
     fontFamily: metrics.font,
@@ -97,6 +106,34 @@ export const buttonStyles = stylex.create({
   linkShape: { height: "auto", paddingLeft: 0, paddingRight: 0, transform: "none" },
   fullWidth: { width: "100%" },
   disabled: { cursor: "not-allowed", opacity: 0.5, pointerEvents: "none", transform: "none" },
+  busy: { cursor: "progress", opacity: 1, pointerEvents: "none", transform: "none" },
+  idle: {
+    display: {
+      default: "inline-flex",
+      [stylex.when.ancestor("[data-busy]")]: "none",
+      [stylex.when.ancestor("[data-pending]")]: "none",
+    },
+  },
+  busySpinner: {
+    animationDuration: "0.7s",
+    animationIterationCount: "infinite",
+    animationName: buttonSpin,
+    animationTimingFunction: "linear",
+    borderColor: "currentColor",
+    borderRadius: "999px",
+    borderRightColor: "transparent",
+    borderStyle: "solid",
+    borderWidth: "2px",
+    display: {
+      default: "none",
+      [stylex.when.ancestor("[data-busy]")]: "inline-block",
+      [stylex.when.ancestor("[data-pending]")]: "inline-block",
+    },
+    flexShrink: 0,
+    height: "14px",
+    opacity: 0.8,
+    width: "14px",
+  },
 });
 
 export const badgeStyles = stylex.create({

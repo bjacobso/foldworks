@@ -103,4 +103,108 @@ describe("@foldworks/ui pre-compiled StyleX SSR", () => {
       expect(css, `dist/styles.css should define .${className}`).toContain(`.${className}`);
     }
   });
+
+  it("renders Button type/busy, undefined-safe attrs, and Stateful island placeholders via SSR", async () => {
+    const script = `
+      import { DateTime, Effect, Schema } from "effect";
+      import { Html, HtmlServer } from "effect/ui/html";
+      import { Button, Stateful } from ${JSON.stringify(distIndexPath)};
+
+      const today = DateTime.makeUnsafe("2026-12-05T00:00:00Z");
+
+      const App = Html.component({
+        name: "DatastarIslandSsrTest",
+        model: Schema.Struct({}),
+        message: Schema.Never,
+      }).make({
+        init: () => ({}),
+        update: () => ({}),
+        view: (h) =>
+          h.section.children(
+            Button.view(h, {
+              label: "Create",
+              type: "submit",
+              busy: true,
+              attrs: {
+                id: "create-btn",
+                "data-on:click": "@post('/items')",
+                "data-omitted": undefined,
+              },
+            }),
+            Stateful.Dialog.view(h, {
+              open: true,
+              keepMounted: true,
+              labelledBy: "island-dialog-title",
+              content: (_parts, ch) => [
+                ch.h2.attr("id", "island-dialog-title").children("Server Heading"),
+                ch.p.children("Server body"),
+              ],
+            }),
+            Stateful.Select.view(h, {
+              open: false,
+              ariaLabel: "Team",
+              value: "core",
+              options: [
+                { value: "core", label: "Core" },
+                { value: "infra", label: "Infra" },
+              ],
+            }),
+            Stateful.Combobox.view(h, {
+              open: false,
+              ariaLabel: "Tags",
+              multiple: true,
+              query: "",
+              value: ["ui"],
+              options: [
+                { value: "ui", label: "UI" },
+                { value: "ssr", label: "SSR" },
+              ],
+            }),
+            Stateful.DatePicker.view(h, {
+              open: false,
+              label: "Due date",
+              value: today,
+              month: today,
+              today,
+            }),
+          ),
+      });
+
+      const { html } = await Effect.runPromise(HtmlServer.renderToHtml(App, {}));
+      process.stdout.write(JSON.stringify({ html }));
+    `;
+
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: packageRoot,
+      encoding: "utf8",
+    });
+
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+
+    const { html } = JSON.parse(result.stdout) as { readonly html: string };
+
+    // Button type, busy, and undefined-safe attrs
+    expect(html).toContain('id="create-btn"');
+    expect(html).toContain('type="submit"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("data-busy");
+    expect(html).toContain(`data-on:click="@post('/items')"`);
+    expect(html).not.toContain("data-omitted");
+
+    // Dialog without title using labelledBy (and no empty dialog <header>)
+    expect(html).toContain('aria-labelledby="island-dialog-title"');
+    expect(html).toContain("Server Heading");
+    const dialogSegment = html.slice(
+      html.indexOf('aria-labelledby="island-dialog-title"'),
+      html.indexOf("Server body"),
+    );
+    expect(dialogSegment).not.toContain("<header");
+
+    // Stateful Select, Combobox, DatePicker SSR placeholders
+    expect(html).toContain('aria-label="Team"');
+    expect(html).toContain("Core");
+    expect(html).toContain('aria-label="Tags"');
+    expect(html).toContain("Due date");
+  });
 });
