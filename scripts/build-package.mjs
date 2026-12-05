@@ -10,17 +10,30 @@
 // `turbo dev` via `build:runtime`) skips declarations and keeps the previous
 // ones, because nothing at runtime needs them and `tsc` is the slow step.
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
 import { build } from "tsup";
 
 const packageRoot = process.cwd();
 const require = createRequire(join(packageRoot, "package.json"));
+const rootRequire = createRequire(new URL("../package.json", import.meta.url));
 const packageJson = require("./package.json");
+const knownFlags = new Set(["--runtime-only", "--compile-stylex"]);
 const runtimeOnly = process.argv.includes("--runtime-only");
-const unknownArguments = process.argv.slice(2).filter((argument) => argument !== "--runtime-only");
+const compileStylex = process.argv.includes("--compile-stylex");
+const unknownArguments = process.argv.slice(2).filter((argument) => !knownFlags.has(argument));
 
 if (unknownArguments.length > 0) {
   throw new Error(`Unknown build arguments: ${unknownArguments.join(", ")}`);
@@ -142,24 +155,144 @@ try {
     fileName.endsWith(".css"),
   );
 
-  await build({
-    bundle: true,
-    clean: false,
-    config: false,
-    dts: false,
-    entry: entries,
-    external: ["node:*", ...stylexEntries.map((name) => `./${name}.js`)],
-    format: ["esm"],
-    minify: false,
-    outDir: stagedOutputDirectory,
-    // A package that ships a CLI is a Node program; the rest run in browsers.
-    platform: packageJson.bin === undefined ? "browser" : "node",
-    silent: false,
-    sourcemap: true,
-    splitting: Object.keys(entries).length > 1 && stylexEntries.length === 0,
-    target: "es2022",
-    treeshake: true,
-  });
+  if (compileStylex) {
+    const unpluginRequire = createRequire(rootRequire.resolve("@stylexjs/unplugin"));
+    const babel = unpluginRequire("@babel/core");
+    const syntaxTypescript = unpluginRequire("@babel/plugin-syntax-typescript");
+    const stylexBabelPlugin = unpluginRequire("@stylexjs/babel-plugin");
+
+    const sourceRoot = join(packageRoot, "src");
+    const testingRoot = join(sourceRoot, "testing") + sep;
+    const viteEntry = join(sourceRoot, "vite.ts");
+    const rulesByFile = new Map();
+
+    const stylexEsbuildPlugin = {
+      name: "foldworks:compile-stylex",
+      setup(buildContext) {
+        buildContext.onLoad({ filter: /\.ts$/ }, async (args) => {
+          if (
+            !args.path.startsWith(sourceRoot + sep) ||
+            args.path.startsWith(testingRoot) ||
+            args.path === viteEntry
+          ) {
+            return null;
+          }
+          const source = await readFile(args.path, "utf8");
+          if (!source.includes("@stylexjs/stylex")) return null;
+          const result = babel.transformSync(source, {
+            filename: args.path,
+            plugins: [
+              syntaxTypescript,
+              [
+                stylexBabelPlugin,
+                {
+                  dev: false,
+                  runtimeInjection: false,
+                  treeshakeCompensation: false,
+                  unstable_moduleResolution: {
+                    type: "commonJS",
+                    rootDir: packageRoot,
+                  },
+                },
+              ],
+            ],
+            sourceType: "module",
+            babelrc: false,
+            configFile: false,
+          });
+          if (!result?.code) {
+            throw new Error(`StyleX compilation produced no output for ${args.path}.`);
+          }
+          const fileRules = result.metadata?.stylex;
+          if (Array.isArray(fileRules) && fileRules.length > 0) {
+            rulesByFile.set(relative(packageRoot, args.path), fileRules);
+          }
+          return { contents: result.code, loader: "ts" };
+        });
+      },
+    };
+
+    const nonStylexEntries = Object.fromEntries(
+      Object.entries(entries).filter(([name]) => !name.endsWith(".stylex")),
+    );
+    const standaloneStylexEntries = Object.fromEntries(
+      Object.entries(entries).filter(([name]) => name.endsWith(".stylex")),
+    );
+
+    if (Object.keys(nonStylexEntries).length > 0) {
+      await build({
+        bundle: true,
+        clean: false,
+        config: false,
+        dts: false,
+        entry: nonStylexEntries,
+        esbuildPlugins: [stylexEsbuildPlugin],
+        external: ["node:*"],
+        format: ["esm"],
+        minify: false,
+        outDir: stagedOutputDirectory,
+        platform: packageJson.bin === undefined ? "browser" : "node",
+        silent: false,
+        sourcemap: true,
+        splitting: false,
+        target: "es2022",
+        treeshake: true,
+      });
+    }
+
+    // Keep standalone `*.stylex` entry points uncompiled so downstream consumers
+    // using `@stylexjs/unplugin` can still resolve `defineConsts`/`defineVars`.
+    if (Object.keys(standaloneStylexEntries).length > 0) {
+      await build({
+        bundle: true,
+        clean: false,
+        config: false,
+        dts: false,
+        entry: standaloneStylexEntries,
+        external: ["node:*"],
+        format: ["esm"],
+        minify: false,
+        outDir: stagedOutputDirectory,
+        platform: packageJson.bin === undefined ? "browser" : "node",
+        silent: false,
+        sourcemap: true,
+        splitting: false,
+        target: "es2022",
+        treeshake: true,
+      });
+    }
+
+    const orderedRules = [...rulesByFile.keys()]
+      .sort()
+      .flatMap((filePath) => rulesByFile.get(filePath));
+    const compiledCss = stylexBabelPlugin.processStylexRules(orderedRules, {
+      useLayers: { before: ["foldworks-reset"] },
+    });
+    await writeFile(
+      join(stagedOutputDirectory, "styles.css"),
+      `${compiledCss.trimStart()}\n`,
+      "utf8",
+    );
+  } else {
+    await build({
+      bundle: true,
+      clean: false,
+      config: false,
+      dts: false,
+      entry: entries,
+      external: ["node:*", ...stylexEntries.map((name) => `./${name}.js`)],
+      format: ["esm"],
+      minify: false,
+      outDir: stagedOutputDirectory,
+      // A package that ships a CLI is a Node program; the rest run in browsers.
+      platform: packageJson.bin === undefined ? "browser" : "node",
+      silent: false,
+      sourcemap: true,
+      splitting: Object.keys(entries).length > 1 && stylexEntries.length === 0,
+      target: "es2022",
+      treeshake: true,
+    });
+  }
 
   if (!runtimeOnly) await emitDeclarations();
 

@@ -133,30 +133,24 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           ),
         ),
         h.div.pipe(applySx(styles.split)).children(
-          Panel.view(
-            {
-              title: "Query editor",
-              description: validation.isValid
-                ? "All conditions are valid and ready to evaluate."
-                : `${validation.issues.length} conditions need attention.`,
-              children: [editor(model, h)],
-              sx: styles.editorPanel,
-            },
-            h,
-          ),
-          Panel.view(
-            {
-              title: "Serializable model",
-              description: "Every interaction produces a validated, portable query document.",
-              children: [
-                h.pre
-                  .pipe(applySx(styles.code))
-                  .children(JSON.stringify(model.builder.query, null, 2)),
-              ],
-              sx: styles.codePanel,
-            },
-            h,
-          ),
+          Panel.view(h, {
+            title: "Query editor",
+            description: validation.isValid
+              ? "All conditions are valid and ready to evaluate."
+              : `${validation.issues.length} conditions need attention.`,
+            children: [editor(model, h)],
+            sx: styles.editorPanel,
+          }),
+          Panel.view(h, {
+            title: "Serializable model",
+            description: "Every interaction produces a validated, portable query document.",
+            children: [
+              h.pre
+                .pipe(applySx(styles.code))
+                .children(JSON.stringify(model.builder.query, null, 2)),
+            ],
+            sx: styles.codePanel,
+          }),
         ),
       ),
     );

@@ -38,8 +38,8 @@ const progressTones = {
 } as const;
 
 const progress = <Message>(
-  config: ProgressConfig<Message>,
   h: Html.H<Message>,
+  config: ProgressConfig<Message>,
 ): View.Content<Message> => {
   const max = config.max ?? 100;
   const value = config.value === undefined ? undefined : clamp(config.value, 0, max);
@@ -105,8 +105,8 @@ export type SkeletonConfig<Message> = StyledConfig<Message> &
   }>;
 
 const skeleton = <Message>(
-  config: SkeletonConfig<Message>,
   h: Html.H<Message>,
+  config: SkeletonConfig<Message>,
 ): View.Content<Message> => {
   let root = h.div
     .pipe(
@@ -151,8 +151,8 @@ const spinnerSizes = {
 } as const;
 
 const spinner = <Message>(
-  config: SpinnerConfig<Message>,
   h: Html.H<Message>,
+  config: SpinnerConfig<Message>,
 ): View.Content<Message> => {
   const base = h.span.pipe(
     applyRoot(
@@ -186,8 +186,8 @@ export type LoaderConfig<Message> = StyledConfig<Message> &
 
 /** A single polite status for a spinner with text, or a composition of skeletons. */
 const loader = <Message>(
-  config: LoaderConfig<Message>,
   h: Html.H<Message>,
+  config: LoaderConfig<Message>,
 ): View.Content<Message> => {
   const label = config.label ?? "Loading";
   const layout = config.layout ?? (config.children === undefined ? "inline" : "block");
@@ -201,14 +201,11 @@ const loader = <Message>(
       .attr("aria-atomic", "true") as B;
   const children = [
     config.children === undefined
-      ? spinner(
-          {
-            decorative: true,
-            size: config.size ?? "sm",
-            slotProps: { root: slots?.indicator ?? {} },
-          },
-          h,
-        )
+      ? spinner(h, {
+          decorative: true,
+          size: config.size ?? "sm",
+          slotProps: { root: slots?.indicator ?? {} },
+        })
       : h.div
           .pipe(applySlot(slots?.content, styles.loaderContent))
           .attr("aria-hidden", "true")
@@ -237,6 +234,7 @@ export type Toast = Readonly<{
 }>;
 
 const sonner = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       toasts: ReadonlyArray<
@@ -244,7 +242,6 @@ const sonner = <Message>(
       >;
       onDismiss?: (id: string) => Message;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config))
@@ -284,13 +281,13 @@ const sonner = <Message>(
     );
 
 const message = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       title?: string;
       children: Children<Message>;
       isBusy?: boolean;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.inset, styles.alert))

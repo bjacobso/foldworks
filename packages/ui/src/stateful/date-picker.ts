@@ -54,8 +54,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
 
 /** Styled calendar grid rendered from `effect/ui/kit` `Calendar` / `DatePicker` parts. */
 export const calendarView = <Message>(
-  parts: CalendarParts,
   h: Html.H<Message>,
+  parts: CalendarParts,
   slot?: StyledConfig<Message>,
 ): View.Content<Message> =>
   parts
@@ -100,8 +100,8 @@ export const calendarView = <Message>(
 
 /** Styled date picker backed by `effect/ui/kit`'s headless `DatePicker`. */
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const position = Layer.anchor(config.anchor);
 
@@ -152,7 +152,7 @@ export const view = <Message>(
                 styles.calendar,
               ),
             )
-            .children(calendarView(parts, h, config.slotProps?.calendar)),
+            .children(calendarView(h, parts, config.slotProps?.calendar)),
         ),
       ),
   });

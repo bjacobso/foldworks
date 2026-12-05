@@ -227,6 +227,7 @@ export default defineConfig({
     join(consumerDirectory, "src", "main.ts"),
     `import "@foldworks/ui/layers.css";
 import "@foldworks/ui/base.css";
+import "@foldworks/ui/styles.css";
 import "@foldworks/ui/themes/shadcn.css";
 import "@foldworks/editor/styles.css";
 import "@foldworks/code-editor/styles.css";
@@ -303,7 +304,7 @@ it("renders Foldworks and application StyleX in a view test", async () => {
     view: (h) =>
       h.div
         .pipe(applySx(styles.action))
-        .children(Button.view({ label: "Save", sx: styles.action }, h)),
+        .children(Button.view(h, { label: "Save", sx: styles.action })),
   });
   const { html } = await Effect.runPromise(HtmlServer.renderToHtml(App, {}));
   expect(html).toContain("<button");

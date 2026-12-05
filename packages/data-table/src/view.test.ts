@@ -47,11 +47,19 @@ it("replaces records with decorative shared skeletons while the table is busy", 
     Locator.and(Locator.tag("tr"), Locator.attr("aria-hidden", "true")).all(root),
   ).toHaveLength(2);
   expect(Locator.attr("role", "status").all(root)).toHaveLength(0);
-  expect(
-    Locator.and(Locator.className("skeleton"), Locator.attr("aria-hidden", "true")).all(root),
-  ).toHaveLength(4);
-  const textSkeletons = Locator.className("skeletonText").all(root);
-  expect(textSkeletons.length).toBeGreaterThan(0);
+  const skeletons = Locator.inside(
+    Locator.tag("tbody"),
+    Locator.and(Locator.tag("div"), Locator.attr("aria-hidden", "true")),
+  ).all(root);
+  expect(skeletons).toHaveLength(4);
+  for (const skeleton of skeletons) {
+    expect(skeleton.attrs?.class ?? "").not.toBe("");
+  }
+  const textSkeletons = Locator.inside(
+    Locator.attr("data-cell-column-id", "name"),
+    Locator.and(Locator.tag("div"), Locator.attr("aria-hidden", "true")),
+  ).all(root);
+  expect(textSkeletons).toHaveLength(2);
   const styleAttr = textSkeletons[0]?.attrs?.style ?? "";
   expect(styleAttr).toContain("width:min(75%, 140px)");
   expect(styleAttr).toContain("height:10px");

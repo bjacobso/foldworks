@@ -136,7 +136,7 @@ const cardOutlineView = (model: Model, h: Html.H<Message>): View.Content<Message
           .attrs({ type: "button", "aria-label": "Add section" })
           .class(className(formStyles.addButton, formStyles.addIconButton))
           .on("click", Message.ClickedAddSection())
-          .children(UiIcon.view({ icon: Plus, size: 14, strokeWidth: 2.25 }, h)),
+          .children(UiIcon.view(h, { icon: Plus, size: 14, strokeWidth: 2.25 })),
       ),
       ...model.document.sections.flatMap((section, sectionIndex) => {
         const actor = findActor(model.document, section.actorId);
@@ -170,7 +170,7 @@ const cardOutlineView = (model: Model, h: Html.H<Message>): View.Content<Message
                       index: sectionIndex,
                     }),
                   )
-                  .children(UiIcon.view({ icon: GripVertical, size: 14 }, h)),
+                  .children(UiIcon.view(h, { icon: GripVertical, size: 14 })),
                 h.button
                   .attr("type", "button")
                   .class(className(formStyles.outlineButton))
@@ -213,7 +213,7 @@ const cardOutlineView = (model: Model, h: Html.H<Message>): View.Content<Message
                             index: pageIndex,
                           }),
                         )
-                        .children(UiIcon.view({ icon: GripVertical, size: 14 }, h)),
+                        .children(UiIcon.view(h, { icon: GripVertical, size: 14 })),
                       h.button
                         .attr("type", "button")
                         .class(className(formStyles.outlineButton))
@@ -245,7 +245,7 @@ const cardOutlineView = (model: Model, h: Html.H<Message>): View.Content<Message
                   .class(className(formStyles.addButton, formStyles.addPageButton))
                   .on("click", Message.ClickedAddPage({ sectionId: section.id }))
                   .children(
-                    UiIcon.view({ icon: Plus, size: 14, strokeWidth: 2.25 }, h),
+                    UiIcon.view(h, { icon: Plus, size: 14, strokeWidth: 2.25 }),
                     "Add page",
                   ),
               ),
@@ -270,51 +270,39 @@ const outlineView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
         section.pages.some((page) => `page:${page.id}` === active),
     ) ?? model.document.sections[0];
   return h.div.class(className(formStyles.treeOutline)).children(
-    UiButton.view(
-      {
-        label: model.structureCards ? "Tree view" : "Card view",
-        variant: "ghost",
-        size: "sm",
-        onClick: Message.ToggledStructureView(),
-      },
-      h,
-    ),
+    UiButton.view(h, {
+      label: model.structureCards ? "Tree view" : "Card view",
+      variant: "ghost",
+      size: "sm",
+      onClick: Message.ToggledStructureView(),
+    }),
     model.structureCards
       ? cardOutlineView(model, h)
       : h.aside
           .class(className(formStyles.outline))
           .attr("aria-label", "Form structure")
           .children(
-            Tree.view(
-              {
-                ...outlineConfig(model.document),
-                model: model.outlineTree,
-                label: "Form outline",
-                toParentMessage: (message) => Message.OutlineTree({ message }),
-              },
-              h,
-            ),
+            Tree.view(h, {
+              ...outlineConfig(model.document),
+              model: model.outlineTree,
+              label: "Form outline",
+              toParentMessage: (message) => Message.OutlineTree({ message }),
+            }),
             h.div.class(className(formStyles.panelHeader)).children(
-              UiButton.view(
-                {
-                  label: "Add section",
-                  variant: "outline",
-                  size: "sm",
-                  onClick: Message.ClickedAddSection(),
-                },
-                h,
-              ),
+              UiButton.view(h, {
+                label: "Add section",
+                variant: "outline",
+                size: "sm",
+                onClick: Message.ClickedAddSection(),
+              }),
               ...(section
                 ? [
-                    UiButton.view(
-                      {
-                        label: "Add page",
-                        variant: "outline",
-                        size: "sm",
-                        onClick: Message.ClickedAddPage({ sectionId: section.id }),
-                      },
-                      h,
-                    ),
+                    UiButton.view(h, {
+                      label: "Add page",
+                      variant: "outline",
+                      size: "sm",
+                      onClick: Message.ClickedAddPage({ sectionId: section.id }),
+                    }),
                   ]
                 : []),
             ),
@@ -362,7 +350,7 @@ const fieldEditorView = (
           h.span
             .class(className(formStyles.fieldHandle))
             .attr("aria-hidden", "true")
-            .children(UiIcon.view({ icon: GripVertical, size: 14 }, h)),
+            .children(UiIcon.view(h, { icon: GripVertical, size: 14 })),
         ),
         field.type === "checkbox"
           ? null
@@ -449,26 +437,20 @@ const commonSettings = (
   h: Html.H<Message>,
 ): ReadonlyArray<View.Content<Message>> => [
   h.div.class(className(formStyles.field)).children(
-    UiField.input(
-      {
-        id: "form-settings-title",
-        label: selection.kind === "Field" ? "Label" : "Title",
-        value: title,
-        onInput: (value) => Message.ChangedItemTitle({ value }),
-      },
-      h,
-    ),
+    UiField.input(h, {
+      id: "form-settings-title",
+      label: selection.kind === "Field" ? "Label" : "Title",
+      value: title,
+      onInput: (value) => Message.ChangedItemTitle({ value }),
+    }),
   ),
   h.div.class(className(formStyles.field)).children(
-    UiField.textarea(
-      {
-        id: "form-settings-description",
-        label: "Description",
-        value: description,
-        onInput: (value) => Message.ChangedItemDescription({ value }),
-      },
-      h,
-    ),
+    UiField.textarea(h, {
+      id: "form-settings-description",
+      label: "Description",
+      value: description,
+      onInput: (value) => Message.ChangedItemDescription({ value }),
+    }),
   ),
 ];
 
@@ -493,19 +475,16 @@ const settingsView = (model: Model, h: Html.H<Message>): View.Content<Message> =
             ...commonSettings(selection, title, item.description, h),
             selection.kind === "Section"
               ? h.div.class(className(formStyles.field)).children(
-                  UiField.select(
-                    {
-                      id: "form-settings-actor",
-                      label: "Assigned actor",
-                      ...("actorId" in item ? { value: item.actorId } : {}),
-                      onChange: (actorId) => Message.ChangedSectionActor({ actorId }),
-                      options: model.document.actors.map((actor) => ({
-                        value: actor.id,
-                        label: actor.title,
-                      })),
-                    },
-                    h,
-                  ),
+                  UiField.select(h, {
+                    id: "form-settings-actor",
+                    label: "Assigned actor",
+                    ...("actorId" in item ? { value: item.actorId } : {}),
+                    onChange: (actorId) => Message.ChangedSectionActor({ actorId }),
+                    options: model.document.actors.map((actor) => ({
+                      value: actor.id,
+                      label: actor.title,
+                    })),
+                  }),
                 )
               : null,
             selection.kind === "Field" && "required" in item && item.type !== "content"
@@ -519,69 +498,54 @@ const settingsView = (model: Model, h: Html.H<Message>): View.Content<Message> =
               : null,
             selection.kind === "Field" && "type" in item && item.type === "singleSelect"
               ? h.div.class(className(formStyles.field)).children(
-                  UiField.textarea(
-                    {
-                      id: "form-settings-options",
-                      label: "Options · one per line",
-                      value: item.options.join("\n"),
-                      onInput: (value) => Message.ChangedFieldOptions({ value }),
-                    },
-                    h,
-                  ),
+                  UiField.textarea(h, {
+                    id: "form-settings-options",
+                    label: "Options · one per line",
+                    value: item.options.join("\n"),
+                    onInput: (value) => Message.ChangedFieldOptions({ value }),
+                  }),
                 )
               : null,
             selection.kind === "Field" && "type" in item && item.type === "content"
               ? h.div.class(className(formStyles.field)).children(
-                  UiField.textarea(
-                    {
-                      id: "form-settings-content",
-                      label: "Markdown content",
-                      value: item.content,
-                      onInput: (value) => Message.ChangedFieldContent({ value }),
-                    },
-                    h,
-                  ),
+                  UiField.textarea(h, {
+                    id: "form-settings-content",
+                    label: "Markdown content",
+                    value: item.content,
+                    onInput: (value) => Message.ChangedFieldContent({ value }),
+                  }),
                 )
               : null,
-            UiButton.view(
-              {
-                label: `Delete ${selection.kind.toLowerCase()}`,
-                onClick: Message.ClickedDeleteItem(),
-                variant: "danger",
-                isFullWidth: true,
-              },
-              h,
-            ),
+            UiButton.view(h, {
+              label: `Delete ${selection.kind.toLowerCase()}`,
+              onClick: Message.ClickedDeleteItem(),
+              variant: "danger",
+              isFullWidth: true,
+            }),
           );
         },
       }),
     );
 
 const editorView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
-  Workspace.view(
-    {
-      model: model.outlinePane,
-      toParentMessage: (message) => Message.OutlinePane({ message }),
-      primary: { label: "Structure", children: [outlineView(model, h)] },
-      secondary: {
-        label: "Form workspace",
-        showHeader: false,
-        scroll: "Contained",
-        children: [
-          Workspace.view(
-            {
-              model: model.settingsPane,
-              toParentMessage: (message) => Message.SettingsPane({ message }),
-              primary: { label: "Settings", children: [settingsView(model, h)] },
-              secondary: { label: "Page", showHeader: false, children: [canvasView(model, h)] },
-            },
-            h,
-          ),
-        ],
-      },
+  Workspace.view(h, {
+    model: model.outlinePane,
+    toParentMessage: (message) => Message.OutlinePane({ message }),
+    primary: { label: "Structure", children: [outlineView(model, h)] },
+    secondary: {
+      label: "Form workspace",
+      showHeader: false,
+      scroll: "Contained",
+      children: [
+        Workspace.view(h, {
+          model: model.settingsPane,
+          toParentMessage: (message) => Message.SettingsPane({ message }),
+          primary: { label: "Settings", children: [settingsView(model, h)] },
+          secondary: { label: "Page", showHeader: false, children: [canvasView(model, h)] },
+        }),
+      ],
     },
-    h,
-  );
+  });
 
 const answerValue = (model: Model, fieldId: string) =>
   model.answers.find((answer) => answer.fieldId === fieldId)?.value ?? "";
@@ -626,7 +590,7 @@ const runnerFieldView = (
         ? h.p
             .class(className(formStyles.viewedBadge))
             .children(
-              UiIcon.view({ icon: CheckCircle2, size: 12, strokeWidth: 2.25 }, h),
+              UiIcon.view(h, { icon: CheckCircle2, size: 12, strokeWidth: 2.25 }),
               "View recorded for this participant",
             )
         : null,
@@ -665,21 +629,18 @@ const runnerView = (model: Model, h: Html.H<Message>): View.Content<Message> => 
                 pages.length === 0 ? "No pages" : `Step ${pageIndex + 1} of ${pages.length}`,
               ),
           ),
-          UiSelect.control(
-            {
-              value: model.previewActorId,
-              ariaLabel: "Preview actor",
-              onChange: (actorId) => Message.SelectedPreviewActor({ actorId }),
-              options: [
-                { value: "__journey__", label: "Full journey" },
-                ...model.document.actors.map((candidate) => ({
-                  value: candidate.id,
-                  label: candidate.title,
-                })),
-              ],
-            },
-            h,
-          ),
+          UiSelect.control(h, {
+            value: model.previewActorId,
+            ariaLabel: "Preview actor",
+            onChange: (actorId) => Message.SelectedPreviewActor({ actorId }),
+            options: [
+              { value: "__journey__", label: "Full journey" },
+              ...model.document.actors.map((candidate) => ({
+                value: candidate.id,
+                label: candidate.title,
+              })),
+            ],
+          }),
         ),
         h.div
           .class(className(formStyles.progressTrack))
@@ -703,23 +664,17 @@ const runnerView = (model: Model, h: Html.H<Message>): View.Content<Message> => 
                 ...page.fields.map((field) => runnerFieldView(model, field, h)),
               ),
         h.div.class(className(formStyles.runnerNav)).children(
-          UiButton.view(
-            {
-              label: "Back",
-              variant: "outline",
-              isDisabled: pageIndex === 0,
-              onClick: Message.ClickedPreviewPrevious(),
-            },
-            h,
-          ),
-          UiButton.view(
-            {
-              label: pageIndex >= pages.length - 1 ? "Complete" : "Continue",
-              isDisabled: pageIndex >= pages.length - 1,
-              onClick: Message.ClickedPreviewNext(),
-            },
-            h,
-          ),
+          UiButton.view(h, {
+            label: "Back",
+            variant: "outline",
+            isDisabled: pageIndex === 0,
+            onClick: Message.ClickedPreviewPrevious(),
+          }),
+          UiButton.view(h, {
+            label: pageIndex >= pages.length - 1 ? "Complete" : "Continue",
+            isDisabled: pageIndex >= pages.length - 1,
+            onClick: Message.ClickedPreviewNext(),
+          }),
         ),
       ),
   );
@@ -733,93 +688,72 @@ export const formBuilderToolbarActions = (
   h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div.class(className(formStyles.modeBar)).children(
-    UiSelect.control(
-      {
-        value: model.exampleId,
-        ariaLabel: "Example form",
-        onChange: (exampleId) =>
-          Message.SelectedExample({
-            exampleId: exampleId as "Simple" | "Handoff" | "Complex",
-          }),
-        options: [
-          { value: "Simple", label: "Simple form" },
-          { value: "Handoff", label: "Actor handoff" },
-          { value: "Complex", label: "Complex journey" },
-        ],
-      },
-      h,
-    ),
-    UiSegmentedControl.view(
-      {
-        value: model.mode,
-        ariaLabel: "Form mode",
-        options: [
-          { value: "Editor", label: "Editor" },
-          { value: "Preview", label: "Preview" },
-        ],
-        onChange: (mode) => Message.SelectedMode({ mode }),
-      },
-      h,
-    ),
+    UiSelect.control(h, {
+      value: model.exampleId,
+      ariaLabel: "Example form",
+      onChange: (exampleId) =>
+        Message.SelectedExample({
+          exampleId: exampleId as "Simple" | "Handoff" | "Complex",
+        }),
+      options: [
+        { value: "Simple", label: "Simple form" },
+        { value: "Handoff", label: "Actor handoff" },
+        { value: "Complex", label: "Complex journey" },
+      ],
+    }),
+    UiSegmentedControl.view(h, {
+      value: model.mode,
+      ariaLabel: "Form mode",
+      options: [
+        { value: "Editor", label: "Editor" },
+        { value: "Preview", label: "Preview" },
+      ],
+      onChange: (mode) => Message.SelectedMode({ mode }),
+    }),
     ...(model.mode === "Editor"
       ? [
-          UiButton.view(
-            {
-              icon: Undo2,
-              ariaLabel: "Undo",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: !History.canUndo(model.history),
-              onClick: Message.ClickedUndo(),
-              attrs: { title: "Undo (⌘Z)", "aria-keyshortcuts": "Control+Z Meta+Z" },
-            },
-            h,
-          ),
-          UiButton.view(
-            {
-              icon: Redo2,
-              ariaLabel: "Redo",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: !History.canRedo(model.history),
-              onClick: Message.ClickedRedo(),
-              attrs: { title: "Redo (⌘⇧Z)", "aria-keyshortcuts": "Control+Shift+Z Meta+Shift+Z" },
-            },
-            h,
-          ),
+          UiButton.view(h, {
+            icon: Undo2,
+            ariaLabel: "Undo",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: !History.canUndo(model.history),
+            onClick: Message.ClickedUndo(),
+            attrs: { title: "Undo (⌘Z)", "aria-keyshortcuts": "Control+Z Meta+Z" },
+          }),
+          UiButton.view(h, {
+            icon: Redo2,
+            ariaLabel: "Redo",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: !History.canRedo(model.history),
+            onClick: Message.ClickedRedo(),
+            attrs: { title: "Redo (⌘⇧Z)", "aria-keyshortcuts": "Control+Shift+Z Meta+Shift+Z" },
+          }),
         ]
       : []),
-    UiButton.view(
-      {
-        label: "Reset",
-        icon: RotateCcw,
-        ariaLabel: "Reset example",
-        onClick: Message.ClickedReset(),
-        variant: "outline",
-        size: "sm",
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        label: "Import",
-        icon: Upload,
-        onClick: Message.ClickedImportDocument(),
-        variant: "outline",
-        size: "sm",
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        label: "Export",
-        icon: Download,
-        onClick: Message.ClickedExportDocument(),
-        variant: "outline",
-        size: "sm",
-      },
-      h,
-    ),
+    UiButton.view(h, {
+      label: "Reset",
+      icon: RotateCcw,
+      ariaLabel: "Reset example",
+      onClick: Message.ClickedReset(),
+      variant: "outline",
+      size: "sm",
+    }),
+    UiButton.view(h, {
+      label: "Import",
+      icon: Upload,
+      onClick: Message.ClickedImportDocument(),
+      variant: "outline",
+      size: "sm",
+    }),
+    UiButton.view(h, {
+      label: "Export",
+      icon: Download,
+      onClick: Message.ClickedExportDocument(),
+      variant: "outline",
+      size: "sm",
+    }),
   );
 
 export const formPaletteView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
@@ -845,7 +779,7 @@ export const formPaletteView = (model: Model, h: Html.H<Message>): View.Content<
               }),
             )
             .children(
-              UiIcon.view({ icon: definition.icon, size: 15, strokeWidth: 2.1 }, h),
+              UiIcon.view(h, { icon: definition.icon, size: 15, strokeWidth: 2.1 }),
               definition.palette.label,
             ),
           h.button
@@ -856,7 +790,7 @@ export const formPaletteView = (model: Model, h: Html.H<Message>): View.Content<
             })
             .class(className(formStyles.addButton, formStyles.addIconButton))
             .on("click", Message.ClickedAddField({ pageId: model.activePageId, fieldType: kind }))
-            .children(UiIcon.view({ icon: Plus, size: 14, strokeWidth: 2.25 }, h)),
+            .children(UiIcon.view(h, { icon: Plus, size: 14, strokeWidth: 2.25 })),
         );
     }),
   );
@@ -872,7 +806,7 @@ export const formGhostView = (model: Model, h: Html.H<Message>): View.Content<Me
             .class(className(formStyles.ghost))
             .style(style)
             .attr("aria-hidden", "true")
-            .children(UiIcon.view({ icon: GripVertical, size: 14 }, h), dragged.label);
+            .children(UiIcon.view(h, { icon: GripVertical, size: 14 }), dragged.label);
     },
   });
 

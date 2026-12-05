@@ -18,6 +18,7 @@ import { appendInlineStyle, applySx, type StylableBuilder, type StyleInput } fro
 type Tone = "default" | "danger";
 
 const alert = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       title: string;
@@ -26,7 +27,6 @@ const alert = <Message>(
       tone?: Tone;
       live?: "polite" | "assertive";
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   let root = h.div
     .pipe(
@@ -51,8 +51,8 @@ const alert = <Message>(
 };
 
 const aspectRatio = <Message>(
-  config: StyledConfig<Message> & Readonly<{ ratio?: number; children: Children<Message> }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ ratio?: number; children: Children<Message> }>,
 ): View.Content<Message> => {
   const ratio = config.ratio ?? 16 / 9;
   return appendInlineStyle(h.div.pipe(applyStyled(config, styles.aspectRatio)), {
@@ -61,6 +61,7 @@ const aspectRatio = <Message>(
 };
 
 const avatar = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       alt: string;
@@ -68,7 +69,6 @@ const avatar = <Message>(
       src?: string;
       size?: "sm" | "md" | "lg";
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.span
     .pipe(
@@ -109,7 +109,7 @@ export type CardConfig<Message> = StyledConfig<Message> &
     flush?: boolean;
   }>;
 
-const card = <Message>(config: CardConfig<Message>, h: Html.H<Message>): View.Content<Message> =>
+const card = <Message>(h: Html.H<Message>, config: CardConfig<Message>): View.Content<Message> =>
   h.section
     .pipe(applyRoot(config, styles.surface, styles.card))
     .children(
@@ -179,6 +179,7 @@ const card = <Message>(config: CardConfig<Message>, h: Html.H<Message>): View.Co
     );
 
 const empty = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       title: string;
@@ -186,7 +187,6 @@ const empty = <Message>(
       media?: View.Input<Message>;
       actions?: Children<Message>;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.inset, styles.empty))
@@ -253,9 +253,9 @@ const isInteractiveItem = <Message>(
 ): config is InteractiveItemConfig<Message> =>
   config.onClick !== undefined || config.href !== undefined;
 
-const item = <Message>(config: ItemConfig<Message>, h: Html.H<Message>): View.Content<Message> =>
+const item = <Message>(h: Html.H<Message>, config: ItemConfig<Message>): View.Content<Message> =>
   isInteractiveItem(config)
-    ? interactiveItem(config, h)
+    ? interactiveItem(h, config)
     : h.div
         .pipe(applyStyled(config, styles.inset, styles.item))
         .children(
@@ -275,8 +275,8 @@ const item = <Message>(config: ItemConfig<Message>, h: Html.H<Message>): View.Co
 
 // Interactive content must be phrasing content, so the inner structure uses spans.
 const interactiveItem = <Message>(
-  config: InteractiveItemConfig<Message>,
   h: Html.H<Message>,
+  config: InteractiveItemConfig<Message>,
 ): View.Content<Message> => {
   const isDisabled = config.isDisabled === true;
   const isPressed = config.href === undefined && config.isPressed === true;
@@ -342,8 +342,8 @@ const interactiveItem = <Message>(
 };
 
 const kbd = <Message>(
-  config: StyledConfig<Message> & Readonly<{ keys: ReadonlyArray<string> }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ keys: ReadonlyArray<string> }>,
 ): View.Content<Message> =>
   h.span
     .pipe(applyStyled(config, styles.group))
@@ -355,9 +355,9 @@ const kbd = <Message>(
     );
 
 const separator = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{ orientation?: "horizontal" | "vertical"; decorative?: boolean }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const base = h.div.pipe(
     applyStyled(
@@ -483,8 +483,8 @@ const applyLayers =
   };
 
 const table = <Message>(
-  config: TableConfig<Message>,
   h: Html.H<Message>,
+  config: TableConfig<Message>,
 ): View.Content<Message> => {
   const slots = config.slotProps;
   const columns: ReadonlyArray<Exclude<TableColumn<Message>, string>> = config.columns.map(
@@ -606,13 +606,13 @@ const table = <Message>(
 };
 
 const chart = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       ariaLabel: string;
       values: ReadonlyArray<number>;
       max?: number;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const max = config.max ?? Math.max(...config.values, 1);
   return h.div

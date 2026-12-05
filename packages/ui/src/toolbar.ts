@@ -22,8 +22,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> =>
   h.header
     .pipe(applyRoot(config, toolbarStyles.root))

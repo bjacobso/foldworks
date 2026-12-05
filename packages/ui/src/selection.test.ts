@@ -26,17 +26,14 @@ const pages = [
 describe("Toggle counts", () => {
   it("renders a filter-chip count inside the pressed button", () => {
     const html = render((h) =>
-      Toggle.view(
-        {
-          label: "Failing journeys only",
-          isPressed: false,
-          count: 0,
-          countLabel: "0 journeys",
-          onToggle: () => undefined as never,
-          slotProps: { count: { attrs: { "data-slot": "count" } } },
-        },
-        h,
-      ),
+      Toggle.view(h, {
+        label: "Failing journeys only",
+        isPressed: false,
+        count: 0,
+        countLabel: "0 journeys",
+        onToggle: () => undefined as never,
+        slotProps: { count: { attrs: { "data-slot": "count" } } },
+      }),
     );
 
     expect(attr(html, "button", "aria-pressed")).toBe("false");
@@ -47,7 +44,7 @@ describe("Toggle counts", () => {
 
   it("keeps the label-only toggle unchanged", () => {
     const html = render((h) =>
-      Toggle.view({ label: "Bold", isPressed: true, onToggle: () => undefined as never }, h),
+      Toggle.view(h, { label: "Bold", isPressed: true, onToggle: () => undefined as never }),
     );
 
     expect(text(html, "button")).toBe("Bold");
@@ -58,22 +55,19 @@ describe("Toggle counts", () => {
 describe("SegmentedControl adornments", () => {
   it("renders per-option counts, badges, attention, and disabled options", () => {
     const html = render((h) =>
-      SegmentedControl.view<never, Page>(
-        {
-          value: "identity",
-          ariaLabel: "Form pages",
-          onChange: () => undefined as never,
-          options: [
-            ...pages,
-            {
-              value: "review",
-              label: "Summary",
-              badge: [Badge.view({ label: "New", tone: "info" }, h)],
-            },
-          ],
-        },
-        h,
-      ),
+      SegmentedControl.view<never, Page>(h, {
+        value: "identity",
+        ariaLabel: "Form pages",
+        onChange: () => undefined as never,
+        options: [
+          ...pages,
+          {
+            value: "review",
+            label: "Summary",
+            badge: [Badge.view(h, { label: "New", tone: "info" })],
+          },
+        ],
+      }),
     );
 
     expect(text(html, '[data-count="2"]')).toBe("22 hidden fields");
@@ -101,16 +95,13 @@ describe("ToggleGroup adornments", () => {
       init: () => ["identity"],
       update: (_$, message) => message.values,
       view: (h, model) =>
-        ToggleGroup.view<Changed, Page>(
-          {
-            values: model,
-            ariaLabel: "Form pages",
-            multiple: true,
-            options: pages,
-            onChange: (values) => ({ _tag: "Changed", values }),
-          },
-          h,
-        ),
+        ToggleGroup.view<Changed, Page>(h, {
+          values: model,
+          ariaLabel: "Form pages",
+          multiple: true,
+          options: pages,
+          onChange: (values) => ({ _tag: "Changed", values }),
+        }),
     });
 
     Effect.gen(function* () {

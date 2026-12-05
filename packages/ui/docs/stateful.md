@@ -7,7 +7,7 @@ appearance is shared with the root primitives.
 
 The application owns selected values and business actions. `effect/ui/kit` owns
 temporary interaction state, focus management, keyboard navigation, and floating
-positioning. Render `Stateful.*.view(config, h)` directly in your Effect UI view
+positioning. Render `Stateful.*.view(h, config)` directly in your Effect UI view
 and pass parent message callbacks. These components require no application
 subscriptions. Keep component IDs stable and unique.
 
@@ -47,18 +47,15 @@ export const AccountTabs = Html.component({
       SelectedTab: ({ value }) => $.evolve({ selected: value }),
     }),
   view: (h, model) =>
-    Stateful.Tabs.view<Message, Tab>(
-      {
-        ariaLabel: "Account views",
-        value: model.selected,
-        tabs: [
-          { value: "overview", label: "Overview", content: ["Account overview"] },
-          { value: "settings", label: "Settings", content: ["Account settings"] },
-        ],
-        onSelect: (value) => Message.SelectedTab({ value }),
-      },
-      h,
-    ),
+    Stateful.Tabs.view<Message, Tab>(h, {
+      ariaLabel: "Account views",
+      value: model.selected,
+      tabs: [
+        { value: "overview", label: "Overview", content: ["Account overview"] },
+        { value: "settings", label: "Settings", content: ["Account settings"] },
+      ],
+      onSelect: (value) => Message.SelectedTab({ value }),
+    }),
 });
 ```
 
@@ -70,22 +67,19 @@ skip it. Panels remain mounted and inactive panels are hidden.
 ## Dialog
 
 Store an `open: boolean` in the parent model and pass `open`, `onClose`, and
-content builders to `Stateful.Dialog.view(config, h)`:
+content builders to `Stateful.Dialog.view(h, config)`:
 
 ```ts
-Stateful.Dialog.view(
-  {
-    open: model.profileOpen,
-    onClose: () => Message.ClosedProfile(),
-    title: [profileIcon, "Edit profile"],
-    description: "Changes apply to your public profile.",
-    size: "md",
-    dividers: true,
-    content: [h.input.ariaLabel("Display name")],
-    footer: [Button.view({ label: "Cancel", onClick: Message.ClosedProfile() }, h)],
-  },
-  h,
-);
+Stateful.Dialog.view(h, {
+  open: model.profileOpen,
+  onClose: () => Message.ClosedProfile(),
+  title: [profileIcon, "Edit profile"],
+  description: "Changes apply to your public profile.",
+  size: "md",
+  dividers: true,
+  content: [h.input.ariaLabel("Display name")],
+  footer: [Button.view(h, { label: "Cancel", onClick: Message.ClosedProfile() })],
+});
 ```
 
 Content uses the parent's `Html.H<Message>` builder so application actions dispatch
@@ -93,23 +87,20 @@ parent messages directly. Transitions respect `prefers-reduced-motion`.
 
 ## Select
 
-Pass controlled `value`, `options`, and `onSelect` to `Stateful.Select.view(config, h)`:
+Pass controlled `value`, `options`, and `onSelect` to `Stateful.Select.view(h, config)`:
 
 ```ts
-Stateful.Select.view<Message, Department>(
-  {
-    value: model.department,
-    ariaLabel: "Department",
-    name: "department",
-    options: [
-      { value: "Engineering", label: "Engineering" },
-      { value: "Operations", label: "Operations", isDisabled: true },
-      { value: "People", label: "People" },
-    ],
-    onSelect: (value) => Message.SelectedDepartment({ value }),
-  },
-  h,
-);
+Stateful.Select.view<Message, Department>(h, {
+  value: model.department,
+  ariaLabel: "Department",
+  name: "department",
+  options: [
+    { value: "Engineering", label: "Engineering" },
+    { value: "Operations", label: "Operations", isDisabled: true },
+    { value: "People", label: "People" },
+  ],
+  onSelect: (value) => Message.SelectedDepartment({ value }),
+});
 ```
 
 Omit `value` for no selection. `name` adds the engine's hidden form input.
@@ -118,7 +109,7 @@ prevents opening. This styled adapter supports a flat, single-selection list.
 
 ## Command
 
-Render `Stateful.Command.view({ ariaLabel, items, onSelect }, h)`. Each item has
+Render `Stateful.Command.view(h, { ariaLabel, items, onSelect })`. Each item has
 a unique `value`, `label`, and optional `group`, `keywords`, `media`, or
 `isDisabled`. Handle `onSelect(value)` in the parent to perform the action.
 Selection preserves the search; closing a containing dialog is application-owned.
@@ -141,29 +132,23 @@ outside dismissal, pointer intent, anchoring, and portaling.
 Popover and Tooltip accept trigger/content and trigger/label respectively:
 
 ```ts
-Stateful.Popover.view(
-  {
-    open: model.filtersOpen,
-    onOpen: () => Message.OpenedFilters(),
-    onClose: () => Message.ClosedFilters(),
-    trigger: ["Filters"],
-    content: [filterForm],
-    ariaLabel: "Filters",
-    anchor: { placement: "bottom-end" },
-  },
-  h,
-);
+Stateful.Popover.view(h, {
+  open: model.filtersOpen,
+  onOpen: () => Message.OpenedFilters(),
+  onClose: () => Message.ClosedFilters(),
+  trigger: ["Filters"],
+  content: [filterForm],
+  ariaLabel: "Filters",
+  anchor: { placement: "bottom-end" },
+});
 
-Stateful.Tooltip.view(
-  {
-    open: model.helpOpen,
-    onOpen: () => Message.OpenedHelp(),
-    onClose: () => Message.ClosedHelp(),
-    trigger: [helpIcon],
-    label: [h.strong("Schema help")],
-  },
-  h,
-);
+Stateful.Tooltip.view(h, {
+  open: model.helpOpen,
+  onOpen: () => Message.OpenedHelp(),
+  onClose: () => Message.ClosedHelp(),
+  trigger: [helpIcon],
+  label: [h.strong("Schema help")],
+});
 ```
 
 Popover notifies via `onOpen` and `onClose`. Tooltip owns hover delay, focus, Escape,
@@ -179,17 +164,14 @@ results, groups, disabled and read-only states, hidden form inputs, and controll
 selections:
 
 ```ts
-Stateful.Combobox.view(
-  {
-    options: departments,
-    value: model.department,
-    ariaLabel: "Department",
-    name: "department",
-    openOnFocus: true,
-    onSelect: (value) => Message.SelectedDepartment({ value }),
-  },
-  h,
-);
+Stateful.Combobox.view(h, {
+  options: departments,
+  value: model.department,
+  ariaLabel: "Department",
+  name: "department",
+  openOnFocus: true,
+  onSelect: (value) => Message.SelectedDepartment({ value }),
+});
 ```
 
 Set `shouldFilter: false` for server-filtered results. The parent updates the
@@ -214,7 +196,7 @@ Write `result.model` and map `result.commands` with `Command.map`; those command
 implement auto-dismiss. Pass `sticky: true` to opt out or a `duration` to override
 the container default. The engine pauses and versions its timer on hover, animates
 entry removal, supports six viewport positions, and emits `DismissedToast`
-after dismissal. Render through `Stateful.Toast.view({ model: model.toasts, position: "BottomRight", toParentMessage }, h)`.
+after dismissal. Render through `Stateful.Toast.view(h, { model: model.toasts, position: "BottomRight", toParentMessage })`.
 
 ## Working application and migration
 

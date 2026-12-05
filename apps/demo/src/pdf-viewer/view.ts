@@ -59,14 +59,11 @@ const filterChip = (
     filter === "all"
       ? sampleFields.length
       : sampleFields.filter((field) => field.status === filter).length;
-  return Toggle.view(
-    {
-      label: `${filter === "all" ? "All" : statusLabel[filter]} (${count})`,
-      isPressed: model.statusFilter === filter,
-      onToggle: () => Message.ChangedStatusFilter({ filter }),
-    },
-    h,
-  );
+  return Toggle.view(h, {
+    label: `${filter === "all" ? "All" : statusLabel[filter]} (${count})`,
+    isPressed: model.statusFilter === filter,
+    onToggle: () => Message.ChangedStatusFilter({ filter }),
+  });
 };
 
 const fieldRow = (model: Model, field: SampleField, h: Html.H<Message>): View.Content<Message> => {
@@ -89,7 +86,7 @@ const fieldRow = (model: Model, field: SampleField, h: Html.H<Message>): View.Co
                 `Page ${field.pageIndex + 1}${field.value === undefined ? "" : ` · ${field.value}`}`,
               ),
           ),
-        Badge.view({ label: statusLabel[field.status], tone: statusBadgeTone(field.status) }, h),
+        Badge.view(h, { label: statusLabel[field.status], tone: statusBadgeTone(field.status) }),
       ),
   );
 };
@@ -138,14 +135,11 @@ const panel = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           ...statuses.map((status) => filterChip(model, status, h)),
         ),
       h.div.pipe(applySx(styles.filters)).children(
-        Toggle.view(
-          {
-            label: "Show overlays",
-            isPressed: model.showOverlays,
-            onToggle: (isVisible) => Message.ToggledOverlays({ isVisible }),
-          },
-          h,
-        ),
+        Toggle.view(h, {
+          label: "Show overlays",
+          isPressed: model.showOverlays,
+          onToggle: (isVisible) => Message.ToggledOverlays({ isVisible }),
+        }),
       ),
       selectedDetails(model, h),
       h.ul
@@ -166,33 +160,24 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           watermark: "Synthetic",
           banner:
             model.generateError === ""
-              ? Alert.view(
-                  {
-                    title: "Synthetic preview",
-                    description:
-                      "Every value on these pages was generated for the demo. It is not a real submission.",
-                  },
-                  h,
-                )
-              : Alert.view(
-                  {
-                    title: "The sample PDF could not be generated",
-                    description: model.generateError,
-                    tone: "danger",
-                  },
-                  h,
-                ),
+              ? Alert.view(h, {
+                  title: "Synthetic preview",
+                  description:
+                    "Every value on these pages was generated for the demo. It is not a real submission.",
+                })
+              : Alert.view(h, {
+                  title: "The sample PDF could not be generated",
+                  description: model.generateError,
+                  tone: "danger",
+                }),
           actions: [
-            Button.view(
-              {
-                icon: RefreshCw,
-                ariaLabel: "Regenerate sample PDF",
-                variant: "ghost",
-                size: "icon",
-                onClick: Message.RequestedSample(),
-              },
-              h,
-            ),
+            Button.view(h, {
+              icon: RefreshCw,
+              ariaLabel: "Regenerate sample PDF",
+              variant: "ghost",
+              size: "icon",
+              onClick: Message.RequestedSample(),
+            }),
           ],
         },
         h,

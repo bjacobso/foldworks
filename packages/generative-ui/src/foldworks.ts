@@ -130,132 +130,102 @@ const optional = <Key extends string, Value>(
 export const foldworksRegistry = <Message>(): Registry<Message> => ({
   Stack: (context, h) => {
     const value = props("Stack", context);
-    return Layout.Stack.view<Message>(
-      {
-        children: context.children,
-        modify: (builder) => builder.key(context.id),
-        ...optional("gap", value.gap),
-        ...optional("align", value.align),
-        ...optional("justify", value.justify),
-      },
-      h,
-    );
+    return Layout.Stack.view<Message>(h, {
+      children: context.children,
+      modify: (builder) => builder.key(context.id),
+      ...optional("gap", value.gap),
+      ...optional("align", value.align),
+      ...optional("justify", value.justify),
+    });
   },
   Row: (context, h) => {
     const value = props("Row", context);
-    return Layout.Row.view<Message>(
-      {
-        children: context.children,
-        modify: (builder) => builder.key(context.id),
-        ...optional("gap", value.gap),
-        ...optional("align", value.align),
-        ...optional("justify", value.justify),
-        ...optional("wrap", value.wrap),
-      },
-      h,
-    );
+    return Layout.Row.view<Message>(h, {
+      children: context.children,
+      modify: (builder) => builder.key(context.id),
+      ...optional("gap", value.gap),
+      ...optional("align", value.align),
+      ...optional("justify", value.justify),
+      ...optional("wrap", value.wrap),
+    });
   },
   Grid: (context, h) => {
     const value = props("Grid", context);
-    return Layout.Grid.view<Message>(
-      {
-        children: context.children,
-        modify: (builder) => builder.key(context.id),
-        ...optional("columns", value.columns),
-        ...optional("gap", value.gap),
-        ...optional("minColumnWidth", value.minColumnWidth),
-      },
-      h,
-    );
+    return Layout.Grid.view<Message>(h, {
+      children: context.children,
+      modify: (builder) => builder.key(context.id),
+      ...optional("columns", value.columns),
+      ...optional("gap", value.gap),
+      ...optional("minColumnWidth", value.minColumnWidth),
+    });
   },
   Card: (context, h) => {
     const value = props("Card", context);
-    return Card.view<Message>(
-      {
-        children: context.children,
-        modify: (builder) => builder.key(context.id),
-        ...optional("title", value.title),
-        ...optional("description", value.description),
-      },
-      h,
-    );
+    return Card.view<Message>(h, {
+      children: context.children,
+      modify: (builder) => builder.key(context.id),
+      ...optional("title", value.title),
+      ...optional("description", value.description),
+    });
   },
   Heading: (context, h) => {
     const value = props("Heading", context);
-    return Heading.view<Message>(
-      {
-        children: [value.text],
-        modify: (builder) => builder.key(context.id),
-        ...optional("level", value.level),
-        ...optional("size", value.size),
-        ...optional("tone", value.tone),
-      },
-      h,
-    );
+    return Heading.view<Message>(h, {
+      children: [value.text],
+      modify: (builder) => builder.key(context.id),
+      ...optional("level", value.level),
+      ...optional("size", value.size),
+      ...optional("tone", value.tone),
+    });
   },
   Text: (context, h) => {
     const value = props("Text", context);
-    return Text.view<Message>(
-      {
-        children: [value.text],
-        modify: (builder) => builder.key(context.id),
-        ...optional("size", value.size),
-        ...optional("tone", value.tone),
-        ...optional("weight", value.weight),
-      },
-      h,
-    );
+    return Text.view<Message>(h, {
+      children: [value.text],
+      modify: (builder) => builder.key(context.id),
+      ...optional("size", value.size),
+      ...optional("tone", value.tone),
+      ...optional("weight", value.weight),
+    });
   },
   Badge: (context, h) => {
     const value = props("Badge", context);
-    return Badge.view<Message>(
-      {
-        label: value.label,
-        modify: (builder) => builder.key(context.id),
-        ...optional("tone", value.tone),
-        ...optional("dot", value.dot),
-      },
-      h,
-    );
+    return Badge.view<Message>(h, {
+      label: value.label,
+      modify: (builder) => builder.key(context.id),
+      ...optional("tone", value.tone),
+      ...optional("dot", value.dot),
+    });
   },
   Alert: (context, h) => {
     const value = props("Alert", context);
-    return Alert.view<Message>(
-      {
-        title: value.title,
-        children: context.children,
-        modify: (builder) => builder.key(context.id),
-        ...optional("description", value.description),
-        ...optional("tone", value.tone),
-      },
-      h,
-    );
+    return Alert.view<Message>(h, {
+      title: value.title,
+      children: context.children,
+      modify: (builder) => builder.key(context.id),
+      ...optional("description", value.description),
+      ...optional("tone", value.tone),
+    });
   },
   Button: (context, h) => {
     const onClick = context.emit("press");
     const value = props("Button", context);
-    return Button.view<Message>(
-      {
-        label: value.label,
-        modify: (builder) => builder.key(context.id),
-        ...optional("variant", value.variant),
-        ...optional("size", value.size),
-        ...optional("isDisabled", value.disabled),
-        ...(onClick === undefined ? {} : { onClick: onClick as Message }),
-      },
-      h,
-    );
+    return Button.view<Message>(h, {
+      label: value.label,
+      modify: (builder) => builder.key(context.id),
+      ...optional("variant", value.variant),
+      ...optional("size", value.size),
+      ...optional("isDisabled", value.disabled),
+      ...(onClick === undefined ? {} : { onClick: onClick as Message }),
+    });
   },
   Table: (context, h) => {
     const value = props("Table", context);
-    return Table.view<Message>(
-      {
-        columns: value.columns,
-        rows: value.rows,
-        modify: (builder) => builder.key(context.id),
-        ...optional("caption", value.caption),
-      },
-      h,
-    );
+    return Table.view<Message>(h, {
+      columns: value.columns,
+      rows: value.rows,
+      modify: (builder) => builder.key(context.id),
+      ...optional("caption", value.caption),
+    });
   },
 });

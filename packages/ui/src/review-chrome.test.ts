@@ -17,7 +17,7 @@ it("keeps transaction entries compatible and renders each host activity body onc
   let callCount = 0;
   const html = render((h) => {
     const renderBody = vi.fn(() => h.p("Review submitted"));
-    const view = TransactionTimeline.view({ label: "Activity", entries: [entry], renderBody }, h);
+    const view = TransactionTimeline.view(h, { label: "Activity", entries: [entry], renderBody });
     callCount = renderBody.mock.calls.length;
     return view;
   });
@@ -27,27 +27,24 @@ it("keeps transaction entries compatible and renders each host activity body onc
 
 it("renders a checkable tree with viewed state and hidden editing actions", () => {
   const html = render<string>((h) =>
-    Tree.view(
-      {
-        model: Tree.init({ id: "files" }),
-        nodes: [
-          {
-            id: "f",
-            label: "file.json",
-            branch: false,
-            parentId: null,
-            renamable: false,
-            movable: false,
-          },
-        ],
-        label: "Files",
-        toParentMessage: () => "tree",
-        checkedIds: ["f"],
-        onCheckedChange: () => "viewed",
-        showActions: false,
-      },
-      h,
-    ),
+    Tree.view(h, {
+      model: Tree.init({ id: "files" }),
+      nodes: [
+        {
+          id: "f",
+          label: "file.json",
+          branch: false,
+          parentId: null,
+          renamable: false,
+          movable: false,
+        },
+      ],
+      label: "Files",
+      toParentMessage: () => "tree",
+      checkedIds: ["f"],
+      onCheckedChange: () => "viewed",
+      showActions: false,
+    }),
   );
   expect(findAll(html, '[aria-checked="true"]')).toHaveLength(1);
   expect(findAll(html, '[role="group"]')).toHaveLength(0);

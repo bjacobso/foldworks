@@ -8,43 +8,34 @@ const controls = [
     "input",
     (description?: string) =>
       render((h) =>
-        Field.input(
-          {
-            id: "name",
-            label: "Name",
-            ...(description === undefined ? {} : { description }),
-          },
-          h,
-        ),
+        Field.input(h, {
+          id: "name",
+          label: "Name",
+          ...(description === undefined ? {} : { description }),
+        }),
       ),
   ],
   [
     "textarea",
     (description?: string) =>
       render((h) =>
-        Field.textarea(
-          {
-            id: "notes",
-            label: "Notes",
-            ...(description === undefined ? {} : { description }),
-          },
-          h,
-        ),
+        Field.textarea(h, {
+          id: "notes",
+          label: "Notes",
+          ...(description === undefined ? {} : { description }),
+        }),
       ),
   ],
   [
     "select",
     (description?: string) =>
       render((h) =>
-        Field.select(
-          {
-            id: "role",
-            label: "Role",
-            ...(description === undefined ? {} : { description }),
-            options: [],
-          },
-          h,
-        ),
+        Field.select(h, {
+          id: "role",
+          label: "Role",
+          ...(description === undefined ? {} : { description }),
+          options: [],
+        }),
       ),
   ],
 ] as const;
@@ -69,28 +60,22 @@ describe("Field accessibility", () => {
 
   it("supports adornments, minimum multiline rows, and keyboard handlers", () => {
     const input = render((h) =>
-      Field.input(
-        {
-          id: "amount",
-          label: "Amount",
-          description: "In US dollars",
-          startAdornment: ["$"],
-          endAdornment: ["USD"],
-          onKeyDown: () => undefined as never,
-        },
-        h,
-      ),
+      Field.input(h, {
+        id: "amount",
+        label: "Amount",
+        description: "In US dollars",
+        startAdornment: ["$"],
+        endAdornment: ["USD"],
+        onKeyDown: () => undefined as never,
+      }),
     );
     const textarea = render((h) =>
-      Field.textarea(
-        {
-          id: "query",
-          label: "Query",
-          minRows: 5,
-          onKeyDown: () => undefined as never,
-        },
-        h,
-      ),
+      Field.textarea(h, {
+        id: "query",
+        label: "Query",
+        minRows: 5,
+        onKeyDown: () => undefined as never,
+      }),
     );
 
     expect(attr(input, "input", "aria-describedby")).toBeDefined();
@@ -99,7 +84,7 @@ describe("Field accessibility", () => {
 
   it("rejects invalid minimum row counts", () => {
     expect(() =>
-      render((h) => Field.textarea({ id: "query", label: "Query", minRows: 0 }, h)),
+      render((h) => Field.textarea(h, { id: "query", label: "Query", minRows: 0 })),
     ).toThrow(/positive integer/);
   });
 });

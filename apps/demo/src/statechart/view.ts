@@ -489,40 +489,31 @@ const noteView = (
 
 const zoomBarView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   h.div.pipe(applySx(styles.zoomBar)).children(
-    UiButton.view(
-      {
-        icon: ZoomOut,
-        ariaLabel: "Zoom out",
-        variant: "ghost",
-        size: "icon",
-        onClick: toCanvasMessage(Diagram.Message.ClickedZoomOut()),
-      },
-      h,
-    ),
+    UiButton.view(h, {
+      icon: ZoomOut,
+      ariaLabel: "Zoom out",
+      variant: "ghost",
+      size: "icon",
+      onClick: toCanvasMessage(Diagram.Message.ClickedZoomOut()),
+    }),
     h.span
       .pipe(applySx(styles.zoomValue))
       .children(`${Math.round(model.canvas.viewport.zoom * 100)}%`),
-    UiButton.view(
-      {
-        icon: ZoomIn,
-        ariaLabel: "Zoom in",
-        variant: "ghost",
-        size: "icon",
-        onClick: toCanvasMessage(Diagram.Message.ClickedZoomIn()),
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        icon: Maximize2,
-        ariaLabel: "Fit to view",
-        variant: "ghost",
-        size: "icon",
-        onClick: Message.ClickedFit(),
-        attrs: { title: "Fit to view" },
-      },
-      h,
-    ),
+    UiButton.view(h, {
+      icon: ZoomIn,
+      ariaLabel: "Zoom in",
+      variant: "ghost",
+      size: "icon",
+      onClick: toCanvasMessage(Diagram.Message.ClickedZoomIn()),
+    }),
+    UiButton.view(h, {
+      icon: Maximize2,
+      ariaLabel: "Fit to view",
+      variant: "ghost",
+      size: "icon",
+      onClick: Message.ClickedFit(),
+      attrs: { title: "Fit to view" },
+    }),
   );
 
 const breadcrumbsView = (
@@ -547,7 +538,7 @@ const breadcrumbsView = (
             : h.span
                 .pipe(applySx(styles.crumbSeparator))
                 .attr("aria-hidden", "true")
-                .children(UiIcon.view({ icon: ChevronRight, size: 12 }, h)),
+                .children(UiIcon.view(h, { icon: ChevronRight, size: 12 })),
           (isCurrent
             ? crumb.attr("aria-current", "page")
             : crumb.on("click", Message.ClickedBreadcrumb({ index }))
@@ -667,28 +658,22 @@ const simulationView = (
                 ),
             ),
       h.div.pipe(applySx(styles.actions)).children(
-        UiButton.view(
-          {
-            label: "Restart",
-            icon: RotateCcw,
-            variant: "outline",
-            size: "sm",
-            onClick: Message.ClickedRestartSimulation(),
-          },
-          h,
-        ),
-        UiButton.view(
-          {
-            label: replayable?.source === "Sample" ? "Replay sample run" : "Replay run",
-            icon: Rewind,
-            variant: "outline",
-            size: "sm",
-            isDisabled: replayable === undefined,
-            onClick: Message.ClickedReplay(),
-            attrs: { id: REPLAY_BUTTON_ID },
-          },
-          h,
-        ),
+        UiButton.view(h, {
+          label: "Restart",
+          icon: RotateCcw,
+          variant: "outline",
+          size: "sm",
+          onClick: Message.ClickedRestartSimulation(),
+        }),
+        UiButton.view(h, {
+          label: replayable?.source === "Sample" ? "Replay sample run" : "Replay run",
+          icon: Rewind,
+          variant: "outline",
+          size: "sm",
+          isDisabled: replayable === undefined,
+          onClick: Message.ClickedReplay(),
+          attrs: { id: REPLAY_BUTTON_ID },
+        }),
       ),
     ],
     h,
@@ -728,52 +713,40 @@ const replayView = (
         .attr("role", "group")
         .attr("aria-label", "Replay controls")
         .children(
-          UiButton.view(
-            {
-              label: "Previous",
-              icon: StepBack,
-              variant: "outline",
-              size: "sm",
-              isDisabled: replay.index === 0,
-              onClick: Message.SteppedReplay({ by: -1 }),
-            },
-            h,
-          ),
-          UiButton.view(
-            {
-              label: "Next",
-              icon: StepForward,
-              variant: "outline",
-              size: "sm",
-              isDisabled: replay.index >= last,
-              onClick: Message.SteppedReplay({ by: 1 }),
-            },
-            h,
-          ),
-          UiButton.view(
-            {
-              label: "Back to live",
-              variant: "ghost",
-              size: "sm",
-              onClick: Message.StoppedReplay(),
-            },
-            h,
-          ),
+          UiButton.view(h, {
+            label: "Previous",
+            icon: StepBack,
+            variant: "outline",
+            size: "sm",
+            isDisabled: replay.index === 0,
+            onClick: Message.SteppedReplay({ by: -1 }),
+          }),
+          UiButton.view(h, {
+            label: "Next",
+            icon: StepForward,
+            variant: "outline",
+            size: "sm",
+            isDisabled: replay.index >= last,
+            onClick: Message.SteppedReplay({ by: 1 }),
+          }),
+          UiButton.view(h, {
+            label: "Back to live",
+            variant: "ghost",
+            size: "sm",
+            onClick: Message.StoppedReplay(),
+          }),
         ),
-      UiStepper.view(
-        {
-          steps: replay.steps.map((step, index) => ({
-            id: String(index),
-            label: eventName(document, step.edgeId),
-            description: `→ ${stateNames(document, step.configuration)}`,
-          })),
-          currentStepId: String(replay.index),
-          orientation: "vertical",
-          ariaLabel: "Run steps",
-          onSelect: (id) => Message.SelectedReplayStep({ index: Number(id) }),
-        },
-        h,
-      ),
+      UiStepper.view(h, {
+        steps: replay.steps.map((step, index) => ({
+          id: String(index),
+          label: eventName(document, step.edgeId),
+          description: `→ ${stateNames(document, step.configuration)}`,
+        })),
+        currentStepId: String(replay.index),
+        orientation: "vertical",
+        ariaLabel: "Run steps",
+        onSelect: (id) => Message.SelectedReplayStep({ index: Number(id) }),
+      }),
     );
 };
 
@@ -872,56 +845,44 @@ const stateInspector = (
   return section(
     labelForKind(state.data.kind),
     [
-      UiField.input(
-        {
-          id: "statechart-state-name",
-          label: "Name",
-          value: state.data.name,
-          isDisabled: !editing,
-          onInput: (value) => Message.ChangedStateName({ value }),
-        },
-        h,
-      ),
-      UiField.select(
-        {
-          id: "statechart-state-kind",
-          label: "Kind",
-          value: state.data.kind,
-          isDisabled: !editing,
-          onChange: (value) => Message.ChangedStateKind({ value }),
-          options: (
-            ["atomic", "compound", "parallel", "final", "submachine", "initial"] as const
-          ).map((kind) => ({
-            value: kind,
-            label: labelForKind(kind),
-          })),
-        },
-        h,
-      ),
+      UiField.input(h, {
+        id: "statechart-state-name",
+        label: "Name",
+        value: state.data.name,
+        isDisabled: !editing,
+        onInput: (value) => Message.ChangedStateName({ value }),
+      }),
+      UiField.select(h, {
+        id: "statechart-state-kind",
+        label: "Kind",
+        value: state.data.kind,
+        isDisabled: !editing,
+        onChange: (value) => Message.ChangedStateKind({ value }),
+        options: (
+          ["atomic", "compound", "parallel", "final", "submachine", "initial"] as const
+        ).map((kind) => ({
+          value: kind,
+          label: labelForKind(kind),
+        })),
+      }),
       state.data.kind === "submachine"
-        ? UiField.select(
-            {
-              id: "statechart-submachine",
-              label: "Runs machine",
-              value: state.data.machineId ?? "",
-              isDisabled: !editing,
-              onChange: (value) => Message.ChangedSubmachine({ value }),
-              options: others.map((machine) => ({ value: machine.id, label: machine.name })),
-            },
-            h,
-          )
+        ? UiField.select(h, {
+            id: "statechart-submachine",
+            label: "Runs machine",
+            value: state.data.machineId ?? "",
+            isDisabled: !editing,
+            onChange: (value) => Message.ChangedSubmachine({ value }),
+            options: others.map((machine) => ({ value: machine.id, label: machine.name })),
+          })
         : "",
       state.data.kind === "submachine"
-        ? UiButton.view(
-            {
-              label: "Open submachine",
-              icon: ArrowUpRight,
-              variant: "outline",
-              size: "sm",
-              onClick: Message.ClickedOpenSubmachine({ stateId: state.id }),
-            },
-            h,
-          )
+        ? UiButton.view(h, {
+            label: "Open submachine",
+            icon: ArrowUpRight,
+            variant: "outline",
+            size: "sm",
+            onClick: Message.ClickedOpenSubmachine({ stateId: state.id }),
+          })
         : "",
       h.p
         .pipe(applySx(styles.muted))
@@ -932,15 +893,12 @@ const stateInspector = (
           `${derived.document.edges.filter((edge) => edge.target.nodeId === state.id).length} incoming.`,
         ),
       editing
-        ? UiButton.view(
-            {
-              label: "Delete state",
-              variant: "danger",
-              isFullWidth: true,
-              onClick: Message.ClickedDeleteSelection(),
-            },
-            h,
-          )
+        ? UiButton.view(h, {
+            label: "Delete state",
+            variant: "danger",
+            isFullWidth: true,
+            onClick: Message.ClickedDeleteSelection(),
+          })
         : "",
     ],
     h,
@@ -968,37 +926,28 @@ const transitionInspector = (
             ? `${source} → itself`
             : `${source} → ${target}`,
         ),
-      UiField.input(
-        {
-          id: "statechart-transition-event",
-          label: "Event",
-          value: edge.data.event,
-          isDisabled: !editing,
-          onInput: (value) => Message.ChangedTransitionEvent({ value }),
-        },
-        h,
-      ),
-      UiField.input(
-        {
-          id: "statechart-transition-guard",
-          label: "Guard",
-          value: edge.data.guard ?? "",
-          placeholder: "Optional condition",
-          isDisabled: !editing,
-          onInput: (value) => Message.ChangedTransitionGuard({ value }),
-        },
-        h,
-      ),
+      UiField.input(h, {
+        id: "statechart-transition-event",
+        label: "Event",
+        value: edge.data.event,
+        isDisabled: !editing,
+        onInput: (value) => Message.ChangedTransitionEvent({ value }),
+      }),
+      UiField.input(h, {
+        id: "statechart-transition-guard",
+        label: "Guard",
+        value: edge.data.guard ?? "",
+        placeholder: "Optional condition",
+        isDisabled: !editing,
+        onInput: (value) => Message.ChangedTransitionGuard({ value }),
+      }),
       editing
-        ? UiButton.view(
-            {
-              label: "Delete transition",
-              variant: "danger",
-              isFullWidth: true,
-              onClick: Message.ClickedDeleteSelection(),
-            },
-            h,
-          )
+        ? UiButton.view(h, {
+            label: "Delete transition",
+            variant: "danger",
+            isFullWidth: true,
+            onClick: Message.ClickedDeleteSelection(),
+          })
         : "",
     ],
     h,
@@ -1016,17 +965,14 @@ const noteInspector = (
   return section(
     "Note",
     [
-      UiField.textarea(
-        {
-          id: "statechart-note-text",
-          label: "Text",
-          value: note.data.text,
-          minRows: 4,
-          isDisabled: model.mode !== "Edit",
-          onInput: (value) => Message.ChangedNoteText({ value }),
-        },
-        h,
-      ),
+      UiField.textarea(h, {
+        id: "statechart-note-text",
+        label: "Text",
+        value: note.data.text,
+        minRows: 4,
+        isDisabled: model.mode !== "Edit",
+        onInput: (value) => Message.ChangedNoteText({ value }),
+      }),
       h.p
         .pipe(applySx(styles.muted))
         .children(
@@ -1042,15 +988,12 @@ const noteInspector = (
                 .join(", ")}.`,
         ),
       model.mode === "Edit"
-        ? UiButton.view(
-            {
-              label: "Delete note",
-              variant: "danger",
-              isFullWidth: true,
-              onClick: Message.ClickedDeleteSelection(),
-            },
-            h,
-          )
+        ? UiButton.view(h, {
+            label: "Delete note",
+            variant: "danger",
+            isFullWidth: true,
+            onClick: Message.ClickedDeleteSelection(),
+          })
         : "",
     ],
     h,
@@ -1116,7 +1059,7 @@ const paletteButton = (
       .children(
         h.span
           .pipe(applySx(styles.paletteIcon))
-          .children(UiIcon.view({ icon, size: 15, strokeWidth: 2.1 }, h)),
+          .children(UiIcon.view(h, { icon, size: 15, strokeWidth: 2.1 })),
         h.span.children(
           h.p.pipe(applySx(styles.paletteName)).children(label),
           h.p.pipe(applySx(styles.paletteDescription)).children(description),
@@ -1180,76 +1123,58 @@ const paletteView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
 
 const toolbarView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   h.div.pipe(applySx(styles.toolbar)).children(
-    UiButton.view(
-      {
-        icon: Undo2,
-        ariaLabel: "Undo",
-        variant: "ghost",
-        size: "icon",
-        isDisabled: !History.canUndo(model.history),
-        onClick: Message.ClickedUndo(),
-        attrs: { title: "Undo (⌘Z)" },
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        icon: Redo2,
-        ariaLabel: "Redo",
-        variant: "ghost",
-        size: "icon",
-        isDisabled: !History.canRedo(model.history),
-        onClick: Message.ClickedRedo(),
-        attrs: { title: "Redo (⌘⇧Z)" },
-      },
-      h,
-    ),
-    UiSegmentedControl.view(
-      {
-        value: model.mode,
-        ariaLabel: "Statechart mode",
-        options: [
-          { value: "Edit", label: "Edit" },
-          { value: "Simulate", label: "Simulate" },
-        ],
-        onChange: (mode) => Message.SelectedMode({ mode }),
-      },
-      h,
-    ),
-    UiSegmentedControl.view(
-      {
-        value: model.direction,
-        ariaLabel: "Layout direction",
-        options: [
-          { value: "Down", label: "Top-down" },
-          { value: "Right", label: "Left-right" },
-        ],
-        onChange: (direction) => Message.SelectedDirection({ direction }),
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        label: "Auto layout",
-        icon: LayoutGrid,
-        variant: "outline",
-        size: "sm",
-        isDisabled: model.mode !== "Edit",
-        onClick: Message.ClickedAutoLayout(),
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        label: "Reset",
-        icon: RotateCcw,
-        ariaLabel: "Reset example",
-        variant: "outline",
-        size: "sm",
-        onClick: Message.ClickedReset(),
-      },
-      h,
-    ),
+    UiButton.view(h, {
+      icon: Undo2,
+      ariaLabel: "Undo",
+      variant: "ghost",
+      size: "icon",
+      isDisabled: !History.canUndo(model.history),
+      onClick: Message.ClickedUndo(),
+      attrs: { title: "Undo (⌘Z)" },
+    }),
+    UiButton.view(h, {
+      icon: Redo2,
+      ariaLabel: "Redo",
+      variant: "ghost",
+      size: "icon",
+      isDisabled: !History.canRedo(model.history),
+      onClick: Message.ClickedRedo(),
+      attrs: { title: "Redo (⌘⇧Z)" },
+    }),
+    UiSegmentedControl.view(h, {
+      value: model.mode,
+      ariaLabel: "Statechart mode",
+      options: [
+        { value: "Edit", label: "Edit" },
+        { value: "Simulate", label: "Simulate" },
+      ],
+      onChange: (mode) => Message.SelectedMode({ mode }),
+    }),
+    UiSegmentedControl.view(h, {
+      value: model.direction,
+      ariaLabel: "Layout direction",
+      options: [
+        { value: "Down", label: "Top-down" },
+        { value: "Right", label: "Left-right" },
+      ],
+      onChange: (direction) => Message.SelectedDirection({ direction }),
+    }),
+    UiButton.view(h, {
+      label: "Auto layout",
+      icon: LayoutGrid,
+      variant: "outline",
+      size: "sm",
+      isDisabled: model.mode !== "Edit",
+      onClick: Message.ClickedAutoLayout(),
+    }),
+    UiButton.view(h, {
+      label: "Reset",
+      icon: RotateCcw,
+      ariaLabel: "Reset example",
+      variant: "outline",
+      size: "sm",
+      onClick: Message.ClickedReset(),
+    }),
   );
 
 export type ViewInputs = Readonly<{

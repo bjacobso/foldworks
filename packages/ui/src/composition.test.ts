@@ -14,20 +14,17 @@ const styles = stylex.create({
 describe("composition contract", () => {
   it("orders root sx overrides and supports root slot attributes", () => {
     const html = render((h) =>
-      Card.view(
-        {
-          title: "Review",
-          children: ["Content"],
-          sx: styles.root,
-          slotProps: {
-            root: {
-              attrs: { "data-composition-root": "card" },
-              sx: styles.rootSlot,
-            },
+      Card.view(h, {
+        title: "Review",
+        children: ["Content"],
+        sx: styles.root,
+        slotProps: {
+          root: {
+            attrs: { "data-composition-root": "card" },
+            sx: styles.rootSlot,
           },
         },
-        h,
-      ),
+      }),
     );
 
     expect(attr(html, "section", "class")).toContain("root rootSlot");
@@ -36,19 +33,16 @@ describe("composition contract", () => {
 
   it("styles and augments named internal slots", () => {
     const html = render((h) =>
-      Card.view(
-        {
-          title: "Review",
-          children: ["Content"],
-          slotProps: {
-            content: {
-              attrs: { "data-composition-slot": "content" },
-              sx: styles.internalSlot,
-            },
+      Card.view(h, {
+        title: "Review",
+        children: ["Content"],
+        slotProps: {
+          content: {
+            attrs: { "data-composition-slot": "content" },
+            sx: styles.internalSlot,
           },
         },
-        h,
-      ),
+      }),
     );
 
     expect(attr(html, '[data-composition-slot="content"]', "class")).toContain("internalSlot");
@@ -56,35 +50,29 @@ describe("composition contract", () => {
 
   it("uses the same slot shape for behavioral and form components", () => {
     const button = render((h) =>
-      Button.view(
-        {
-          label: "Continue",
-          icon: Circle,
-          slotProps: {
-            startIcon: { attrs: { "data-composition-slot": "start-icon" } },
-            label: {
-              attrs: { "data-composition-slot": "label" },
-              sx: styles.internalSlot,
-            },
+      Button.view(h, {
+        label: "Continue",
+        icon: Circle,
+        slotProps: {
+          startIcon: { attrs: { "data-composition-slot": "start-icon" } },
+          label: {
+            attrs: { "data-composition-slot": "label" },
+            sx: styles.internalSlot,
           },
         },
-        h,
-      ),
+      }),
     );
     const field = render((h) =>
-      Field.input(
-        {
-          id: "name",
-          label: "Name",
-          slotProps: {
-            control: {
-              attrs: { "data-composition-slot": "control" },
-              sx: styles.internalSlot,
-            },
+      Field.input(h, {
+        id: "name",
+        label: "Name",
+        slotProps: {
+          control: {
+            attrs: { "data-composition-slot": "control" },
+            sx: styles.internalSlot,
           },
         },
-        h,
-      ),
+      }),
     );
 
     expect(attr(button, '[data-composition-slot="start-icon"]', "data-composition-slot")).toBe(
@@ -96,14 +84,11 @@ describe("composition contract", () => {
 
   it("renders a button-styled label around file inputs", () => {
     const upload = render((h) =>
-      Button.view(
-        {
-          as: "label",
-          label: "Upload schema",
-          children: [h.input.attr("type", "file").attr("aria-label", "Schema file")],
-        },
-        h,
-      ),
+      Button.view(h, {
+        as: "label",
+        label: "Upload schema",
+        children: [h.input.attr("type", "file").attr("aria-label", "Schema file")],
+      }),
     );
 
     expect(find(upload, "label")).toBeDefined();

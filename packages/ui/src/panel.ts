@@ -21,8 +21,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> =>
   h.section
     .pipe(applyRoot(config, panelStyles.root))

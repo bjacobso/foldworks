@@ -67,11 +67,11 @@ const variantStyle = (type: string | undefined) => {
 };
 
 const defaultToastView = <Message>(
+  h: Html.H<Message>,
   toast: ToastItem,
   parts: Parts,
   slotProps: Readonly<Partial<Record<Slot, SlotProps<Message>>>> | undefined,
   dismissLabel: string,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   parts
     .root({ element: h.div, toast })
@@ -113,8 +113,8 @@ const defaultToastView = <Message>(
 
 /** Styled toast provider & viewport backed by `effect/ui/kit`'s headless `ToastProvider`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, Exclude<R, Component.Shared<"ToastProvider">>> => {
   const position = config.position ?? "BottomRight";
   const dismissLabel = config.dismissLabel ?? "Dismiss";
@@ -157,7 +157,7 @@ export const view = <Message, R = never>(
         viewport.children(
           ...parts.toasts.map((toast) =>
             config.renderToast === undefined
-              ? defaultToastView(toast, parts, config.slotProps, dismissLabel, h)
+              ? defaultToastView(h, toast, parts, config.slotProps, dismissLabel)
               : config.renderToast(toast, parts, h),
           ),
         ),

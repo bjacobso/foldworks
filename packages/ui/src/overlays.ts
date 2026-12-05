@@ -28,8 +28,8 @@ type DialogConfig<Message> = StyledConfig<Message> &
   }>;
 
 const dialogView = <Message>(
-  config: DialogConfig<Message>,
   h: Html.H<Message>,
+  config: DialogConfig<Message>,
   kind: "dialog" | "alertdialog" = "dialog",
   placement: "center" | "sheet" | "drawer" = "center",
 ): View.Content<Message> => {
@@ -93,22 +93,22 @@ const dialogView = <Message>(
 
 /** @deprecated Use Stateful.Dialog for modal focus management and cleanup. */
 const dialog = <Message>(
-  config: DialogConfig<Message>,
   h: Html.H<Message>,
-): View.Content<Message> => dialogView(config, h);
+  config: DialogConfig<Message>,
+): View.Content<Message> => dialogView(h, config);
 
 const alertDialog = <Message>(
-  config: DialogConfig<Message>,
   h: Html.H<Message>,
-): View.Content<Message> => dialogView(config, h, "alertdialog");
+  config: DialogConfig<Message>,
+): View.Content<Message> => dialogView(h, config, "alertdialog");
 
-const sheet = <Message>(config: DialogConfig<Message>, h: Html.H<Message>): View.Content<Message> =>
-  dialogView(config, h, "dialog", "sheet");
+const sheet = <Message>(h: Html.H<Message>, config: DialogConfig<Message>): View.Content<Message> =>
+  dialogView(h, config, "dialog", "sheet");
 
 const drawer = <Message>(
-  config: DialogConfig<Message>,
   h: Html.H<Message>,
-): View.Content<Message> => dialogView(config, h, "dialog", "drawer");
+  config: DialogConfig<Message>,
+): View.Content<Message> => dialogView(h, config, "dialog", "drawer");
 
 type FloatingConfig<Message> = StyledConfig<Message> &
   Readonly<{
@@ -121,8 +121,8 @@ type FloatingConfig<Message> = StyledConfig<Message> &
   }>;
 
 const popover = <Message>(
-  config: FloatingConfig<Message>,
   h: Html.H<Message>,
+  config: FloatingConfig<Message>,
 ): View.Content<Message> => {
   let panel = h.div
     .pipe(applySx(styles.floating))
@@ -145,8 +145,8 @@ const popover = <Message>(
 };
 
 const hoverCard = <Message>(
-  config: FloatingConfig<Message>,
   h: Html.H<Message>,
+  config: FloatingConfig<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config))
@@ -228,8 +228,8 @@ const placementStyles = {
 } as const;
 
 const statelessTooltip = <Message>(
-  config: StatelessTooltipConfig<Message>,
   h: Html.H<Message>,
+  config: StatelessTooltipConfig<Message>,
 ): View.Content<Message> => {
   const applyTrigger: ElementModifier<Message> = (builder) => {
     const styled = applySlot(
@@ -273,10 +273,10 @@ const statelessTooltip = <Message>(
 };
 
 const tooltip = <Message>(
-  config: TooltipConfig<Message>,
   h: Html.H<Message>,
+  config: TooltipConfig<Message>,
 ): View.Content<Message> => {
-  if (config.mode === "stateless") return statelessTooltip(config, h);
+  if (config.mode === "stateless") return statelessTooltip(h, config);
   let root = h.span.pipe(applyStyled(config));
   if (config.onOpenChange !== undefined) {
     root = root

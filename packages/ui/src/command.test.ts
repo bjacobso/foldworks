@@ -37,17 +37,14 @@ const makeHost = (options?: { readonly loop?: boolean }) =>
       }),
     view: (h, model) =>
       h.div(
-        Command.view(
-          {
-            items,
-            query: model.query,
-            ariaLabel: "Commands",
-            ...(options?.loop === undefined ? {} : { loop: options.loop }),
-            onSearchChange: (query) => Msg.SearchChanged({ query }),
-            onSelect: (value) => Msg.Selected({ value }),
-          },
-          h,
-        ),
+        Command.view(h, {
+          items,
+          query: model.query,
+          ariaLabel: "Commands",
+          ...(options?.loop === undefined ? {} : { loop: options.loop }),
+          onSearchChange: (query) => Msg.SearchChanged({ query }),
+          onSelect: (value) => Msg.Selected({ value }),
+        }),
         h.span.attr("data-testid", "selected").children(model.selected ?? ""),
       ),
   });

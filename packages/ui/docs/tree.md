@@ -22,15 +22,12 @@ const nodes: ReadonlyArray<Tree.Node> = [
 
 const tree = Tree.init({ id: "file-tree", expandedIds: ["src"], selectedId: "main" });
 
-Tree.view(
-  {
-    model: tree,
-    nodes,
-    label: "Files",
-    toParentMessage: (message) => Message.Tree({ message }),
-  },
-  h,
-);
+Tree.view(h, {
+  model: tree,
+  nodes,
+  label: "Files",
+  toParentMessage: (message) => Message.Tree({ message }),
+});
 ```
 
 Include `Tree.Model` in the parent schema and `Tree.Message` in its message union.

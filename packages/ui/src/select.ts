@@ -19,25 +19,22 @@ export type ControlConfig<Message> = StyledConfig<Message> &
   }>;
 
 export const control = <Message>(
-  config: ControlConfig<Message>,
   h: Html.H<Message>,
+  config: ControlConfig<Message>,
 ): View.Content<Message> => {
   if (config.presentation === "value") {
     const value = ReadOnlyValue.optionLabel(config.value, config.options);
-    return ReadOnlyValue.view(
-      {
-        ...(config.attrs === undefined ? {} : { attrs: config.attrs }),
-        ...(config.class === undefined ? {} : { class: config.class }),
-        ...(config.modify === undefined ? {} : { modify: config.modify }),
-        ...(config.sx === undefined ? {} : { sx: config.sx }),
-        ...(config.slotProps?.root === undefined
-          ? {}
-          : { slotProps: { root: config.slotProps.root } }),
-        ...(value === undefined ? {} : { value }),
-        ariaLabel: config.ariaLabel,
-      },
-      h,
-    );
+    return ReadOnlyValue.view(h, {
+      ...(config.attrs === undefined ? {} : { attrs: config.attrs }),
+      ...(config.class === undefined ? {} : { class: config.class }),
+      ...(config.modify === undefined ? {} : { modify: config.modify }),
+      ...(config.sx === undefined ? {} : { sx: config.sx }),
+      ...(config.slotProps?.root === undefined
+        ? {}
+        : { slotProps: { root: config.slotProps.root } }),
+      ...(value === undefined ? {} : { value }),
+      ariaLabel: config.ariaLabel,
+    });
   }
   let select = h.select
     .pipe(applyRoot(config, fieldStyles.control, fieldStyles.selectControl))
@@ -73,8 +70,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
 
 /** @deprecated Use Stateful.Select for custom dropdowns, or control for a native select. */
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const selected = config.options.find((option) => option.value === config.value);
   return h.div.pipe(applyRoot(config)).children(

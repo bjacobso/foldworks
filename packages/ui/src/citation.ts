@@ -29,33 +29,30 @@ export type ViewConfig<Message, R = never> = StyledConfig<Message> &
 
 /** Citation marker with a hover/focus preview backed by `Stateful.Tooltip`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> => {
   const { ariaLabel, label, preview, variant, onActivate, ...rest } = config;
-  return Tooltip.view(
-    {
-      ...rest,
-      describesTrigger: true,
-      trigger: [String(label)],
-      label: preview,
-      renderTrigger: (triggerPart, children, h) =>
-        triggerPart(h.button)
-          .attr("type", "button")
-          .attr("aria-label", ariaLabel ?? `Open citation ${label}`)
-          .attr("data-citation", String(label))
-          .on("click", onActivate)
-          .pipe(
-            applySlot(
-              config.slotProps?.trigger,
-              citationStyles.marker,
-              variant === "chip" ? citationStyles.chip : citationStyles.superscript,
-            ),
-          )
-          .children(...children),
-    },
-    h,
-  );
+  return Tooltip.view(h, {
+    ...rest,
+    describesTrigger: true,
+    trigger: [String(label)],
+    label: preview,
+    renderTrigger: (triggerPart, children, h) =>
+      triggerPart(h.button)
+        .attr("type", "button")
+        .attr("aria-label", ariaLabel ?? `Open citation ${label}`)
+        .attr("data-citation", String(label))
+        .on("click", onActivate)
+        .pipe(
+          applySlot(
+            config.slotProps?.trigger,
+            citationStyles.marker,
+            variant === "chip" ? citationStyles.chip : citationStyles.superscript,
+          ),
+        )
+        .children(...children),
+  });
 };
 
 export type PopoverConfig<Message, R = never> = StyledConfig<Message> &
@@ -76,39 +73,36 @@ export type PopoverConfig<Message, R = never> = StyledConfig<Message> &
 
 /** Interactive preview backed by `Stateful.Popover`; activation is a separate source button. */
 export const popoverView = <Message, R = never>(
-  config: PopoverConfig<Message, R>,
   h: Html.H<Message>,
+  config: PopoverConfig<Message, R>,
 ): View.Content<Message, R> => {
   const { label, preview, ariaLabel, variant, onActivate, activateLabel, ...rest } = config;
-  return Popover.view(
-    {
-      ...rest,
-      trigger: [String(label)],
-      ariaLabel: ariaLabel ?? `Citation ${label}`,
-      slotProps: {
-        ...config.slotProps,
-        trigger: {
-          ...config.slotProps?.trigger,
-          attrs: {
-            "data-citation": String(label),
-            ...config.slotProps?.trigger?.attrs,
-          },
-          sx: [
-            citationStyles.marker,
-            variant === "chip" ? citationStyles.chip : citationStyles.superscript,
-            config.slotProps?.trigger?.sx,
-          ],
+  return Popover.view(h, {
+    ...rest,
+    trigger: [String(label)],
+    ariaLabel: ariaLabel ?? `Citation ${label}`,
+    slotProps: {
+      ...config.slotProps,
+      trigger: {
+        ...config.slotProps?.trigger,
+        attrs: {
+          "data-citation": String(label),
+          ...config.slotProps?.trigger?.attrs,
         },
+        sx: [
+          citationStyles.marker,
+          variant === "chip" ? citationStyles.chip : citationStyles.superscript,
+          config.slotProps?.trigger?.sx,
+        ],
       },
-      content: [
-        ...preview,
-        h.button
-          .attr("type", "button")
-          .on("click", onActivate)
-          .pipe(applySx(citationStyles.marker))
-          .children(activateLabel ?? "Open source"),
-      ],
     },
-    h,
-  );
+    content: [
+      ...preview,
+      h.button
+        .attr("type", "button")
+        .on("click", onActivate)
+        .pipe(applySx(citationStyles.marker))
+        .children(activateLabel ?? "Open source"),
+    ],
+  });
 };

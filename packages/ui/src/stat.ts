@@ -77,9 +77,9 @@ const trendTones = { up: "success", down: "danger", flat: "neutral" } as const s
 >;
 
 const deltaView = <Message>(
+  h: Html.H<Message>,
   delta: Delta,
   config: ViewConfig<Message>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const tone = delta.tone ?? trendTones[delta.trend];
   return h.span
@@ -91,7 +91,7 @@ const deltaView = <Message>(
       ),
     )
     .children(
-      Icon.view({ icon: trendIcons[delta.trend], size: 12, strokeWidth: 2.25 }, h),
+      Icon.view(h, { icon: trendIcons[delta.trend], size: 12, strokeWidth: 2.25 }),
       h.span
         .pipe(applySx(contentStyles.visuallyHidden))
         .children(`${delta.trendLabel ?? trendLabels[delta.trend]} `),
@@ -103,8 +103,8 @@ const deltaView = <Message>(
 };
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const tone = config.tone ?? "neutral";
   const isTile = (config.variant ?? "tile") === "tile";
@@ -136,7 +136,7 @@ export const view = <Message>(
               ),
             )
             .children(config.value),
-          ...(config.delta === undefined ? [] : [deltaView(config.delta, config, h)]),
+          ...(config.delta === undefined ? [] : [deltaView(h, config.delta, config)]),
         ),
       ...(config.description === undefined
         ? []

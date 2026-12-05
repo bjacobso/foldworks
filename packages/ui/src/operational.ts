@@ -51,37 +51,34 @@ export type ExplanationNode = Readonly<{
 }>;
 
 const explanation = <Message>(
-  nodes: ReadonlyArray<ExplanationNode>,
   h: Html.H<Message>,
+  nodes: ReadonlyArray<ExplanationNode>,
 ): View.Content<Message> =>
   h.ul.pipe(applySx(styles.list)).children(
     ...nodes.map((node) =>
       h.li.children(
         h.div.pipe(applySx(styles.row)).children(
-          Badge.view(
-            {
-              label:
-                node.outcome === "passed"
-                  ? "✓ Passed"
-                  : node.outcome === "failed"
-                    ? "× Failed"
-                    : "? Unknown",
-              tone:
-                node.outcome === "passed"
-                  ? "success"
-                  : node.outcome === "failed"
-                    ? "danger"
-                    : "neutral",
-            },
-            h,
-          ),
+          Badge.view(h, {
+            label:
+              node.outcome === "passed"
+                ? "✓ Passed"
+                : node.outcome === "failed"
+                  ? "× Failed"
+                  : "? Unknown",
+            tone:
+              node.outcome === "passed"
+                ? "success"
+                : node.outcome === "failed"
+                  ? "danger"
+                  : "neutral",
+          }),
           h.span.pipe(applySx(styles.label)).children(node.label),
         ),
         ...(node.detail === undefined
           ? []
           : [h.p.pipe(applySx(styles.muted)).children(node.detail)]),
         ...(node.children?.length
-          ? [h.div.pipe(applySx(styles.branch)).children(explanation(node.children, h))]
+          ? [h.div.pipe(applySx(styles.branch)).children(explanation(h, node.children))]
           : []),
       ),
     ),
@@ -89,14 +86,15 @@ const explanation = <Message>(
 
 export const ExplanationTree = {
   view: <Message>(
-    config: Readonly<{ label: string; nodes: ReadonlyArray<ExplanationNode> }>,
     h: Html.H<Message>,
+    config: Readonly<{ label: string; nodes: ReadonlyArray<ExplanationNode> }>,
   ): View.Content<Message> =>
-    h.section.attr("aria-label", config.label).children(explanation(config.nodes, h)),
+    h.section.attr("aria-label", config.label).children(explanation(h, config.nodes)),
 };
 
 export const ValueInspector = {
   view: <Message>(
+    h: Html.H<Message>,
     config: Readonly<{
       label: string;
       value: string;
@@ -105,7 +103,6 @@ export const ValueInspector = {
       context?: string;
       children?: ReadonlyArray<View.Input<Message>>;
     }>,
-    h: Html.H<Message>,
   ): View.Content<Message> =>
     h.section
       .pipe(applySx(styles.stack))
@@ -113,14 +110,11 @@ export const ValueInspector = {
       .children(
         h.div.pipe(applySx(styles.row)).children(
           h.h3.pipe(applySx(styles.title)).children(config.label),
-          Badge.view({ label: config.origin }, h),
-          Badge.view(
-            {
-              label: config.freshness,
-              tone: config.freshness === "Current" ? "success" : "warning",
-            },
-            h,
-          ),
+          Badge.view(h, { label: config.origin }),
+          Badge.view(h, {
+            label: config.freshness,
+            tone: config.freshness === "Current" ? "success" : "warning",
+          }),
         ),
         h.p.pipe(applySx(styles.value)).children(config.value),
         ...(config.context === undefined
@@ -139,6 +133,7 @@ export type Consequence = Readonly<{
 
 export const ChangeSetPreview = {
   view: <Message>(
+    h: Html.H<Message>,
     config: Readonly<{
       label: string;
       basis: string;
@@ -151,7 +146,6 @@ export const ChangeSetPreview = {
       notices?: ReadonlyArray<string>;
       actions?: ReadonlyArray<View.Input<Message>>;
     }>,
-    h: Html.H<Message>,
   ): View.Content<Message> =>
     h.section
       .pipe(applySx(styles.stack))
@@ -190,18 +184,15 @@ export const ChangeSetPreview = {
                 ...config.consequences.map((item) =>
                   h.li.children(
                     h.div.pipe(applySx(styles.row)).children(
-                      Badge.view(
-                        {
-                          label:
-                            item.kind === "added"
-                              ? "+ Added"
-                              : item.kind === "removed"
-                                ? "− Removed"
-                                : "~ Changed",
-                          tone: item.kind === "added" ? "info" : "neutral",
-                        },
-                        h,
-                      ),
+                      Badge.view(h, {
+                        label:
+                          item.kind === "added"
+                            ? "+ Added"
+                            : item.kind === "removed"
+                              ? "− Removed"
+                              : "~ Changed",
+                        tone: item.kind === "added" ? "info" : "neutral",
+                      }),
                       h.span.pipe(applySx(styles.label)).children(item.label),
                     ),
                     ...(item.detail === undefined
@@ -229,13 +220,13 @@ export type TimelineEntry = Readonly<{
 
 export const TransactionTimeline = {
   view: <Message>(
+    h: Html.H<Message>,
     config: Readonly<{
       label: string;
       entries: ReadonlyArray<TimelineEntry>;
       emptyText?: string;
       renderBody?: (entry: TimelineEntry) => View.Input<Message> | undefined;
     }>,
-    h: Html.H<Message>,
   ): View.Content<Message> =>
     h.section
       .pipe(applySx(styles.stack))

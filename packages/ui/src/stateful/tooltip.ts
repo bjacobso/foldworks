@@ -53,8 +53,8 @@ export type ViewConfig<Message, R = never> = StyledConfig<Message> &
 
 /** Styled tooltip backed by `effect/ui/kit`'s headless `Tooltip`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> => {
   const position = Layer.anchor({ side: "top", align: "center", sideOffset: 6, ...config.anchor });
   return KitTooltip(h, {

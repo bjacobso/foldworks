@@ -34,29 +34,26 @@ const makeTabsHost = (options?: {
         Selected: ({ value }) => $.evolve({ value }),
       }),
     view: (h, model) =>
-      Tabs.view<typeof TabsMsg.Type, TabValue>(
-        {
-          ariaLabel: "Account views",
-          value: model.value,
-          ...(options?.orientation === undefined ? {} : { orientation: options.orientation }),
-          ...(options?.activateOnFocus === undefined
-            ? {}
-            : { activateOnFocus: options.activateOnFocus }),
-          ...(options?.slotProps === undefined ? {} : { slotProps: options.slotProps }),
-          tabs: [
-            { value: "overview", label: "Overview", content: ["Overview content"] },
-            {
-              value: "restricted",
-              label: "Restricted",
-              content: ["Restricted content"],
-              isDisabled: true,
-            },
-            { value: "activity", label: "Activity", content: ["Activity content"] },
-          ],
-          onSelect: (value) => TabsMsg.Selected({ value }),
-        },
-        h,
-      ),
+      Tabs.view<typeof TabsMsg.Type, TabValue>(h, {
+        ariaLabel: "Account views",
+        value: model.value,
+        ...(options?.orientation === undefined ? {} : { orientation: options.orientation }),
+        ...(options?.activateOnFocus === undefined
+          ? {}
+          : { activateOnFocus: options.activateOnFocus }),
+        ...(options?.slotProps === undefined ? {} : { slotProps: options.slotProps }),
+        tabs: [
+          { value: "overview", label: "Overview", content: ["Overview content"] },
+          {
+            value: "restricted",
+            label: "Restricted",
+            content: ["Restricted content"],
+            isDisabled: true,
+          },
+          { value: "activity", label: "Activity", content: ["Activity content"] },
+        ],
+        onSelect: (value) => TabsMsg.Selected({ value }),
+      }),
   });
 
 describe("styled stateful tabs", () => {
@@ -140,19 +137,16 @@ describe("styled stateful dialog", () => {
         init: () => ({ open: true }),
         update: ($) => $.evolve({ open: false }),
         view: (h, model) =>
-          Dialog.view(
-            {
-              open: model.open,
-              title: "Composable dialog",
-              content: () => ["Content"],
-              slotProps: {
-                panel: { attrs: { "data-composition-slot": "panel" } },
-                title: { attrs: { "data-composition-slot": "title" } },
-              },
-              onClose: () => DialogMsg.Closed(),
+          Dialog.view(h, {
+            open: model.open,
+            title: "Composable dialog",
+            content: () => ["Content"],
+            slotProps: {
+              panel: { attrs: { "data-composition-slot": "panel" } },
+              title: { attrs: { "data-composition-slot": "title" } },
             },
-            h,
-          ),
+            onClose: () => DialogMsg.Closed(),
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -170,17 +164,14 @@ describe("styled stateful dialog", () => {
         init: () => ({ open: true }),
         update: ($) => $.evolve({ open: false }),
         view: (h, model) =>
-          Dialog.view(
-            {
-              open: model.open,
-              title: "Edit profile",
-              description: "Update your display name.",
-              content: ({ initialFocus }, h) => [initialFocus(h.input).attr("aria-label", "Name")],
-              footer: ({ close }, h) => [close(h.button).children("Cancel")],
-              onClose: () => DialogMsg.Closed(),
-            },
-            h,
-          ),
+          Dialog.view(h, {
+            open: model.open,
+            title: "Edit profile",
+            description: "Update your display name.",
+            content: ({ initialFocus }, h) => [initialFocus(h.input).attr("aria-label", "Name")],
+            footer: ({ close }, h) => [close(h.button).children("Cancel")],
+            onClose: () => DialogMsg.Closed(),
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -203,20 +194,17 @@ describe("styled stateful dialog", () => {
         init: () => ({ open: true }),
         update: ($) => $.evolve({ open: false }),
         view: (h, model) =>
-          Dialog.view(
-            {
-              open: model.open,
-              title: [h.span("Edit schema")],
-              size: "md",
-              dividers: true,
-              headerActions: ({ close }, h) => [
-                close(h.button).attr("aria-label", "Close editor").children("×"),
-              ],
-              content: () => ["Editor"],
-              onClose: () => DialogMsg.Closed(),
-            },
-            h,
-          ),
+          Dialog.view(h, {
+            open: model.open,
+            title: [h.span("Edit schema")],
+            size: "md",
+            dividers: true,
+            headerActions: ({ close }, h) => [
+              close(h.button).attr("aria-label", "Close editor").children("×"),
+            ],
+            content: () => ["Editor"],
+            onClose: () => DialogMsg.Closed(),
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -247,23 +235,20 @@ describe("styled stateful tooltip", () => {
             Closed: () => $.evolve({ open: false }),
           }),
         view: (h, model) =>
-          Tooltip.view(
-            {
-              open: model.open,
-              delay: 0,
-              describesTrigger: true,
-              trigger: ["Schema help"],
-              label: [h.strong("Choose a valid schema")],
-              renderTrigger: (triggerPart, children, h) =>
-                triggerPart(h.a)
-                  .attr("href", "#help")
-                  .attr("data-testid", "help-trigger")
-                  .children(...children),
-              onOpen: () => TooltipMsg.Opened(),
-              onClose: () => TooltipMsg.Closed(),
-            },
-            h,
-          ),
+          Tooltip.view(h, {
+            open: model.open,
+            delay: 0,
+            describesTrigger: true,
+            trigger: ["Schema help"],
+            label: [h.strong("Choose a valid schema")],
+            renderTrigger: (triggerPart, children, h) =>
+              triggerPart(h.a)
+                .attr("href", "#help")
+                .attr("data-testid", "help-trigger")
+                .children(...children),
+            onOpen: () => TooltipMsg.Opened(),
+            onClose: () => TooltipMsg.Closed(),
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -291,17 +276,14 @@ describe("styled stateful select", () => {
         init: () => ({ open: false }),
         update: ($) => $.model,
         view: (h, model) =>
-          Select.view(
-            {
-              open: model.open,
-              options,
-              value: "people",
-              ariaLabel: "Department",
-              name: "department",
-              isDisabled: true,
-            },
-            h,
-          ),
+          Select.view(h, {
+            open: model.open,
+            options,
+            value: "people",
+            ariaLabel: "Department",
+            name: "department",
+            isDisabled: true,
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});

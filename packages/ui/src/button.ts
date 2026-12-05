@@ -1,5 +1,6 @@
 import * as Keyboard from "@foldworks/keyboard";
 import type { LucideIconData } from "@lucide/icons";
+import * as stylex from "@stylexjs/stylex";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Button } from "effect/ui/kit";
@@ -17,8 +18,9 @@ import { buttonStyles } from "./styles";
 /** `link` looks like inline link text but keeps button semantics and `onClick`. */
 export type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "link";
 export type Size = "xs" | "sm" | "md" | "lg" | "icon";
+export type Type = "button" | "submit" | "reset";
 
-export type Slot = "root" | "startIcon" | "label" | "endIcon";
+export type Slot = "root" | "startIcon" | "spinner" | "label" | "endIcon";
 export type Element = "button" | "label";
 
 export type ViewConfig<Message> = StyledConfig<Message> &
@@ -35,6 +37,10 @@ export type ViewConfig<Message> = StyledConfig<Message> &
     onClick?: Message;
     variant?: Variant;
     size?: Size;
+    /** Native `<button type="...">` attribute. Defaults to `"button"`. */
+    type?: Type;
+    /** Shows a spinner, sets `aria-busy` and `data-busy`, and disables presses while work runs. */
+    busy?: boolean;
     isDisabled?: boolean;
     isFullWidth?: boolean;
     ariaLabel?: string;
@@ -79,46 +85,50 @@ const sizeStyle = (size: Size) => {
 const iconSize = (size: Size): number => (size === "xs" ? 12 : size === "sm" ? 14 : 16);
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   if (config.command) {
     const { definition, platform, toMessage } = config.command;
     const { command: _command, ...rest } = config;
-    return view(
-      {
-        ...rest,
-        label: definition.label,
-        isDisabled: definition.isDisabled ?? false,
-        onClick: toMessage(definition.id),
-        attrs: {
-          ...config.attrs,
-          "aria-keyshortcuts": Keyboard.aria(definition.shortcut, platform),
-          title: `${definition.label} (${Keyboard.display(definition.shortcut, platform)})`,
-        },
+    return view(h, {
+      ...rest,
+      label: definition.label,
+      isDisabled: definition.isDisabled ?? false,
+      onClick: toMessage(definition.id),
+      attrs: {
+        ...config.attrs,
+        "aria-keyshortcuts": Keyboard.aria(definition.shortcut, platform),
+        title: `${definition.label} (${Keyboard.display(definition.shortcut, platform)})`,
       },
-      h,
-    );
+    });
   }
   const variant = config.variant ?? "primary";
   const size = config.size ?? "md";
+  const isBusy = config.busy === true;
+  const isDisabled = config.isDisabled === true || isBusy;
   const rootModifier = applyRoot(
     config,
+    stylex.defaultMarker(),
     buttonStyles.base,
     variantStyle(variant),
     sizeStyle(size),
     variant === "link" && buttonStyles.linkShape,
     config.isFullWidth === true && buttonStyles.fullWidth,
-    config.isDisabled === true && buttonStyles.disabled,
+    isDisabled && buttonStyles.disabled,
+    isBusy && buttonStyles.busy,
   );
   const children: ReadonlyArray<View.Input<Message>> = [
     ...(config.icon === undefined
       ? []
       : [
           h.span
-            .pipe(applySlot(config.slotProps?.startIcon))
-            .children(Icon.view({ icon: config.icon, size: iconSize(size) }, h)),
+            .pipe(applySlot(config.slotProps?.startIcon, buttonStyles.idle))
+            .children(Icon.view(h, { icon: config.icon, size: iconSize(size) })),
         ]),
+    h.span
+      .attr("aria-hidden", "true")
+      .pipe(applySlot(config.slotProps?.spinner, buttonStyles.busySpinner)),
     ...(config.label === undefined
       ? []
       : [h.span.pipe(applySlot(config.slotProps?.label)).children(config.label)]),
@@ -127,17 +137,20 @@ export const view = <Message>(
       : [
           h.span
             .pipe(applySlot(config.slotProps?.endIcon))
-            .children(Icon.view({ icon: config.trailingIcon, size: iconSize(size) }, h)),
+            .children(Icon.view(h, { icon: config.trailingIcon, size: iconSize(size) })),
         ]),
     ...(config.children ?? []),
   ];
 
   if (config.as === "label") {
     let label = h.label.pipe(rootModifier);
-    if (config.isDisabled === true) {
+    if (isDisabled) {
       label = label.attr("aria-disabled", "true").attr("data-disabled", "");
     } else if (config.onClick !== undefined) {
       label = label.on("click", config.onClick);
+    }
+    if (isBusy) {
+      label = label.attr("aria-busy", "true").attr("data-busy", "");
     }
     if (config.ariaLabel !== undefined) {
       label = label.attr("aria-label", config.ariaLabel);
@@ -145,10 +158,17 @@ export const view = <Message>(
     return label.children(...children);
   }
 
+  const buttonProps = {
+    ...(isDisabled ? { disabled: true } : config.isDisabled === false ? { disabled: false } : {}),
+    ...(config.type === undefined ? {} : { type: config.type }),
+  };
   let button = Button(h, {
-    ...(config.isDisabled === undefined ? {} : { props: { disabled: config.isDisabled } }),
+    ...(Object.keys(buttonProps).length === 0 ? {} : { props: buttonProps }),
     ...(config.onClick === undefined ? {} : { onPress: config.onClick }),
   }).pipe(rootModifier);
+  if (isBusy) {
+    button = button.attr("aria-busy", "true").attr("data-busy", "");
+  }
   if (config.ariaLabel !== undefined) {
     button = button.attr("aria-label", config.ariaLabel);
   }
@@ -158,7 +178,7 @@ export const view = <Message>(
 export type IconSize = "xs" | "sm" | "md" | "lg";
 
 export type IconViewConfig<Message> = StyledConfig<Message> &
-  WithSlotProps<Message, "root" | "startIcon"> &
+  WithSlotProps<Message, "root" | "startIcon" | "spinner"> &
   Readonly<{
     icon: LucideIconData;
     /** Required accessible name, such as "Previous page" or "Zoom in". */
@@ -167,6 +187,8 @@ export type IconViewConfig<Message> = StyledConfig<Message> &
     /** Defaults to `ghost`, the usual treatment for toolbar tools. */
     variant?: Exclude<Variant, "link">;
     size?: IconSize;
+    type?: Type;
+    busy?: boolean;
     isDisabled?: boolean;
   }>;
 
@@ -185,25 +207,24 @@ const iconShape = (size: IconSize) => {
 
 /** A square, icon-only button for tools such as ‹ › − +. The label becomes its accessible name. */
 export const icon = <Message>(
-  config: IconViewConfig<Message>,
   h: Html.H<Message>,
+  config: IconViewConfig<Message>,
 ): View.Content<Message> => {
   if (config.label.trim() === "") throw new Error("Button.icon requires a non-empty label.");
   const size = config.size ?? "md";
-  return view(
-    {
-      icon: config.icon,
-      ariaLabel: config.label,
-      variant: config.variant ?? "ghost",
-      size,
-      ...(config.onClick === undefined ? {} : { onClick: config.onClick }),
-      ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
-      ...(config.attrs === undefined ? {} : { attrs: config.attrs }),
-      ...(config.class === undefined ? {} : { class: config.class }),
-      ...(config.modify === undefined ? {} : { modify: config.modify }),
-      ...(config.slotProps === undefined ? {} : { slotProps: config.slotProps }),
-      sx: [iconShape(size), config.sx],
-    },
-    h,
-  );
+  return view(h, {
+    icon: config.icon,
+    ariaLabel: config.label,
+    variant: config.variant ?? "ghost",
+    size,
+    ...(config.onClick === undefined ? {} : { onClick: config.onClick }),
+    ...(config.type === undefined ? {} : { type: config.type }),
+    ...(config.busy === undefined ? {} : { busy: config.busy }),
+    ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
+    ...(config.attrs === undefined ? {} : { attrs: config.attrs }),
+    ...(config.class === undefined ? {} : { class: config.class }),
+    ...(config.modify === undefined ? {} : { modify: config.modify }),
+    ...(config.slotProps === undefined ? {} : { slotProps: config.slotProps }),
+    sx: [iconShape(size), config.sx],
+  });
 };

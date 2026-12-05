@@ -5,7 +5,7 @@ Opinionated application chrome for Effect UI, built with StyleX and the accessib
 The package owns semantic tokens, focus treatment, control density, and reusable visual primitives. Product concepts and feature behavior stay in their application or feature package.
 
 The root export covers all 61 components in the current shadcn UI catalog,
-translated to Effect UI's controlled `view(config, h)` convention. That includes
+translated to Effect UI's controlled `view(h, config)` convention. That includes
 forms, feedback, data display, navigation, menus, overlays, layout primitives,
 calendar and chart views, and the attachment/message family. Existing `effect/ui/kit`
 headless behavior remains the foundation for buttons, inputs, checkboxes,
@@ -260,39 +260,33 @@ remain 24, 28, 32, and 36px respectively. Keep application font resets out of
 unlayered CSS so they do not override component typography; see
 [Control typography](#control-typography-and-the-reset).
 
-Primitives follow Effect UI's `view(config, h)` convention:
+Primitives follow Effect UI's `view(h, config)` convention:
 
 ```ts
 import { Send } from "@lucide/icons";
 import { Badge, Button, Icon, Toolbar } from "@foldworks/ui";
 
-Icon.view({ icon: Send, size: 20, label: "Send" }, h);
+Icon.view(h, { icon: Send, size: 20, label: "Send" });
 
 // Icon-only tools have a required accessible name and square hit area.
-Button.icon({ icon: Send, label: "Send message", onClick: Message.ClickedSend() }, h);
+Button.icon(h, { icon: Send, label: "Send message", onClick: Message.ClickedSend() });
 
 // A link-looking action retains button semantics.
-Button.view({ label: "Edit answer", variant: "link", onClick: Message.ClickedEdit() }, h);
+Button.view(h, { label: "Edit answer", variant: "link", onClick: Message.ClickedEdit() });
 
-Toolbar.view(
-  {
-    title: "Candidate workflow",
-    description: "5 nodes · structured auto-layout",
-    actions: [
-      Badge.view({ label: "Draft saved", tone: "success", dot: true }, h),
-      Button.view(
-        {
-          label: "Publish",
-          icon: Send,
-          variant: "primary",
-          onClick: Message.ClickedPublish(),
-        },
-        h,
-      ),
-    ],
-  },
-  h,
-);
+Toolbar.view(h, {
+  title: "Candidate workflow",
+  description: "5 nodes · structured auto-layout",
+  actions: [
+    Badge.view(h, { label: "Draft saved", tone: "success", dot: true }),
+    Button.view(h, {
+      label: "Publish",
+      icon: Send,
+      variant: "primary",
+      onClick: Message.ClickedPublish(),
+    }),
+  ],
+});
 ```
 
 Navigation primitives work with or without a router. `Breadcrumb`, `Sidebar`,
@@ -302,25 +296,22 @@ screens without rendering panels:
 ```ts
 import { Badge, TabBar } from "@foldworks/ui";
 
-TabBar.view(
-  {
-    id: "bundle",
-    ariaLabel: "Form views",
-    value: model.screen,
-    tabs: [
-      { value: "overview", label: "Overview" },
-      {
-        value: "scenarios",
-        label: "Scenarios",
-        badge: [Badge.view({ label: "2 failing", tone: "danger" }, h)],
-      },
-      { value: "translations", label: "Translations", hint: "Planned", isDisabled: true },
-    ],
-    onChange: (screen) => Message.SelectedScreen({ screen }),
-    trailing: [Badge.view({ label: "Release ready", tone: "success", dot: true }, h)],
-  },
-  h,
-);
+TabBar.view(h, {
+  id: "bundle",
+  ariaLabel: "Form views",
+  value: model.screen,
+  tabs: [
+    { value: "overview", label: "Overview" },
+    {
+      value: "scenarios",
+      label: "Scenarios",
+      badge: [Badge.view(h, { label: "2 failing", tone: "danger" })],
+    },
+    { value: "translations", label: "Translations", hint: "Planned", isDisabled: true },
+  ],
+  onChange: (screen) => Message.SelectedScreen({ screen }),
+  trailing: [Badge.view(h, { label: "Release ready", tone: "success", dot: true })],
+});
 ```
 
 The default `semantics: "navigation"` renders a `nav` landmark and marks the
@@ -343,28 +334,25 @@ Presentation helpers use the namespace-style surface:
 ```ts
 import { Alert, Progress } from "@foldworks/ui";
 
-Alert.view({ title: "Saved", description: "Your changes are live." }, h);
-Progress.view({ value: 72, ariaLabel: "Upload progress" }, h);
+Alert.view(h, { title: "Saved", description: "Your changes are live." });
+Progress.view(h, { value: 72, ariaLabel: "Upload progress" });
 ```
 
 Styled stateful families are available under `Stateful`. Pass controlled state
-and parent message callbacks directly to `Stateful.*.view(config, h)`:
+and parent message callbacks directly to `Stateful.*.view(h, config)`:
 
 ```ts
 import { Stateful } from "@foldworks/ui";
 
-Stateful.Tabs.view(
-  {
-    ariaLabel: "Account views",
-    value: model.selected,
-    tabs: [
-      { value: "overview", label: "Overview", content: ["Account overview"] },
-      { value: "settings", label: "Settings", content: ["Account settings"] },
-    ],
-    onSelect: (value) => Message.SelectedTab({ value }),
-  },
-  h,
-);
+Stateful.Tabs.view(h, {
+  ariaLabel: "Account views",
+  value: model.selected,
+  tabs: [
+    { value: "overview", label: "Overview", content: ["Account overview"] },
+    { value: "settings", label: "Settings", content: ["Account settings"] },
+  ],
+  onSelect: (value) => Message.SelectedTab({ value }),
+});
 ```
 
 The [integration guide](docs/stateful.md) includes complete tabs wiring and
@@ -387,22 +375,19 @@ removes a control from form submission. Password answers are masked.
 ```ts
 import { Field, Input, ReadOnlyValue } from "@foldworks/ui";
 
-Field.input(
-  {
-    id: "legal-name",
-    label: "Legal name",
-    name: "legalName",
-    value: model.legalName,
-    presentation: "value",
-  },
-  h,
-);
+Field.input(h, {
+  id: "legal-name",
+  label: "Legal name",
+  name: "legalName",
+  value: model.legalName,
+  presentation: "value",
+});
 
 // For answers without an existing control, use the same presentation directly.
-ReadOnlyValue.view({ ariaLabel: "Address", value: model.address }, h);
+ReadOnlyValue.view(h, { ariaLabel: "Address", value: model.address });
 
 // onInput reports typing; onChange reports a committed edit.
-Input.view({ value: model.name, onInput: Message.TypedName, onChange: Message.CommittedName }, h);
+Input.view(h, { value: model.name, onInput: Message.TypedName, onChange: Message.CommittedName });
 ```
 
 `ReadOnlyValue` is exported separately for composite answers while the
@@ -416,25 +401,22 @@ lifecycle behavior:
 ```ts
 import { Headless } from "@foldworks/ui";
 
-Headless.Dialog.view({ open: model.open, onClose: () => Message.Closed() }, h);
+Headless.Dialog(h, { open: model.open, onClose: () => Message.Closed() });
 ```
 
 Responsive layout uses mobile-first values. A scalar applies at every width;
 an object changes the value at named breakpoints:
 
 ```ts
-Layout.Grid.view(
-  {
-    columns: { base: 1, md: 2, lg: 4 },
-    gap: { base: "sm", lg: "lg" },
-    children: cards,
-  },
-  h,
-);
+Layout.Grid.view(h, {
+  columns: { base: 1, md: 2, lg: 4 },
+  gap: { base: "sm", lg: "lg" },
+  children: cards,
+});
 ```
 
 For component-local responsiveness, establish containment with
-`Layout.Container.view({ query: true, ... }, h)` and set `responsiveTo:
+`Layout.Container.view(h, { query: true, ... })` and set `responsiveTo:
 "container"` on a nested grid, stack, or row.
 
 `SplitView` arranges two or three panes in columns and stacks them below a
@@ -446,26 +428,20 @@ layout, set `collapsedPane` to the active pane key; the other pane stays
 mounted and appears again at the split breakpoint.
 
 ```ts
-SplitView.view(
-  {
-    collapseBelow: "md",
-    panes: [
-      { key: "list", label: "Mappings", width: "280px", children: [list] },
-      { key: "detail", label: "Inspector", sticky: true, children: [inspector] },
-    ],
-    collapsedPane: "detail",
-  },
-  h,
-);
+SplitView.view(h, {
+  collapseBelow: "md",
+  panes: [
+    { key: "list", label: "Mappings", width: "280px", children: [list] },
+    { key: "detail", label: "Inspector", sticky: true, children: [inspector] },
+  ],
+  collapsedPane: "detail",
+});
 
-AppHeader.view(
-  {
-    title: "Compliance library",
-    breadcrumb: { items: [{ label: "Forms", onClick: showForms }], current: "I-9" },
-    status: [environmentBadge],
-  },
-  h,
-);
+AppHeader.view(h, {
+  title: "Compliance library",
+  breadcrumb: { items: [{ label: "Forms", onClick: showForms }], current: "I-9" },
+  status: [environmentBadge],
+});
 ```
 
 `SplitView` accepts `responsiveTo: "container"` inside a query container,
@@ -565,21 +541,18 @@ Fieldset, Icon, Layout, SplitView, AppHeader, NumberField, Panel, SegmentedContr
 TabBar, Tag, Toggle, ToggleGroup, Toolbar, and the stateful Dialog, Popover, Tabs, and Tooltip adapters.
 
 ```ts
-Card.view(
-  {
-    title: "Review",
-    children: [review],
-    sx: styles.reviewCard,
-    slotProps: {
-      header: { sx: styles.compactHeader },
-      content: {
-        attrs: { "data-review-region": "content" },
-        sx: styles.reviewContent,
-      },
+Card.view(h, {
+  title: "Review",
+  children: [review],
+  sx: styles.reviewCard,
+  slotProps: {
+    header: { sx: styles.compactHeader },
+    content: {
+      attrs: { "data-review-region": "content" },
+      sx: styles.reviewContent,
     },
   },
-  h,
-);
+});
 ```
 
 Slot attributes augment the attributes required by `effect/ui/kit`'s behavior and
@@ -690,15 +663,12 @@ therefore live behind handles in another process. For values held locally,
 primitives, with path ids and cycle protection.
 
 ```ts
-ValueTree.view(
-  {
-    model: model.payload,
-    nodes: payloadNodes(model),
-    label: "Payload",
-    toParentMessage: (message) => Message.Payload({ message }),
-  },
-  h,
-);
+ValueTree.view(h, {
+  model: model.payload,
+  nodes: payloadNodes(model),
+  label: "Payload",
+  toParentMessage: (message) => Message.Payload({ message }),
+});
 ```
 
 Fold its updates with `ValueTree.update(tree, message, { nodes })`, passing the
@@ -719,7 +689,7 @@ serializable model to the parent, call `Workspace.update`, and map its commands 
 `ValueInspector`, `ExplanationTree`, `ChangeSetPreview`, and `TransactionTimeline`
 provide controlled presentation for inspecting values, explaining outcomes,
 reviewing proposed changes, and reading attributed history. Import them from
-`@foldworks/ui` and call `view(config, h)`.
+`@foldworks/ui` and call `view(h, config)`.
 
 - `ValueInspector` separates a value's origin from its freshness.
 - `ExplanationTree` renders nested passed, failed, and unknown conditions with
@@ -758,18 +728,15 @@ shared through `@foldworks/keyboard`; application actions remain host-owned.
 source activation message. It builds on `Stateful.Tooltip` and `Stateful.Popover`:
 
 ```ts
-Citation.view(
-  {
-    open: model.open,
-    delay: 150,
-    label: 1,
-    preview: "Employees may bid on schedules.",
-    onActivate: Message.OpenedSource({ id: "source-1" }),
-    onOpen: () => Message.OpenedCitation(),
-    onClose: () => Message.ClosedCitation(),
-  },
-  h,
-);
+Citation.view(h, {
+  open: model.open,
+  delay: 150,
+  label: 1,
+  preview: "Employees may bid on schedules.",
+  onActivate: Message.OpenedSource({ id: "source-1" }),
+  onOpen: () => Message.OpenedCitation(),
+  onClose: () => Message.ClosedCitation(),
+});
 ```
 
 Escape dismisses the preview. `variant: "chip"` uses baseline alignment; the

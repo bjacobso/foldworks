@@ -160,7 +160,7 @@ const menuItem = <ParentMessage>(
       isMobile,
       toParentMessage,
       [
-        h.span.pipe(applySx(styles.menuIcon)).children(Icon.view({ icon: item.icon, size: 16 }, h)),
+        h.span.pipe(applySx(styles.menuIcon)).children(Icon.view(h, { icon: item.icon, size: 16 })),
         h.span
           .pipe(applySx(styles.menuLabel, isCollapsed && styles.collapsedCopy))
           .children(item.label),
@@ -223,7 +223,7 @@ const sidebarBody = <ParentMessage>(
       .children(
         h.span
           .pipe(applySx(styles.brandIcon))
-          .children(Icon.view({ icon: config.brand.icon, size: 16 }, h)),
+          .children(Icon.view(h, { icon: config.brand.icon, size: 16 })),
         h.span
           .pipe(applySx(styles.brandCopy, isCollapsed && styles.collapsedCopy))
           .children(
@@ -240,7 +240,7 @@ const sidebarBody = <ParentMessage>(
             .attr("type", "button")
             .attr("aria-label", "Close navigation")
             .on("click", config.toParentMessage(Message.ClosedMobile()))
-            .children(Icon.view({ icon: X, size: 16 }, h)),
+            .children(Icon.view(h, { icon: X, size: 16 })),
         ]
       : []),
   ),
@@ -281,7 +281,7 @@ const sidebarBody = <ParentMessage>(
               .children(
                 h.span
                   .pipe(applySx(styles.identityIcon))
-                  .children(Icon.view({ icon: config.footer.icon, size: 15 }, h)),
+                  .children(Icon.view(h, { icon: config.footer.icon, size: 15 })),
                 h.span
                   .pipe(applySx(styles.brandCopy, isCollapsed && styles.collapsedCopy))
                   .children(
@@ -361,7 +361,7 @@ export const view = <ParentMessage>(
                       .attr("aria-controls", `${config.model.id}-desktop`)
                       .attr("aria-expanded", !desktopCollapsed ? "true" : "false")
                       .on("click", config.toParentMessage(Message.ToggledCollapsed()))
-                      .children(Icon.view({ icon: PanelLeft, size: 16 }, h)),
+                      .children(Icon.view(h, { icon: PanelLeft, size: 16 })),
                     h.button
                       .pipe(applySx(styles.trigger, styles.mobileTrigger))
                       .attr("type", "button")
@@ -369,7 +369,7 @@ export const view = <ParentMessage>(
                       .attr("aria-controls", `${config.model.id}-mobile`)
                       .attr("aria-expanded", config.model.isMobileOpen ? "true" : "false")
                       .on("click", config.toParentMessage(Message.ToggledMobile()))
-                      .children(Icon.view({ icon: Menu, size: 17 }, h)),
+                      .children(Icon.view(h, { icon: Menu, size: 17 })),
                   ]),
             ),
             h.div.pipe(applySx(styles.headerSlot)).children(config.header),

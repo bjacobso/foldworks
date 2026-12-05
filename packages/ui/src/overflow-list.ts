@@ -53,6 +53,7 @@ export const partition = <T extends Item>(
   return { visible, overflow };
 };
 export const view = <Message, T extends Item>(
+  h: Html.H<Message>,
   config: Policy &
     Readonly<{
       model: Model;
@@ -64,7 +65,6 @@ export const view = <Message, T extends Item>(
       measureOverflow?: View.Input<Message>;
       renderOverflow?: (items: ReadonlyArray<T>) => View.Input<Message>;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const widths = Object.fromEntries(
     Object.entries(config.model).map(([key, box]) => [key, box.width]),

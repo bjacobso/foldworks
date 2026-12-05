@@ -80,16 +80,16 @@ export const writeClipboard = (text: string): Effect.Effect<boolean> =>
         ),
   );
 
-const tokenView = <Message>(token: Token, h: Html.H<Message>): View.Input<Message> => {
+const tokenView = <Message>(h: Html.H<Message>, token: Token): View.Input<Message> => {
   const style = kindStyles[token.kind ?? "plain"];
   return style === undefined ? token.text : h.span.pipe(applySx(style)).children(token.text);
 };
 
 const copyButton = <Message>(
+  h: Html.H<Message>,
   copy: Copy<Message>,
   config: ViewConfig<Message>,
   isFloating: boolean,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const isCopied = copy.isCopied === true;
   const label = isCopied ? (copy.copiedLabel ?? "Copied") : (copy.label ?? "Copy");
@@ -98,12 +98,12 @@ const copyButton = <Message>(
     .attr("type", "button")
     .on("click", copy.onCopy)
     .attr("aria-label", isCopied ? label : `${label} ${config.title ?? "code"}`)
-    .children(Icon.view({ icon: isCopied ? Check : Copy, size: 14 }, h), label);
+    .children(Icon.view(h, { icon: isCopied ? Check : Copy, size: 14 }), label);
 };
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const code = normalize(config.code);
   const lines =
@@ -124,7 +124,7 @@ export const view = <Message>(
                     .children(String(index + 1)),
                 ]
               : []),
-            ...line.map((token) => tokenView(token, h)),
+            ...line.map((token) => tokenView(h, token)),
           ),
         )
       : [code];
@@ -155,12 +155,12 @@ export const view = <Message>(
             .pipe(applySlot(config.slotProps?.header, styles.header))
             .children(
               h.span.pipe(applySlot(config.slotProps?.title, styles.title)).children(heading),
-              ...(config.copy === undefined ? [] : [copyButton(config.copy, config, false, h)]),
+              ...(config.copy === undefined ? [] : [copyButton(h, config.copy, config, false)]),
             ),
         ]
       : config.copy === undefined
         ? []
-        : [copyButton(config.copy, config, true, h)]),
+        : [copyButton(h, config.copy, config, true)]),
     viewport.children(
       h.pre
         .pipe(

@@ -31,7 +31,7 @@ const action = (
   h: Html.H<Message>,
   disabled = false,
 ): View.Content<Message> =>
-  Button.view({ label, onClick, size: "sm", variant: "outline", isDisabled: disabled }, h);
+  Button.view(h, { label, onClick, size: "sm", variant: "outline", isDisabled: disabled });
 
 const columns = (model: Model) =>
   DataGrid.defineColumns<Worker, Message>()([
@@ -70,13 +70,10 @@ const columns = (model: Model) =>
       width: 105,
       accessor: (worker) => worker.i9Complete,
       renderCell: ({ row }, h) =>
-        Badge.view(
-          {
-            label: row.i9Complete ? "Complete" : "Missing",
-            tone: row.i9Complete ? "neutral" : "warning",
-          },
-          h,
-        ),
+        Badge.view(h, {
+          label: row.i9Complete ? "Complete" : "Missing",
+          tone: row.i9Complete ? "neutral" : "warning",
+        }),
     },
     {
       id: "eligible",
@@ -91,13 +88,10 @@ const columns = (model: Model) =>
           .disabled(model.applying || Option.isSome(model.proposal))
           .on("click", Message.SelectedWorker({ id: row.id, panel: "Explain" }))
           .children(
-            Badge.view(
-              {
-                label: eligible(row) ? "✓ Eligible" : "× Ineligible",
-                tone: eligible(row) ? "success" : "danger",
-              },
-              h,
-            ),
+            Badge.view(h, {
+              label: eligible(row) ? "✓ Eligible" : "× Ineligible",
+              tone: eligible(row) ? "success" : "danger",
+            }),
           ),
     },
     {
@@ -125,27 +119,21 @@ const overview = (model: Model, worker: Worker, h: Html.H<Message>): View.Conten
           .children(h.dt.pipe(applySx(s.label)).children(label), h.dd.children(value)),
       ),
     ),
-    ValueInspector.view(
-      {
-        label: "Eligibility",
-        value: eligible(worker) ? "Eligible" : "Ineligible",
-        origin: "Derived",
-        freshness: "Current",
-        context: `Evaluated from saved revision ${model.snapshot.revision}.`,
-        children: [
-          Button.view(
-            {
-              label: "Why this result?",
-              icon: CircleHelp,
-              variant: "outline",
-              onClick: Message.OpenedPanel({ panel: "Explain" }),
-            },
-            h,
-          ),
-        ],
-      },
-      h,
-    ),
+    ValueInspector.view(h, {
+      label: "Eligibility",
+      value: eligible(worker) ? "Eligible" : "Ineligible",
+      origin: "Derived",
+      freshness: "Current",
+      context: `Evaluated from saved revision ${model.snapshot.revision}.`,
+      children: [
+        Button.view(h, {
+          label: "Why this result?",
+          icon: CircleHelp,
+          variant: "outline",
+          onClick: Message.OpenedPanel({ panel: "Explain" }),
+        }),
+      ],
+    }),
     h.div
       .pipe(applySx(s.stack))
       .children(
@@ -153,52 +141,43 @@ const overview = (model: Model, worker: Worker, h: Html.H<Message>): View.Conten
         ...requirements(worker).map((item) => text(item, h)),
         ...(requirements(worker).length ? [] : [text("No open tasks.", h)]),
       ),
-    Button.view(
-      {
-        label: "Propose state change",
-        trailingIcon: ArrowRight,
-        onClick: Message.OpenedPanel({ panel: "Edit" }),
-        isDisabled: !!model.storageError,
-      },
-      h,
-    ),
+    Button.view(h, {
+      label: "Propose state change",
+      trailingIcon: ArrowRight,
+      onClick: Message.OpenedPanel({ panel: "Edit" }),
+      isDisabled: !!model.storageError,
+    }),
   );
 
 const explain = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
   h.div.pipe(applySx(s.stack)).children(
-    ValueInspector.view(
-      {
-        label: "Eligibility",
-        value: eligible(worker) ? "Eligible" : "Ineligible",
-        origin: "Derived",
-        freshness: "Current",
-        context: `Saved revision ${model.snapshot.revision} · ${RULE_VERSION}`,
-      },
-      h,
-    ),
-    ExplanationTree.view(
-      {
-        label: "Eligibility explanation",
-        nodes: [
-          {
-            label: "Employment is active",
-            outcome: worker.active ? "passed" : "failed",
-            detail: `Current value: ${worker.active ? "active" : "inactive"}`,
-          },
-          {
-            label: "I-9 is complete",
-            outcome: worker.i9Complete ? "passed" : "failed",
-            detail: `Current value: ${worker.i9Complete ? "complete" : "missing"}`,
-          },
-          {
-            label: "No blocking violations",
-            outcome: worker.blockingViolations === 0 ? "passed" : "failed",
-            detail: `${worker.blockingViolations} blocking violations in this snapshot`,
-          },
-        ],
-      },
-      h,
-    ),
+    ValueInspector.view(h, {
+      label: "Eligibility",
+      value: eligible(worker) ? "Eligible" : "Ineligible",
+      origin: "Derived",
+      freshness: "Current",
+      context: `Saved revision ${model.snapshot.revision} · ${RULE_VERSION}`,
+    }),
+    ExplanationTree.view(h, {
+      label: "Eligibility explanation",
+      nodes: [
+        {
+          label: "Employment is active",
+          outcome: worker.active ? "passed" : "failed",
+          detail: `Current value: ${worker.active ? "active" : "inactive"}`,
+        },
+        {
+          label: "I-9 is complete",
+          outcome: worker.i9Complete ? "passed" : "failed",
+          detail: `Current value: ${worker.i9Complete ? "complete" : "missing"}`,
+        },
+        {
+          label: "No blocking violations",
+          outcome: worker.blockingViolations === 0 ? "passed" : "failed",
+          detail: `${worker.blockingViolations} blocking violations in this snapshot`,
+        },
+      ],
+    }),
     h.pre
       .pipe(applySx(s.rule))
       .children(
@@ -214,15 +193,12 @@ const explain = (model: Model, worker: Worker, h: Html.H<Message>): View.Content
           h.li.children(`${worker.id} / blockingViolations = ${worker.blockingViolations}`),
         ),
     ),
-    Button.view(
-      {
-        label: "Propose state change",
-        trailingIcon: ArrowRight,
-        onClick: Message.OpenedPanel({ panel: "Edit" }),
-        isDisabled: !!model.storageError,
-      },
-      h,
-    ),
+    Button.view(h, {
+      label: "Propose state change",
+      trailingIcon: ArrowRight,
+      onClick: Message.OpenedPanel({ panel: "Edit" }),
+      isDisabled: !!model.storageError,
+    }),
   );
 
 const edit = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
@@ -235,34 +211,28 @@ const edit = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Me
         h.span.pipe(applySx(s.label)).children("Saved state"),
         h.strong.children(worker.state),
       ),
-    Select.control(
-      {
-        value: Option.getOrUndefined(model.proposal)?.after ?? worker.state,
-        options: [
-          { value: "NY", label: "New York (NY)" },
-          { value: "CA", label: "California (CA)" },
-          { value: "TX", label: "Texas (TX)" },
-        ],
-        ariaLabel: "Proposed state",
-        onChange: (value) => Message.ChangedState({ value }),
-        isDisabled: !!model.storageError,
-      },
-      h,
-    ),
+    Select.control(h, {
+      value: Option.getOrUndefined(model.proposal)?.after ?? worker.state,
+      options: [
+        { value: "NY", label: "New York (NY)" },
+        { value: "CA", label: "California (CA)" },
+        { value: "TX", label: "Texas (TX)" },
+      ],
+      ariaLabel: "Proposed state",
+      onChange: (value) => Message.ChangedState({ value }),
+      isDisabled: !!model.storageError,
+    }),
     h.div
       .pipe(applySx(s.hint))
       .children(
         "This is a draft. The table continues to show saved values until you apply the change.",
       ),
     h.div.pipe(applySx(s.row)).children(
-      Button.view(
-        {
-          label: "Preview consequences",
-          onClick: Message.Previewed(),
-          isDisabled: Option.isNone(model.proposal) || !!model.storageError,
-        },
-        h,
-      ),
+      Button.view(h, {
+        label: "Preview consequences",
+        onClick: Message.Previewed(),
+        isDisabled: Option.isNone(model.proposal) || !!model.storageError,
+      }),
       action("Cancel", Message.Discarded(), h),
     ),
   );
@@ -271,80 +241,71 @@ const preview = (model: Model, worker: Worker, h: Html.H<Message>): View.Input<M
   const proposal = Option.getOrUndefined(model.proposal);
   if (!proposal) return null;
   const diff = consequences(worker, proposal.after);
-  return ChangeSetPreview.view(
-    {
-      label: "Proposed change",
-      basis: `Preview against saved revision ${proposal.basis} · ${RULE_VERSION}`,
-      changes: [{ label: "State", before: proposal.before, after: proposal.after }],
-      consequences: [
-        ...diff.added.map((label) => ({
-          kind: "added" as const,
-          label,
-          detail: "An open task will be created.",
-        })),
-        ...diff.removed.map((label) => ({
-          kind: "removed" as const,
-          label,
-          detail: "This open task will no longer be required.",
-        })),
-        {
-          kind: "changed",
-          label: `Open tasks: ${requirements(worker).length} → ${diff.taskCount}`,
-        },
-      ],
-      notices: [
-        `${diff.added.length} ${diff.added.length === 1 ? "task" : "tasks"} would be created · ${diff.removed.length} ${diff.removed.length === 1 ? "task" : "tasks"} would be removed.`,
-        eligible(worker)
-          ? "Eligibility remains eligible."
-          : `Eligibility remains ineligible. ${!worker.i9Complete ? "The missing I-9 still needs attention." : "The eligibility conditions still need attention."}`,
-        "Nothing has been applied. Apply saves the state change and its history together.",
-      ],
-      actions: [
-        Button.view(
-          {
-            label: model.applying ? "Applying…" : "Apply change",
-            onClick: Message.Applied(),
-            isDisabled: model.applying || !!model.error,
-          },
-          h,
-        ),
-        action("Discard change", Message.Discarded(), h, model.applying),
-      ],
-    },
-    h,
-  );
+  return ChangeSetPreview.view(h, {
+    label: "Proposed change",
+    basis: `Preview against saved revision ${proposal.basis} · ${RULE_VERSION}`,
+    changes: [{ label: "State", before: proposal.before, after: proposal.after }],
+    consequences: [
+      ...diff.added.map((label) => ({
+        kind: "added" as const,
+        label,
+        detail: "An open task will be created.",
+      })),
+      ...diff.removed.map((label) => ({
+        kind: "removed" as const,
+        label,
+        detail: "This open task will no longer be required.",
+      })),
+      {
+        kind: "changed",
+        label: `Open tasks: ${requirements(worker).length} → ${diff.taskCount}`,
+      },
+    ],
+    notices: [
+      `${diff.added.length} ${diff.added.length === 1 ? "task" : "tasks"} would be created · ${diff.removed.length} ${diff.removed.length === 1 ? "task" : "tasks"} would be removed.`,
+      eligible(worker)
+        ? "Eligibility remains eligible."
+        : `Eligibility remains ineligible. ${!worker.i9Complete ? "The missing I-9 still needs attention." : "The eligibility conditions still need attention."}`,
+      "Nothing has been applied. Apply saves the state change and its history together.",
+    ],
+    actions: [
+      Button.view(h, {
+        label: model.applying ? "Applying…" : "Apply change",
+        onClick: Message.Applied(),
+        isDisabled: model.applying || !!model.error,
+      }),
+      action("Discard change", Message.Discarded(), h, model.applying),
+    ],
+  });
 };
 
 const history = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
-  TransactionTimeline.view(
-    {
-      label: "Change history",
-      entries: model.snapshot.transactions
-        .filter((tx) => tx.workerId === worker.id)
-        .map((tx) => ({
-          id: tx.id,
-          title: "State change applied",
-          actor: tx.actor,
-          timestamp:
-            new Intl.DateTimeFormat("en-US", {
-              dateStyle: "medium",
-              timeStyle: "short",
-              timeZone: "UTC",
-            }).format(new Date(tx.timestamp)) + " UTC",
-          context: `${tx.ruleVersion} · Revision ${tx.basis} → ${tx.basis + 1} · ${tx.added.length} tasks created, ${tx.removed.length} removed.`,
-          changes: [
-            { label: "State", before: tx.before, after: tx.after },
-            ...tx.added.map((label) => ({ label, before: "Not required", after: "Open task" })),
-            ...tx.removed.map((label) => ({
-              label,
-              before: "Open task",
-              after: "No longer required",
-            })),
-          ],
-        })),
-    },
-    h,
-  );
+  TransactionTimeline.view(h, {
+    label: "Change history",
+    entries: model.snapshot.transactions
+      .filter((tx) => tx.workerId === worker.id)
+      .map((tx) => ({
+        id: tx.id,
+        title: "State change applied",
+        actor: tx.actor,
+        timestamp:
+          new Intl.DateTimeFormat("en-US", {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: "UTC",
+          }).format(new Date(tx.timestamp)) + " UTC",
+        context: `${tx.ruleVersion} · Revision ${tx.basis} → ${tx.basis + 1} · ${tx.added.length} tasks created, ${tx.removed.length} removed.`,
+        changes: [
+          { label: "State", before: tx.before, after: tx.after },
+          ...tx.added.map((label) => ({ label, before: "Not required", after: "Open task" })),
+          ...tx.removed.map((label) => ({
+            label,
+            before: "Open task",
+            after: "No longer required",
+          })),
+        ],
+      })),
+  });
 const record = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<Message> =>
   h.div.pipe(applySx(s.stack)).children(
     h.h3.pipe(applySx(s.cardTitle)).children("Source record"),
@@ -353,15 +314,12 @@ const record = (model: Model, worker: Worker, h: Html.H<Message>): View.Content<
       h,
     ),
     h.div.pipe(applySx(s.tree)).children(
-      ValueTree.view(
-        {
-          model: model.record,
-          nodes: recordNodes(model),
-          label: `${worker.name} record`,
-          toParentMessage: (message) => Message.GotRecordMessage({ message }),
-        },
-        h,
-      ),
+      ValueTree.view(h, {
+        model: model.record,
+        nodes: recordNodes(model),
+        label: `${worker.name} record`,
+        toParentMessage: (message) => Message.GotRecordMessage({ message }),
+      }),
     ),
   );
 
@@ -369,21 +327,18 @@ const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const worker = model.snapshot.workers.find((item) => item.id === model.selectedId);
   if (!worker) {
     return h.div.pipe(applySx(s.empty)).children(
-      Badge.view({ label: "Object inspector" }, h),
+      Badge.view(h, { label: "Object inspector" }),
       h.h2.pipe(applySx(s.recordTitle)).children("Every value has a story."),
       text(
         "Select a worker to inspect their record, understand a derived value, or explore a change.",
         h,
       ),
-      Button.view(
-        {
-          label: "Inspect Bob Williams",
-          icon: Users,
-          variant: "outline",
-          onClick: Message.SelectedWorker({ id: "worker:bob", panel: "Overview" }),
-        },
-        h,
-      ),
+      Button.view(h, {
+        label: "Inspect Bob Williams",
+        icon: Users,
+        variant: "outline",
+        onClick: Message.SelectedWorker({ id: "worker:bob", panel: "Overview" }),
+      }),
     );
   }
   return h.div.pipe(applySx(s.inspector)).children(
@@ -412,28 +367,25 @@ const inspector = (model: Model, h: Html.H<Message>): View.Content<Message> => {
       .attr("aria-label", "Inspector views")
       .children(
         ...(["Overview", "Explain", "History", "Record"] as const).map((panel) =>
-          Button.view(
-            {
-              label: panel,
-              ...(panel === "History"
-                ? { icon: History }
-                : panel === "Explain"
-                  ? { icon: CircleHelp }
-                  : panel === "Record"
-                    ? { icon: Braces }
-                    : {}),
-              size: "sm",
-              variant: model.panel === panel ? "secondary" : "ghost",
-              attrs: { "aria-pressed": String(model.panel === panel) },
-              onClick: Message.OpenedPanel({ panel }),
-              isDisabled: model.applying || Option.isSome(model.proposal),
-            },
-            h,
-          ),
+          Button.view(h, {
+            label: panel,
+            ...(panel === "History"
+              ? { icon: History }
+              : panel === "Explain"
+                ? { icon: CircleHelp }
+                : panel === "Record"
+                  ? { icon: Braces }
+                  : {}),
+            size: "sm",
+            variant: model.panel === panel ? "secondary" : "ghost",
+            attrs: { "aria-pressed": String(model.panel === panel) },
+            onClick: Message.OpenedPanel({ panel }),
+            isDisabled: model.applying || Option.isSome(model.proposal),
+          }),
         ),
       ),
     ...(model.error
-      ? [Alert.view({ title: "Change not applied", description: model.error, tone: "danger" }, h)]
+      ? [Alert.view(h, { title: "Change not applied", description: model.error, tone: "danger" })]
       : []),
     model.panel === "Explain"
       ? explain(model, worker, h)
@@ -461,21 +413,19 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           h.h1.pipe(applySx(s.title)).children("Workers"),
           text("Understand your people. Explore a change. Know what happens next.", h),
         ),
-        Badge.view(
-          {
-            label: Option.isSome(model.proposal) ? "Preview workspace" : "Saved view",
-            tone: Option.isSome(model.proposal) ? "warning" : "neutral",
-            dot: true,
-          },
-          h,
-        ),
+        Badge.view(h, {
+          label: Option.isSome(model.proposal) ? "Preview workspace" : "Saved view",
+          tone: Option.isSome(model.proposal) ? "warning" : "neutral",
+          dot: true,
+        }),
       ),
       ...(model.storageError
         ? [
-            Alert.view(
-              { title: "Storage unavailable", description: model.storageError, tone: "danger" },
-              h,
-            ),
+            Alert.view(h, {
+              title: "Storage unavailable",
+              description: model.storageError,
+              tone: "danger",
+            }),
           ]
         : []),
       h.div.pipe(applySx(s.stats)).children(
@@ -505,9 +455,9 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
                 h.div
                   .pipe(applySx(s.row))
                   .children(
-                    Icon.view({ icon: Table2, size: 16 }, h),
+                    Icon.view(h, { icon: Table2, size: 16 }),
                     h.h2.pipe(applySx(s.cardTitle)).children("All workers"),
-                    Badge.view({ label: `${model.snapshot.workers.length} records` }, h),
+                    Badge.view(h, { label: `${model.snapshot.workers.length} records` }),
                   ),
                 h.span.pipe(applySx(s.label)).children(`Saved revision ${model.snapshot.revision}`),
               ),

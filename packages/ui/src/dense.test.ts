@@ -9,36 +9,27 @@ const styles = stylex.create({ override: { color: "purple" } });
 describe("dense display components", () => {
   it("keeps static item actions separate and gives interactive items native controls", () => {
     const staticItem = render((h) =>
-      Item.view(
-        {
-          title: "Report",
-          actions: [h.button.attr("type", "button").children("Open")],
-        },
-        h,
-      ),
+      Item.view(h, {
+        title: "Report",
+        actions: [h.button.attr("type", "button").children("Open")],
+      }),
     );
     const buttonItem = render((h) =>
-      Item.view(
-        {
-          title: "Show report",
-          description: "Updated today",
-          onClick: "open" as never,
-          isSelected: true,
-          isPressed: false,
-          trailing: ["2"],
-        },
-        h,
-      ),
+      Item.view(h, {
+        title: "Show report",
+        description: "Updated today",
+        onClick: "open" as never,
+        isSelected: true,
+        isPressed: false,
+        trailing: ["2"],
+      }),
     );
     const disabledLink = render((h) =>
-      Item.view(
-        {
-          title: "Unavailable report",
-          href: "/reports/old",
-          isDisabled: true,
-        },
-        h,
-      ),
+      Item.view(h, {
+        title: "Unavailable report",
+        href: "/reports/old",
+        isDisabled: true,
+      }),
     );
 
     expect(find(staticItem, "div button")).toBeDefined();
@@ -52,31 +43,28 @@ describe("dense display components", () => {
 
   it("keys configured rows and applies column, cell, row, and slot attributes", () => {
     const table = render((h) =>
-      Table.view(
-        {
-          caption: "Invoices",
-          rowHeaders: true,
-          columns: [
-            { label: "Invoice", width: "12rem" },
-            { label: "Amount", align: "end" },
-          ],
-          slotProps: {
-            headerCell: { attrs: { "data-slot": "header" } },
-            cell: { attrs: { "data-slot": "cell" }, sx: styles.override },
-          },
-          rows: [
-            {
-              key: "invoice-1",
-              cells: ["INV-001", { content: "$120", align: "center", colSpan: 2 }],
-              onClick: "open" as never,
-              isSelected: true,
-              tone: "info",
-              ariaLabel: "Open invoice 1",
-            },
-          ],
+      Table.view(h, {
+        caption: "Invoices",
+        rowHeaders: true,
+        columns: [
+          { label: "Invoice", width: "12rem" },
+          { label: "Amount", align: "end" },
+        ],
+        slotProps: {
+          headerCell: { attrs: { "data-slot": "header" } },
+          cell: { attrs: { "data-slot": "cell" }, sx: styles.override },
         },
-        h,
-      ),
+        rows: [
+          {
+            key: "invoice-1",
+            cells: ["INV-001", { content: "$120", align: "center", colSpan: 2 }],
+            onClick: "open" as never,
+            isSelected: true,
+            tone: "info",
+            ariaLabel: "Open invoice 1",
+          },
+        ],
+      }),
     );
 
     expect(find(table, "tbody tr").elementKey).toBe("invoice-1");
@@ -95,35 +83,29 @@ describe("dense display components", () => {
 
   it("renders stateless tooltip descriptions with a custom trigger and slot props", () => {
     const tooltip = render((h) =>
-      Tooltip.view(
-        {
-          mode: "stateless",
-          id: "save-help",
-          trigger: ["Save"],
-          label: "Saves this draft",
-          placement: "bottom",
-          slotProps: {
-            trigger: { attrs: { "data-slot": "trigger" }, sx: styles.override },
-            panel: { attrs: { "data-slot": "panel" } },
-          },
-          renderTrigger: (applyTrigger, children, builder) =>
-            builder.button
-              .pipe(applyTrigger)
-              .attr("type", "button")
-              .children(...children),
+      Tooltip.view(h, {
+        mode: "stateless",
+        id: "save-help",
+        trigger: ["Save"],
+        label: "Saves this draft",
+        placement: "bottom",
+        slotProps: {
+          trigger: { attrs: { "data-slot": "trigger" }, sx: styles.override },
+          panel: { attrs: { "data-slot": "panel" } },
         },
-        h,
-      ),
+        renderTrigger: (applyTrigger, children, builder) =>
+          builder.button
+            .pipe(applyTrigger)
+            .attr("type", "button")
+            .children(...children),
+      }),
     );
     const defaultTrigger = render((h) =>
-      Tooltip.view(
-        {
-          mode: "stateless",
-          trigger: ["Details"],
-          label: "More information",
-        },
-        h,
-      ),
+      Tooltip.view(h, {
+        mode: "stateless",
+        trigger: ["Details"],
+        label: "More information",
+      }),
     );
 
     expect(attr(tooltip, "button", "aria-describedby")).toBe("save-help");

@@ -59,8 +59,8 @@ export type ViewConfig<Message, R = never> = StyledConfig<Message> &
 
 /** Styled popover backed by `effect/ui/kit`'s headless `Popover`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> => {
   const position = Layer.anchor({
     ...(config.showArrow === true ? { arrowPadding: 8 } : {}),

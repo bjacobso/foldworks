@@ -256,32 +256,26 @@ const canvas = (model: Model, h: Html.H<Message>): View.Content<Message> => {
                     : "Edit this file to compare it with the saved configuration.",
                 ),
     ),
-    ChangeSetPreview.view(
-      {
-        label: "Local impact preview",
-        basis:
-          "This fixture changes checkout availability and the configuration approval requirement.",
-        consequences: [
-          {
-            kind: "changed",
-            label: "Checkout rollout",
-            detail: "The local policy limits the proposed rollout to 25%.",
-          },
-        ],
-        actions: [],
-      },
-      h,
-    ),
-    TransactionTimeline.view(
-      {
-        label: "Change request activity",
-        entries: model.activity,
-        emptyText: "Open a change request to start its activity history.",
-        renderBody: (entry) =>
-          entry.kind === "review" ? h.p("Reviewer intent recorded by the local host.") : undefined,
-      },
-      h,
-    ),
+    ChangeSetPreview.view(h, {
+      label: "Local impact preview",
+      basis:
+        "This fixture changes checkout availability and the configuration approval requirement.",
+      consequences: [
+        {
+          kind: "changed",
+          label: "Checkout rollout",
+          detail: "The local policy limits the proposed rollout to 25%.",
+        },
+      ],
+      actions: [],
+    }),
+    TransactionTimeline.view(h, {
+      label: "Change request activity",
+      entries: model.activity,
+      emptyText: "Open a change request to start its activity history.",
+      renderBody: (entry) =>
+        entry.kind === "review" ? h.p("Reviewer intent recorded by the local host.") : undefined,
+    }),
   );
 };
 

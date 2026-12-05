@@ -1,4 +1,4 @@
-/** Styled Effect UI kit wrappers (`effect/ui/kit`). Mount directly inside `view` with `Component.view(config, h)`. */
+/** Styled Effect UI kit wrappers (`effect/ui/kit`). Mount directly inside `view` with `Component.view(h, config)`. */
 export * as Tabs from "./stateful/tabs";
 export * as Animation from "./stateful/animation";
 export * as Dialog from "./stateful/dialog";

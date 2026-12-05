@@ -25,8 +25,8 @@ export type ViewConfig<Message, Value extends string> = StyledConfig<Message> &
   }>;
 
 export const view = <Message, Value extends string>(
-  config: ViewConfig<Message, Value>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, Value>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyRoot(config, segmentedStyles.root))
@@ -57,7 +57,7 @@ export const view = <Message, Value extends string>(
         }
         return button.children(
           option.label,
-          ...optionAdornments<Message>(option, config.slotProps, h),
+          ...optionAdornments<Message>(h, option, config.slotProps),
         );
       }),
     );

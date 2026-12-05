@@ -7,15 +7,12 @@ describe("styled animation", () => {
   it("keeps a collapsed field mounted and inert while hidden", () => {
     const html = render(
       (h) =>
-        Animation.view(
-          {
-            id: "follow-up",
-            open: false,
-            effect: "collapse",
-            content: h.input.attr("aria-label", "Follow-up answer"),
-          },
-          h,
-        ) ?? h.div(),
+        Animation.view(h, {
+          id: "follow-up",
+          open: false,
+          effect: "collapse",
+          content: h.input.attr("aria-label", "Follow-up answer"),
+        }) ?? h.div(),
     );
 
     expect(attr(html, "#follow-up", "data-closed")).toBe("");
@@ -27,15 +24,12 @@ describe("styled animation", () => {
   it("sets data-open when showing and removes hidden/inert attributes", () => {
     const html = render(
       (h) =>
-        Animation.view(
-          {
-            id: "follow-up",
-            open: true,
-            effect: "collapse",
-            content: h.input.attr("aria-label", "Follow-up answer"),
-          },
-          h,
-        ) ?? h.div(),
+        Animation.view(h, {
+          id: "follow-up",
+          open: true,
+          effect: "collapse",
+          content: h.input.attr("aria-label", "Follow-up answer"),
+        }) ?? h.div(),
     );
 
     expect(attr(html, "#follow-up", "data-open")).toBe("");
@@ -47,29 +41,23 @@ describe("styled animation", () => {
   it("unmounts a closed fade element by default and keeps it mounted when keepMounted is true", () => {
     const unmounted = render((h) =>
       h.div(
-        Animation.view(
-          {
-            id: "flash",
-            open: false,
-            effect: "fade",
-            content: h.span("Done"),
-          },
-          h,
-        ),
+        Animation.view(h, {
+          id: "flash",
+          open: false,
+          effect: "fade",
+          content: h.span("Done"),
+        }),
       ),
     );
     const kept = render((h) =>
       h.div(
-        Animation.view(
-          {
-            id: "flash",
-            open: false,
-            effect: "fade",
-            keepMounted: true,
-            content: h.span("Done"),
-          },
-          h,
-        ),
+        Animation.view(h, {
+          id: "flash",
+          open: false,
+          effect: "fade",
+          keepMounted: true,
+          content: h.span("Done"),
+        }),
       ),
     );
 

@@ -58,8 +58,8 @@ export type ViewConfig<Message, Value extends string = string> = StyledConfig<Me
 
 /** Styled select backed by `effect/ui/kit`'s headless `Select`. */
 export const view = <Message, Value extends string = string>(
-  config: ViewConfig<Message, Value>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, Value>,
 ): View.Content<Message> => {
   const position = Layer.anchor({
     side: "bottom",
@@ -118,7 +118,7 @@ export const view = <Message, Value extends string = string>(
       return h.div.pipe(applyRoot(config, styles.selectRoot)).children(
         trigger.children(
           parts.value(h.span).children(selected?.label ?? config.placeholder ?? "Select an option"),
-          parts.icon(h.span).children(Icon.view({ icon: ChevronDown, size: 14 }, h)),
+          parts.icon(h.span).children(Icon.view(h, { icon: ChevronDown, size: 14 })),
         ),
         parts.backdrop(h.div).pipe(applySlot(config.slotProps?.backdrop, styles.selectBackdrop)),
         parts.positioner(h.div).children(
@@ -156,7 +156,7 @@ export const view = <Message, Value extends string = string>(
                         parts.itemText(h.div).children(option.label),
                         parts
                           .itemIndicator({ element: h.span, value: option.value })
-                          ?.children(Icon.view({ icon: Check, size: 14 }, h)),
+                          ?.children(Icon.view(h, { icon: Check, size: 14 })),
                       ),
                   );
               }),

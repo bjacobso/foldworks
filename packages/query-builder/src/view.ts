@@ -125,7 +125,7 @@ const combinatorControl = (group: QueryGroup, h: Html.H<Message>): View.Content<
     h.span
       .attr("aria-hidden", "true")
       .pipe(applySx(styles.combinatorChevron))
-      .children(Icon.view({ icon: ChevronDown, size: 12, strokeWidth: 2.2 }, h)),
+      .children(Icon.view(h, { icon: ChevronDown, size: 12, strokeWidth: 2.2 })),
   );
 
 const valueControl = (
@@ -196,7 +196,7 @@ const dragHandle = (
       }),
     )
     .attr("aria-label", label)
-    .children(Icon.view({ icon: GripVertical, size: 14 }, h));
+    .children(Icon.view(h, { icon: GripVertical, size: 14 }));
 
 const ruleView = (
   model: Model,
@@ -217,17 +217,14 @@ const ruleView = (
       h.p
         .pipe(applySx(styles.issue))
         .children(issues[0]?.message ?? "Configure an attribute to edit this rule."),
-      Button.view(
-        {
-          icon: Trash2,
-          ariaLabel: "Remove condition",
-          variant: "ghost",
-          size: "icon",
-          sx: [styles.removeButton, styles.ruleRemoveButton],
-          onClick: Message.RemovedNode({ nodeId: rule.id }),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: Trash2,
+        ariaLabel: "Remove condition",
+        variant: "ghost",
+        size: "icon",
+        sx: [styles.removeButton, styles.ruleRemoveButton],
+        onClick: Message.RemovedNode({ nodeId: rule.id }),
+      }),
     );
   }
   const operators = operatorsForAttribute(attribute);
@@ -270,17 +267,14 @@ const ruleView = (
         h,
       ),
       valueControl(rule, attribute, issues.length > 0, h),
-      Button.view(
-        {
-          icon: Trash2,
-          ariaLabel: `Remove ${attribute.label} condition`,
-          variant: "ghost",
-          size: "icon",
-          sx: [styles.removeButton, styles.ruleRemoveButton],
-          onClick: Message.RemovedNode({ nodeId: rule.id }),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: Trash2,
+        ariaLabel: `Remove ${attribute.label} condition`,
+        variant: "ghost",
+        size: "icon",
+        sx: [styles.removeButton, styles.ruleRemoveButton],
+        onClick: Message.RemovedNode({ nodeId: rule.id }),
+      }),
       ...(issues[0] === undefined
         ? []
         : [h.p.pipe(applySx(styles.issue)).children(issues[0].message)]),
@@ -335,17 +329,14 @@ const groupView = (
         ...(placement === undefined
           ? []
           : [
-              Button.view(
-                {
-                  icon: Trash2,
-                  ariaLabel: `Remove ${label}`,
-                  variant: "ghost",
-                  size: "icon",
-                  sx: [styles.removeButton, styles.groupRemoveButton],
-                  onClick: Message.RemovedNode({ nodeId: group.id }),
-                },
-                h,
-              ),
+              Button.view(h, {
+                icon: Trash2,
+                ariaLabel: `Remove ${label}`,
+                variant: "ghost",
+                size: "icon",
+                sx: [styles.removeButton, styles.groupRemoveButton],
+                onClick: Message.RemovedNode({ nodeId: group.id }),
+              }),
             ]),
       ),
       h.div
@@ -386,37 +377,31 @@ const groupView = (
         ...(firstAttribute === undefined
           ? []
           : [
-              Button.view(
-                {
-                  icon: Plus,
-                  label: "Add condition",
-                  variant: "ghost",
-                  size: "sm",
-                  sx: styles.addButton,
-                  onClick: Message.AddedRule({
-                    groupId: group.id,
-                    attributeId: firstAttribute.id,
-                    operatorId: operatorsForAttribute(firstAttribute)[0]?.id ?? "equals",
-                    value: defaultValueForAttribute(firstAttribute),
-                  }),
-                },
-                h,
-              ),
+              Button.view(h, {
+                icon: Plus,
+                label: "Add condition",
+                variant: "ghost",
+                size: "sm",
+                sx: styles.addButton,
+                onClick: Message.AddedRule({
+                  groupId: group.id,
+                  attributeId: firstAttribute.id,
+                  operatorId: operatorsForAttribute(firstAttribute)[0]?.id ?? "equals",
+                  value: defaultValueForAttribute(firstAttribute),
+                }),
+              }),
             ]),
         ...(depth >= maxDepth
           ? []
           : [
-              Button.view(
-                {
-                  icon: Plus,
-                  label: "Add group",
-                  variant: "ghost",
-                  size: "sm",
-                  sx: styles.addButton,
-                  onClick: Message.AddedGroup({ groupId: group.id }),
-                },
-                h,
-              ),
+              Button.view(h, {
+                icon: Plus,
+                label: "Add group",
+                variant: "ghost",
+                size: "sm",
+                sx: styles.addButton,
+                onClick: Message.AddedGroup({ groupId: group.id }),
+              }),
             ]),
       ),
     );
@@ -513,7 +498,7 @@ const ghostView = (
           h.div
             .pipe(applySx(styles.ghost))
             .children(
-              Icon.view({ icon: GripVertical, size: 15 }, h),
+              Icon.view(h, { icon: GripVertical, size: 15 }),
               ...ghostContent(node, configuration, h),
             ),
         );
@@ -678,7 +663,7 @@ export const readOnlyView = <M>(
                   h.span
                     .attr("aria-hidden", "true")
                     .pipe(applySx(styles.logicChevron))
-                    .children(Icon.view({ icon: ChevronDown, size: 14 }, h)),
+                    .children(Icon.view(h, { icon: ChevronDown, size: 14 })),
                   h.span.pipe(applySx(styles.logicShowLabel)).children("Show logic"),
                   h.span.pipe(applySx(styles.logicHideLabel)).children("Hide logic"),
                 ),

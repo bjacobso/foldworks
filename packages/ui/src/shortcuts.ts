@@ -22,12 +22,12 @@ export const Register = Mount.makeStream(
 
 /** Insert a keyed marker so changing bindings replaces the stream without remounting controls. */
 export const registration = <ParentMessage>(
+  h: Html.H<ParentMessage>,
   config: Readonly<{
     bindings: ReadonlyArray<Keyboard.Binding>;
     platform: Keyboard.Platform;
     toParentMessage: (message: Message) => ParentMessage;
   }>,
-  h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> =>
   h.span
     .key(JSON.stringify([config.platform, config.bindings]))
@@ -40,12 +40,12 @@ export const registration = <ParentMessage>(
     );
 
 export const reference = <Message>(
+  h: Html.H<Message>,
   config: Readonly<{
     bindings: ReadonlyArray<Keyboard.Binding>;
     platform: Keyboard.Platform;
     onInvoke: (id: string) => Message;
   }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.dl.pipe(applySx(styles.column)).children(
     ...config.bindings.map((binding) =>

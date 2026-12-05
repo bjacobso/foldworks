@@ -414,8 +414,8 @@ const validate = <Message>(config: ViewConfig<Message>): void => {
 };
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   validate(config);
   const collapseBelow = config.collapseBelow ?? "md";

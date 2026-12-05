@@ -115,8 +115,8 @@ export const filterOptions = <Value extends string>(
 
 /** Styled combobox backed by `effect/ui/kit`'s headless `Combobox`. */
 export const view = <Message, Value extends string = string>(
-  config: ViewConfig<Message, Value>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, Value>,
 ): View.Content<Message> => {
   const position = Layer.anchor(config.anchor);
   const filtered =
@@ -213,7 +213,7 @@ export const view = <Message, Value extends string = string>(
                 item.label,
                 parts
                   .itemIndicator({ element: h.span, value: item.value })
-                  ?.children(Icon.view({ icon: Check, size: 14 }, h)),
+                  ?.children(Icon.view(h, { icon: Check, size: 14 })),
               ),
           );
       };
@@ -268,7 +268,7 @@ export const view = <Message, Value extends string = string>(
                 ),
               )
               .children(
-                parts.icon(h.span).children(Icon.view({ icon: ChevronsUpDown, size: 14 }, h)),
+                parts.icon(h.span).children(Icon.view(h, { icon: ChevronsUpDown, size: 14 })),
               ),
           ),
         parts.backdrop(h.div).pipe(applySlot(config.slotProps?.backdrop, styles.layerBackdrop)),

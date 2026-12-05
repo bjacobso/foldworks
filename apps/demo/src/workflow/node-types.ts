@@ -48,7 +48,7 @@ const standardView =
         .children(
           h.span
             .pipe(applySx(styles.nodeIcon, kindStyles[node.type]))
-            .children(Icon.view({ icon, size: 11, strokeWidth: 2.25 }, h)),
+            .children(Icon.view(h, { icon, size: 11, strokeWidth: 2.25 })),
           h.span.pipe(applySx(styles.nodeTitle)).children(node.data.title || label),
         ),
       node.type === "start" || node.type === "end"
@@ -56,7 +56,7 @@ const standardView =
         : h.span
             .pipe(applySx(styles.nodeRemoveHint))
             .attr("aria-hidden", "true")
-            .children(Icon.view({ icon: X, size: 10, strokeWidth: 2.25 }, h)),
+            .children(Icon.view(h, { icon: X, size: 10, strokeWidth: 2.25 })),
     ),
     h.p.pipe(applySx(styles.nodeDescription)).children(node.data.description || "There is no text"),
   ];
@@ -70,13 +70,13 @@ const compactView =
         .children(
           h.span
             .pipe(applySx(styles.nodeIcon, kindStyles[node.type]))
-            .children(Icon.view({ icon, size: 11, strokeWidth: 2.25 }, h)),
+            .children(Icon.view(h, { icon, size: 11, strokeWidth: 2.25 })),
           h.span.pipe(applySx(styles.nodeTitle)).children(node.data.title || label),
         ),
       h.span
         .pipe(applySx(styles.nodeRemoveHint))
         .attr("aria-hidden", "true")
-        .children(Icon.view({ icon: X, size: 10, strokeWidth: 2.25 }, h)),
+        .children(Icon.view(h, { icon: X, size: 10, strokeWidth: 2.25 })),
     ),
   ];
 

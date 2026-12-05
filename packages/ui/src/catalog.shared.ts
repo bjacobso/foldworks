@@ -38,7 +38,9 @@ const applySlotProps = <Message, B extends StylableBuilder<Message>>(
   let out = builder;
   if (slot.attrs !== undefined) {
     for (const [name, value] of Object.entries(slot.attrs)) {
-      out = out.attr(name, value) as B;
+      if (value !== undefined) {
+        out = out.attr(name, value) as B;
+      }
     }
   }
   if (slot.class !== undefined) {

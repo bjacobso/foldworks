@@ -211,7 +211,7 @@ const skeleton = <ParentMessage>(
 ): View.Content<ParentMessage> =>
   h.div
     .class("fk-pdf-viewer__skeleton")
-    .children(Skeleton.view({ label, width: "100%", height: "100%" }, h));
+    .children(Skeleton.view(h, { label, width: "100%", height: "100%" }));
 
 const overlayView = <ParentMessage>(
   page: ViewerPage,
@@ -329,7 +329,7 @@ const pageView = <ParentMessage>(
                 .class("fk-pdf-viewer__page-error")
                 .attr("role", "alert")
                 .children(
-                  Icon.view({ icon: FileX, size: 18 }, h),
+                  Icon.view(h, { icon: FileX, size: 18 }),
                   h.span.children(`${label} could not be rendered. ${page.image.reason}`),
                 )
             : skeleton(`Rendering ${label.toLowerCase()}`, h),
@@ -381,7 +381,7 @@ const toolbarView = <ParentMessage>(
         .children(
           h.span
             .class("fk-pdf-viewer__document-icon")
-            .children(Icon.view({ icon: FileText, size: 15 }, h)),
+            .children(Icon.view(h, { icon: FileText, size: 15 })),
           h.div.children(
             h.strong.attr("title", name).children(name),
             h.span.children(
@@ -394,19 +394,16 @@ const toolbarView = <ParentMessage>(
           ),
         ),
       h.div.class("fk-pdf-viewer__controls").children(
-        Button.view(
-          {
-            icon: ChevronLeft,
-            ariaLabel: "Previous page",
-            variant: "ghost",
-            size: "icon",
-            isDisabled: ready === undefined || model.currentPageIndex <= 0,
-            onClick: toParentMessage(
-              Message.RequestedPage({ pageIndex: model.currentPageIndex - 1 }),
-            ),
-          },
-          h,
-        ),
+        Button.view(h, {
+          icon: ChevronLeft,
+          ariaLabel: "Previous page",
+          variant: "ghost",
+          size: "icon",
+          isDisabled: ready === undefined || model.currentPageIndex <= 0,
+          onClick: toParentMessage(
+            Message.RequestedPage({ pageIndex: model.currentPageIndex - 1 }),
+          ),
+        }),
         h.span
           .class("fk-pdf-viewer__page-label")
           .children(
@@ -414,79 +411,61 @@ const toolbarView = <ParentMessage>(
               ? "Page – of –"
               : `Page ${model.currentPageIndex + 1} of ${pageCount}`,
           ),
-        Button.view(
-          {
-            icon: ChevronRight,
-            ariaLabel: "Next page",
-            variant: "ghost",
-            size: "icon",
-            isDisabled: ready === undefined || model.currentPageIndex >= pageCount - 1,
-            onClick: toParentMessage(
-              Message.RequestedPage({ pageIndex: model.currentPageIndex + 1 }),
-            ),
-          },
-          h,
-        ),
+        Button.view(h, {
+          icon: ChevronRight,
+          ariaLabel: "Next page",
+          variant: "ghost",
+          size: "icon",
+          isDisabled: ready === undefined || model.currentPageIndex >= pageCount - 1,
+          onClick: toParentMessage(
+            Message.RequestedPage({ pageIndex: model.currentPageIndex + 1 }),
+          ),
+        }),
         h.span.class("fk-pdf-viewer__divider").attr("aria-hidden", "true"),
-        Button.view(
-          {
-            icon: ZoomOut,
-            ariaLabel: "Zoom out",
-            variant: "ghost",
-            size: "icon",
-            isDisabled: Math.round(zoom) <= MIN_ZOOM_PERCENT,
-            onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "out") })),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            label: `${Math.round(zoom)}%`,
-            ariaLabel: `Zoom ${Math.round(zoom)} percent. Reset to 100 percent`,
-            variant: "ghost",
-            size: "sm",
-            onClick: toParentMessage(Message.ChangedZoom({ percent: 100 })),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            icon: ZoomIn,
-            ariaLabel: "Zoom in",
-            variant: "ghost",
-            size: "icon",
-            isDisabled: Math.round(zoom) >= MAX_ZOOM_PERCENT,
-            onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "in") })),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            label: "Fit width",
-            icon: MoveHorizontal,
-            variant: model.zoom._tag === "FitWidth" ? "secondary" : "ghost",
-            size: "sm",
-            onClick: toParentMessage(Message.SelectedFitWidth()),
-          },
-          h,
-        ),
+        Button.view(h, {
+          icon: ZoomOut,
+          ariaLabel: "Zoom out",
+          variant: "ghost",
+          size: "icon",
+          isDisabled: Math.round(zoom) <= MIN_ZOOM_PERCENT,
+          onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "out") })),
+        }),
+        Button.view(h, {
+          label: `${Math.round(zoom)}%`,
+          ariaLabel: `Zoom ${Math.round(zoom)} percent. Reset to 100 percent`,
+          variant: "ghost",
+          size: "sm",
+          onClick: toParentMessage(Message.ChangedZoom({ percent: 100 })),
+        }),
+        Button.view(h, {
+          icon: ZoomIn,
+          ariaLabel: "Zoom in",
+          variant: "ghost",
+          size: "icon",
+          isDisabled: Math.round(zoom) >= MAX_ZOOM_PERCENT,
+          onClick: toParentMessage(Message.ChangedZoom({ percent: nextZoomStep(zoom, "in") })),
+        }),
+        Button.view(h, {
+          label: "Fit width",
+          icon: MoveHorizontal,
+          variant: model.zoom._tag === "FitWidth" ? "secondary" : "ghost",
+          size: "sm",
+          onClick: toParentMessage(Message.SelectedFitWidth()),
+        }),
       ),
       h.div.class("fk-pdf-viewer__actions").children(
         ...(config.actions ?? []),
         ...(config.showDownload === false
           ? []
           : [
-              Button.view(
-                {
-                  label: "Download",
-                  icon: Download,
-                  variant: "outline",
-                  size: "sm",
-                  isDisabled: ready === undefined,
-                  onClick: toParentMessage(Message.ClickedDownload()),
-                },
-                h,
-              ),
+              Button.view(h, {
+                label: "Download",
+                icon: Download,
+                variant: "outline",
+                size: "sm",
+                isDisabled: ready === undefined,
+                onClick: toParentMessage(Message.ClickedDownload()),
+              }),
             ]),
       ),
     );
@@ -500,30 +479,24 @@ const contentView = <ParentMessage>(
   switch (model.document._tag) {
     case "Empty":
       return h.div.class("fk-pdf-viewer__state").children(
-        Empty.view(
-          {
-            title: config.emptyTitle ?? "No PDF loaded",
-            ...(config.emptyDescription === undefined
-              ? {}
-              : { description: config.emptyDescription }),
-            media: Icon.view({ icon: FileText, size: 20 }, h),
-          },
-          h,
-        ),
+        Empty.view(h, {
+          title: config.emptyTitle ?? "No PDF loaded",
+          ...(config.emptyDescription === undefined
+            ? {}
+            : { description: config.emptyDescription }),
+          media: Icon.view(h, { icon: FileText, size: 20 }),
+        }),
       );
     case "Failed":
       return h.div
         .class("fk-pdf-viewer__state")
         .attr("role", "alert")
         .children(
-          Empty.view(
-            {
-              title: "That PDF did not open",
-              description: model.document.reason,
-              media: Icon.view({ icon: FileX, size: 20 }, h),
-            },
-            h,
-          ),
+          Empty.view(h, {
+            title: "That PDF did not open",
+            description: model.document.reason,
+            media: Icon.view(h, { icon: FileX, size: 20 }),
+          }),
         );
     case "Loading":
       // Keyed by revision so each new document starts scrolled to the top.

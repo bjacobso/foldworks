@@ -162,7 +162,7 @@ export const coverageView = (model: CoverageModel, h: Html.H<Message>): View.Con
             `${FIELD_COUNT} gated fields · ${numberFormat.format(CONDITION_COUNT)} conditions · ${journeys.length} journeys`,
           ),
       ),
-      Badge.view({ label: `${gapFieldCount} fields with gaps`, tone: "warning", dot: true }, h),
+      Badge.view(h, { label: `${gapFieldCount} fields with gaps`, tone: "warning", dot: true }),
       h.span
         .class(className(dataGridStyles.rowCount))
         .attr("role", "status")
@@ -174,46 +174,34 @@ export const coverageView = (model: CoverageModel, h: Html.H<Message>): View.Con
       .class(className(styles.toolbar))
       .attrs({ role: "toolbar", "aria-label": "Coverage filters" })
       .children(
-        Input.view(
-          {
-            value: model.search,
-            placeholder: "Filter fields and conditions",
-            ariaLabel: "Filter fields and conditions",
-            onInput: (search) => Message.ChangedCoverageSearch({ search }),
-            sx: styles.search,
-          },
-          h,
-        ),
-        Toggle.view(
-          {
-            label: `Gaps only (${gapFieldCount})`,
-            isPressed: model.gapsOnly,
-            onToggle: (gapsOnly) => Message.ToggledCoverageGaps({ gapsOnly }),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            label: "Expand all",
-            variant: "ghost",
-            size: "sm",
-            onClick: Message.GotCoverageGridMessage({
-              message: DataGrid.Message.ExpandedAllRowGroups(),
-            }),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            label: "Collapse all",
-            variant: "ghost",
-            size: "sm",
-            onClick: Message.GotCoverageGridMessage({
-              message: DataGrid.Message.CollapsedAllRowGroups(),
-            }),
-          },
-          h,
-        ),
+        Input.view(h, {
+          value: model.search,
+          placeholder: "Filter fields and conditions",
+          ariaLabel: "Filter fields and conditions",
+          onInput: (search) => Message.ChangedCoverageSearch({ search }),
+          sx: styles.search,
+        }),
+        Toggle.view(h, {
+          label: `Gaps only (${gapFieldCount})`,
+          isPressed: model.gapsOnly,
+          onToggle: (gapsOnly) => Message.ToggledCoverageGaps({ gapsOnly }),
+        }),
+        Button.view(h, {
+          label: "Expand all",
+          variant: "ghost",
+          size: "sm",
+          onClick: Message.GotCoverageGridMessage({
+            message: DataGrid.Message.ExpandedAllRowGroups(),
+          }),
+        }),
+        Button.view(h, {
+          label: "Collapse all",
+          variant: "ghost",
+          size: "sm",
+          onClick: Message.GotCoverageGridMessage({
+            message: DataGrid.Message.CollapsedAllRowGroups(),
+          }),
+        }),
         h.span.class(className(styles.spacer)),
         h.span
           .class(className(styles.legend))

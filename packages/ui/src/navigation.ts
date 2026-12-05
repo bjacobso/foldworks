@@ -94,8 +94,8 @@ export const collapseBreadcrumbItems = <Message>(
 };
 
 const breadcrumb = <Message>(
-  config: BreadcrumbConfig<Message>,
   h: Html.H<Message>,
+  config: BreadcrumbConfig<Message>,
 ): View.Content<Message> => {
   const entries = collapseBreadcrumbItems(config.items, config.current, config);
   const separator = () =>
@@ -175,6 +175,7 @@ const breadcrumb = <Message>(
 };
 
 const pagination = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       page: number;
@@ -182,7 +183,6 @@ const pagination = <Message>(
       onChange: (page: number) => Message;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const pages = Array.from({ length: config.pageCount }, (_, index) => index + 1);
   return h.nav
@@ -232,6 +232,7 @@ type Tab<Value extends string, Message = never> = Readonly<{
 
 /** @deprecated Use Stateful.Tabs for keyboard navigation and managed focus. */
 const tabs = <Message, Value extends string>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       id: string;
@@ -240,7 +241,6 @@ const tabs = <Message, Value extends string>(
       onChange: (value: Value) => Message;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div.pipe(applyStyled(config, styles.tabs)).children(
     h.div
@@ -282,8 +282,8 @@ const tabs = <Message, Value extends string>(
   );
 
 const navigationMenu = <Message>(
-  config: StyledConfig<Message> & Readonly<{ items: ReadonlyArray<Link>; ariaLabel?: string }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ items: ReadonlyArray<Link>; ariaLabel?: string }>,
 ): View.Content<Message> =>
   h.nav
     .pipe(applyStyled(config))
@@ -331,8 +331,8 @@ export type SidebarConfig<Message> = StyledConfig<Message> &
   }>;
 
 const sidebarItem = <Message>(
-  item: SidebarItem<Message>,
   h: Html.H<Message>,
+  item: SidebarItem<Message>,
 ): View.Content<Message> => {
   const isCurrent = item.isCurrent === true;
   const applyItem =
@@ -350,7 +350,7 @@ const sidebarItem = <Message>(
     item.label,
     ...(item.count === undefined
       ? []
-      : [countView<Message>(item.count, item.countLabel, undefined, h, styles.sidebarCount)]),
+      : [countView<Message>(h, item.count, item.countLabel, undefined, styles.sidebarCount)]),
   ];
 
   if (item.href !== undefined) {
@@ -369,8 +369,8 @@ const sidebarItem = <Message>(
 };
 
 const sidebar = <Message>(
-  config: SidebarConfig<Message>,
   h: Html.H<Message>,
+  config: SidebarConfig<Message>,
 ): View.Content<Message> =>
   h.aside
     .pipe(applyStyled(config, styles.sidebar))
@@ -384,7 +384,7 @@ const sidebar = <Message>(
             ...(group.label === undefined
               ? []
               : [h.div.pipe(applySx(styles.sidebarLabel)).children(group.label)]),
-            ...group.items.map((item) => sidebarItem(item, h)),
+            ...group.items.map((item) => sidebarItem(h, item)),
           ),
       ),
       ...(config.footer ?? []),
@@ -458,8 +458,8 @@ const nextEnabledIndex = (
 };
 
 const tabBar = <Message, Value extends string>(
-  config: TabBarConfig<Message, Value>,
   h: Html.H<Message>,
+  config: TabBarConfig<Message, Value>,
 ): View.Content<Message> => {
   const slots = config.slotProps;
   const isTablist = config.semantics === "tablist";

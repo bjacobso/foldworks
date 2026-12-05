@@ -184,7 +184,7 @@ const link = <Message>(
   h.a
     .class(className(kind === "primary" ? styles.primaryLink : styles.secondaryLink))
     .attr("href", href)
-    .children(label, Icon.view({ icon: ArrowRight, size: 15 }, h));
+    .children(label, Icon.view(h, { icon: ArrowRight, size: 15 }));
 
 const person = <Message>(
   name: string,
@@ -194,18 +194,15 @@ const person = <Message>(
   h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div.class(className(styles.teamRow)).children(
-    Avatar.view({ alt: name, fallback, size: "sm", sx: styles.teamAvatar }, h),
+    Avatar.view(h, { alt: name, fallback, size: "sm", sx: styles.teamAvatar }),
     h.span.class(className(styles.teamName)).children(name),
     h.span.class(className(styles.teamRole)).children(role),
-    Badge.view(
-      {
-        label: status,
-        tone: status === "Ready" ? "success" : "neutral",
-        dot: true,
-        sx: styles.teamStatus,
-      },
-      h,
-    ),
+    Badge.view(h, {
+      label: status,
+      tone: status === "Ready" ? "success" : "neutral",
+      dot: true,
+      sx: styles.teamStatus,
+    }),
   );
 
 const componentPreview = <Message>(h: Html.H<Message>): View.Content<Message> =>
@@ -214,59 +211,47 @@ const componentPreview = <Message>(h: Html.H<Message>): View.Content<Message> =>
       .class(className(styles.previewHeader))
       .children(
         h.span.class(className(styles.previewTitle)).children("Release overview"),
-        Badge.view({ label: "Live components", tone: "info", dot: true }, h),
+        Badge.view(h, { label: "Live components", tone: "info", dot: true }),
       ),
     h.div.class(className(styles.previewGrid)).children(
-      Card.view(
-        {
-          title: "Launch readiness",
-          description: "Across product, legal, and operations",
-          sx: styles.previewCard,
-          children: [
-            h.div.class(className(styles.metric)).children("82%"),
-            Progress.view({ value: 82, ariaLabel: "Launch readiness" }, h),
-            h.div
-              .class(className(styles.metricMeta))
-              .children(h.span("14 of 17 checks"), h.span("On track")),
-          ],
-        },
-        h,
-      ),
-      Card.view(
-        {
-          title: "Owners",
-          description: "Current handoff",
-          sx: styles.previewCard,
-          children: [
-            h.div
-              .class(className(styles.teamList))
-              .children(
-                person("Maya Chen", "Product", "MC", "Ready", h),
-                person("Alex Morgan", "Legal", "AM", "Review", h),
-                person("Inez Silva", "Operations", "IS", "Ready", h),
-              ),
-          ],
-        },
-        h,
-      ),
-      Card.view(
-        {
-          title: "Workflow volume",
-          description: "Runs completed over the last seven days",
-          sx: styles.chartCard,
-          action: [Badge.view({ label: "+18%", tone: "success" }, h)],
-          children: [
-            Chart.view(
-              {
-                ariaLabel: "Workflow volume for the last seven days",
-                values: [42, 65, 52, 79, 68, 83, 91],
-              },
-              h,
+      Card.view(h, {
+        title: "Launch readiness",
+        description: "Across product, legal, and operations",
+        sx: styles.previewCard,
+        children: [
+          h.div.class(className(styles.metric)).children("82%"),
+          Progress.view(h, { value: 82, ariaLabel: "Launch readiness" }),
+          h.div
+            .class(className(styles.metricMeta))
+            .children(h.span("14 of 17 checks"), h.span("On track")),
+        ],
+      }),
+      Card.view(h, {
+        title: "Owners",
+        description: "Current handoff",
+        sx: styles.previewCard,
+        children: [
+          h.div
+            .class(className(styles.teamList))
+            .children(
+              person("Maya Chen", "Product", "MC", "Ready", h),
+              person("Alex Morgan", "Legal", "AM", "Review", h),
+              person("Inez Silva", "Operations", "IS", "Ready", h),
             ),
-          ],
-        },
-        h,
-      ),
+        ],
+      }),
+      Card.view(h, {
+        title: "Workflow volume",
+        description: "Runs completed over the last seven days",
+        sx: styles.chartCard,
+        action: [Badge.view(h, { label: "+18%", tone: "success" })],
+        children: [
+          Chart.view(h, {
+            ariaLabel: "Workflow volume for the last seven days",
+            values: [42, 65, 52, 79, 68, 83, 91],
+          }),
+        ],
+      }),
     ),
   );
 
@@ -329,10 +314,10 @@ const packageCard = <Message>(
     .children(
       h.span
         .class(className(styles.packageIcon))
-        .children(Icon.view({ icon: item.icon, size: 17 }, h)),
+        .children(Icon.view(h, { icon: item.icon, size: 17 })),
       h.span
         .class(className(styles.packageName))
-        .children(`@foldworks/${id}`, Icon.view({ icon: ArrowRight, size: 14 }, h)),
+        .children(`@foldworks/${id}`, Icon.view(h, { icon: ArrowRight, size: 14 })),
       h.p.class(className(styles.packageDescription)).children(item.description),
     );
 
@@ -362,7 +347,7 @@ const principle = <Message>(
   h.article
     .class(className(styles.principle))
     .children(
-      h.span.class(className(styles.packageIcon)).children(Icon.view({ icon, size: 17 }, h)),
+      h.span.class(className(styles.packageIcon)).children(Icon.view(h, { icon, size: 17 })),
       h.h3.class(className(styles.principleHeading)).children(title),
       h.p.class(className(styles.principleText)).children(description),
     );
@@ -383,7 +368,7 @@ const generativeUiDemo = (h: Html.H<Message>): View.Content<Message> =>
         h.div
           .class(className(styles.generativeContract))
           .children(
-            Badge.view({ label: "Effect Schema validated", tone: "success", dot: true }, h),
+            Badge.view(h, { label: "Effect Schema validated", tone: "success", dot: true }),
             h.span("10 components · 2 actions · no generated code"),
           ),
         h.pre
@@ -396,7 +381,7 @@ const generativeUiDemo = (h: Html.H<Message>): View.Content<Message> =>
         .class(className(styles.generativeResultHeader))
         .children(
           h.span("Rendered result"),
-          Badge.view({ label: "Same MCP contract", tone: "info" }, h),
+          Badge.view(h, { label: "Same MCP contract", tone: "info" }),
         ),
       h.div.class(className(styles.generativeCanvas)).children(
         render(
@@ -427,7 +412,7 @@ export const view = (h: Html.H<Message>): View.Content<Message> =>
                 h.div
                   .class(className(styles.eyebrow))
                   .children(
-                    Icon.view({ icon: Layers3, size: 15 }, h),
+                    Icon.view(h, { icon: Layers3, size: 15 }),
                     "A standard library for Effect UI interfaces",
                   ),
                 h.h2
@@ -453,19 +438,19 @@ export const view = (h: Html.H<Message>): View.Content<Message> =>
                     h.span
                       .class(className(styles.metaItem))
                       .children(
-                        Icon.view({ icon: Layers3, size: 14 }, h),
+                        Icon.view(h, { icon: Layers3, size: 14 }),
                         `${packageCount} packages, ${layers.length} layers`,
                       ),
                     h.span
                       .class(className(styles.metaItem))
                       .children(
-                        Icon.view({ icon: Braces, size: 14 }, h),
+                        Icon.view(h, { icon: Braces, size: 14 }),
                         "Controlled state throughout",
                       ),
                     h.span
                       .class(className(styles.metaItem))
                       .children(
-                        Icon.view({ icon: CheckCircle2, size: 14 }, h),
+                        Icon.view(h, { icon: CheckCircle2, size: 14 }),
                         "Accessible by default",
                       ),
                   ),

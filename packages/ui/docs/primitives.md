@@ -1,7 +1,7 @@
 # Foundational UI primitives
 
 These APIs cover recurring application jobs rather than mirroring another
-component catalog. They preserve Foldworks' `view(config, h)` convention,
+component catalog. They preserve Foldworks' `view(h, config)` convention,
 semantic tokens, and application-owned state.
 
 ## Responsive layout
@@ -13,25 +13,19 @@ smaller value. Scalars apply from `base` onward. Values respond to the viewport
 by default; a query container can make them respond to local inline size.
 
 ```ts
-Layout.Container.view(
-  {
-    size: "lg",
-    query: true,
-    padding: { base: "sm", md: "lg" },
-    children: [
-      Layout.Grid.view(
-        {
-          columns: { base: 1, sm: 2, lg: 3 },
-          responsiveTo: "container",
-          gap: { base: "sm", lg: "xl" },
-          children: cards,
-        },
-        h,
-      ),
-    ],
-  },
-  h,
-);
+Layout.Container.view(h, {
+  size: "lg",
+  query: true,
+  padding: { base: "sm", md: "lg" },
+  children: [
+    Layout.Grid.view(h, {
+      columns: { base: 1, sm: 2, lg: 3 },
+      responsiveTo: "container",
+      gap: { base: "sm", lg: "xl" },
+      children: cards,
+    }),
+  ],
+});
 ```
 
 Grid supports one through twelve explicit columns. Use `minColumnWidth` for an
@@ -79,7 +73,7 @@ rather than replayed.
 ## Loading feedback
 
 Import `Skeleton`, `Spinner`, and `Loader` from `@foldworks/ui`. Each follows
-`view(config, h)` and accepts `attributes`, `sx`, and `slotProps` overrides.
+`view(h, config)` and accepts `attributes`, `sx`, and `slotProps` overrides.
 The application owns the loading state and replaces the view when work ends.
 
 `Skeleton.view` reserves space with optional CSS `width` and `height` values.
@@ -102,27 +96,21 @@ keeping it available to assistive technology. Its slots are `root`,
 `indicator`, `label`, and `content`.
 
 ```ts
-Loader.view({ label: "Saving changes", size: "sm" }, h);
+Loader.view(h, { label: "Saving changes", size: "sm" });
 
-Loader.view(
-  {
-    label: "Loading account",
-    hideLabel: true,
-    children: [
-      Layout.Row.view(
-        {
-          children: [
-            Skeleton.view({ shape: "circle" }, h),
-            Skeleton.view({ shape: "text", width: "60%" }, h),
-          ],
-        },
-        h,
-      ),
-      Skeleton.view({ height: "120px" }, h),
-    ],
-  },
-  h,
-);
+Loader.view(h, {
+  label: "Loading account",
+  hideLabel: true,
+  children: [
+    Layout.Row.view(h, {
+      children: [
+        Skeleton.view(h, { shape: "circle" }),
+        Skeleton.view(h, { shape: "text", width: "60%" }),
+      ],
+    }),
+    Skeleton.view(h, { height: "120px" }),
+  ],
+});
 ```
 
 Supplying `children` replaces the spinner and defaults Loader to block layout.
@@ -170,24 +158,21 @@ make the first cell of each body row a row header; cell objects can override
 that choice and add spans, width, alignment, attributes, and StyleX styles.
 
 ```ts
-Table.view(
-  {
-    caption: "Recent invoices",
-    rowHeaders: true,
-    columns: [
-      { label: "Invoice", width: "12rem" },
-      { label: "Amount", align: "end" },
-    ],
-    rows: invoices.map((invoice) => ({
-      key: invoice.id,
-      cells: [invoice.number, { content: invoice.amount }],
-      onClick: Message.OpenedInvoice({ id: invoice.id }),
-      ariaLabel: `Open invoice ${invoice.number}`,
-      isSelected: invoice.id === selectedInvoiceId,
-    })),
-  },
-  h,
-);
+Table.view(h, {
+  caption: "Recent invoices",
+  rowHeaders: true,
+  columns: [
+    { label: "Invoice", width: "12rem" },
+    { label: "Amount", align: "end" },
+  ],
+  rows: invoices.map((invoice) => ({
+    key: invoice.id,
+    cells: [invoice.number, { content: invoice.amount }],
+    onClick: Message.OpenedInvoice({ id: invoice.id }),
+    ariaLabel: `Open invoice ${invoice.number}`,
+    isSelected: invoice.id === selectedInvoiceId,
+  })),
+});
 ```
 
 The row's first cell contains a keyboard-focusable button when `onClick` is
@@ -197,29 +182,26 @@ sorting, selection controls, and grid behavior.
 
 ## Stateless tooltips
 
-`Tooltip.view({ mode: "stateless", ... })` displays a plain-text panel on hover
+`Tooltip.view(h, { mode: "stateless", ... })` displays a plain-text panel on hover
 or focus without adding tooltip state to the application model. The default
 trigger is a focusable span; `renderTrigger` lets an existing button or link own
 focus. An `id` connects the trigger with `aria-describedby`; without one, the
 label is attached with `aria-description`.
 
 ```ts
-Tooltip.view(
-  {
-    mode: "stateless",
-    id: "save-help",
-    trigger: ["Save"],
-    label: "Save the current draft",
-    placement: "bottom",
-    renderTrigger: (attrs, children, h) =>
-      h.button
-        .attrs(attrs)
-        .type("button")
-        .onClick(Message.Saved())
-        .children(...children),
-  },
-  h,
-);
+Tooltip.view(h, {
+  mode: "stateless",
+  id: "save-help",
+  trigger: ["Save"],
+  label: "Save the current draft",
+  placement: "bottom",
+  renderTrigger: (attrs, children, h) =>
+    h.button
+      .attrs(attrs)
+      .type("button")
+      .onClick(Message.Saved())
+      .children(...children),
+});
 ```
 
 The stateless panel uses CSS positioning and supports `top`, `bottom`, `start`,

@@ -102,15 +102,12 @@ describe("ValueTree", () => {
 
   it("renders a tree with expansion state and kinds", () => {
     const html = render<Message>((h) =>
-      view(
-        {
-          model: init({ id: "inspector", expandedIds: ["$"] }),
-          nodes: [payload],
-          label: "Payload",
-          toParentMessage: (message) => message,
-        },
-        h,
-      ),
+      view(h, {
+        model: init({ id: "inspector", expandedIds: ["$"] }),
+        nodes: [payload],
+        label: "Payload",
+        toParentMessage: (message) => message,
+      }),
     );
     expect(findAll(html, '[role="treeitem"]').map((node) => node.attrs["aria-label"])).toEqual([
       "{…} · 2 entries",

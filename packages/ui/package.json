@@ -44,6 +44,10 @@
       "types": "./dist/icon.d.ts",
       "import": "./dist/icon.js"
     },
+    "./ssr": {
+      "types": "./dist/ssr.d.ts",
+      "import": "./dist/ssr.js"
+    },
     "./tokens.stylex": {
       "types": "./dist/tokens.stylex.d.ts",
       "import": "./dist/tokens.stylex.js"
@@ -59,6 +63,7 @@
     "./theme.css": "./dist/theme.css",
     "./base.css": "./dist/base.css",
     "./layers.css": "./dist/layers.css",
+    "./styles.css": "./dist/styles.css",
     "./themes/shadcn.css": "./dist/themes/shadcn.css",
     "./themes/blueprint.css": "./dist/themes/blueprint.css",
     "./themes/office.css": "./dist/themes/office.css",
@@ -68,8 +73,8 @@
     "./themes/polaris.css": "./dist/themes/polaris.css"
   },
   "scripts": {
-    "build": "node ../../scripts/build-package.mjs",
-    "build:runtime": "node ../../scripts/build-package.mjs --runtime-only",
+    "build": "node ../../scripts/build-package.mjs --compile-stylex",
+    "build:runtime": "node ../../scripts/build-package.mjs --runtime-only --compile-stylex",
     "prepack": "pnpm run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit --checkers 1"

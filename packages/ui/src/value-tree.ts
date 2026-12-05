@@ -323,8 +323,8 @@ export type ViewConfig<ParentMessage> = Config &
  * `RequestedChildren` and shows “Loading…” until its children arrive.
  */
 export const view = <ParentMessage>(
-  config: ViewConfig<ParentMessage>,
   h: Html.H<ParentMessage>,
+  config: ViewConfig<ParentMessage>,
 ): View.Content<ParentMessage> => {
   const { model, toParentMessage } = config;
   const rows = visibleRows(model, config.nodes);
@@ -370,7 +370,7 @@ export const view = <ParentMessage>(
             .attr("aria-hidden", "true")
             .children(
               ...(expandable
-                ? [Icon.view({ icon: expanded ? ChevronDown : ChevronRight, size: 12 }, h)]
+                ? [Icon.view(h, { icon: expanded ? ChevronDown : ChevronRight, size: 12 })]
                 : []),
             ),
           ...(node.key === undefined

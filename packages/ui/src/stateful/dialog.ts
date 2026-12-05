@@ -56,7 +56,10 @@ export type ViewConfig<Message, R = never> = StyledConfig<Message> &
     key?: string;
     open: boolean;
     trigger?: Children<Message, R>;
-    title: Title<Message, R>;
+    /** Heading rendered in the dialog header. Omit when `labelledBy` points to a heading inside `content`. */
+    title?: Title<Message, R>;
+    /** ID of a heading inside `content` that labels the dialog popup (`aria-labelledby`). */
+    labelledBy?: string;
     description?: string;
     headerActions?: (parts: ContentParts, h: Html.H<Message>) => Children<Message, R>;
     content: (parts: ContentParts, h: Html.H<Message>) => Children<Message, R>;
@@ -98,6 +101,7 @@ export type RenderConfig<Message, R = never> = Omit<
 
 /** Shared styled renderer for `Dialog`, `AlertDialog`, `Sheet`, and `Drawer` parts. */
 export const renderParts = <Message, R = never>(
+  h: Html.H<Message>,
   parts: Pick<
     Parts,
     | "trigger"
@@ -112,7 +116,6 @@ export const renderParts = <Message, R = never>(
     | "finalFocus"
   >,
   config: RenderConfig<Message, R>,
-  h: Html.H<Message>,
 ): View.Content<Message, R> => {
   const contentParts: ContentParts = {
     close: parts.close,
@@ -135,6 +138,10 @@ export const renderParts = <Message, R = never>(
       ),
     );
 
+  if (config.labelledBy !== undefined) {
+    popup = popup.attr("aria-labelledby", config.labelledBy);
+  }
+
   if (config.placement !== undefined && config.placement !== "center") {
     popup = popup.style({
       width: config.placement === "bottom" ? "100%" : "min(420px, 100%)",
@@ -149,6 +156,45 @@ export const renderParts = <Message, R = never>(
   if (config.description === undefined) {
     descriptionEl = descriptionEl.attr("hidden", "");
   }
+
+  const hasHeader =
+    config.title !== undefined ||
+    config.headerActions !== undefined ||
+    config.description !== undefined;
+
+  const header = hasHeader
+    ? [
+        h.header.pipe(applySlot(config.slotProps?.header, styles.dialogHeader)).children(
+          ...(config.title !== undefined || config.headerActions !== undefined
+            ? [
+                h.div.pipe(applySx(statefulStyles.dialogHeading)).children(
+                  ...(config.title === undefined
+                    ? []
+                    : [
+                        parts
+                          .title(h.h2)
+                          .pipe(applySlot(config.slotProps?.title, styles.title))
+                          .children(...titleContent(config.title)),
+                      ]),
+                  ...(config.headerActions === undefined
+                    ? []
+                    : [
+                        h.div
+                          .pipe(
+                            applySlot(
+                              config.slotProps?.headerActions,
+                              statefulStyles.dialogHeaderActions,
+                            ),
+                          )
+                          .children(...config.headerActions(contentParts, h)),
+                      ]),
+                ),
+              ]
+            : []),
+          descriptionEl.children(...(config.description === undefined ? [] : [config.description])),
+        ),
+      ]
+    : [];
 
   const portal = parts
     .portal(
@@ -180,29 +226,7 @@ export const renderParts = <Message, R = never>(
         })
         .children(
           popup.children(
-            h.header.pipe(applySlot(config.slotProps?.header, styles.dialogHeader)).children(
-              h.div.pipe(applySx(statefulStyles.dialogHeading)).children(
-                parts
-                  .title(h.h2)
-                  .pipe(applySlot(config.slotProps?.title, styles.title))
-                  .children(...titleContent(config.title)),
-                ...(config.headerActions === undefined
-                  ? []
-                  : [
-                      h.div
-                        .pipe(
-                          applySlot(
-                            config.slotProps?.headerActions,
-                            statefulStyles.dialogHeaderActions,
-                          ),
-                        )
-                        .children(...config.headerActions(contentParts, h)),
-                    ]),
-              ),
-              descriptionEl.children(
-                ...(config.description === undefined ? [] : [config.description]),
-              ),
-            ),
+            ...header,
             h.div
               .attr("data-dividers", config.dividers === true ? "true" : "false")
               .pipe(
@@ -238,8 +262,8 @@ export const renderParts = <Message, R = never>(
 
 /** Styled dialog backed by `effect/ui/kit`'s headless `Dialog`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> =>
   KitDialog(h, {
     ...(config.key === undefined ? {} : { key: config.key }),
@@ -267,5 +291,5 @@ export const view = <Message, R = never>(
       RequestedClose: ({ reason }) => config.onClose?.(reason),
       Settled: ({ open }) => config.onSettled?.(open),
     },
-    view: (parts) => renderParts(parts, config, h),
+    view: (parts) => renderParts(h, parts, config),
   });

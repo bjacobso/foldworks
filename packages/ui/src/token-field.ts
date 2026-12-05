@@ -191,6 +191,7 @@ export const update = (model: Model, message: Message, config: Config): UpdateRe
 };
 
 export const view = <ParentMessage>(
+  h: Html.H<ParentMessage>,
   config: Config &
     Readonly<{
       model: Model;
@@ -198,7 +199,6 @@ export const view = <ParentMessage>(
       name?: string;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
-  h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> => {
   const { model, toParentMessage: send } = config;
   const options = [...config.options];
@@ -231,21 +231,18 @@ export const view = <ParentMessage>(
         .pipe(applySx(styles.row, styles.wrap))
         .children(
           ...config.values.map((value) =>
-            Tag.view(
-              {
-                label: config.options.find((option) => option.value === value)?.label ?? value,
-                isSelected: model.active === value,
-                isDisabled: config.isDisabled === true,
-                attrs: { "data-token": encodeURIComponent(value) },
-                ...(!blocked
-                  ? {
-                      onRemove: send(Message.Removed({ value })),
-                      onSelect: send(Message.Activated({ value })),
-                    }
-                  : {}),
-              },
-              h,
-            ),
+            Tag.view(h, {
+              label: config.options.find((option) => option.value === value)?.label ?? value,
+              isSelected: model.active === value,
+              isDisabled: config.isDisabled === true,
+              attrs: { "data-token": encodeURIComponent(value) },
+              ...(!blocked
+                ? {
+                    onRemove: send(Message.Removed({ value })),
+                    onSelect: send(Message.Activated({ value })),
+                  }
+                : {}),
+            }),
           ),
         ),
       KitCombobox(h, {
@@ -308,7 +305,7 @@ export const view = <ParentMessage>(
                 .trigger(
                   h.button.pipe(applySx(statefulStyles.comboboxButton, catalogStyles.focusable)),
                 )
-                .children(Icon.view({ icon: ChevronsUpDown, size: 14 }, h)),
+                .children(Icon.view(h, { icon: ChevronsUpDown, size: 14 })),
             ),
             parts.mounted
               ? parts.positioner(h.div).children(
@@ -345,7 +342,7 @@ export const view = <ParentMessage>(
                                 .pipe(applySx(statefulStyles.selectButton))
                                 .children(
                                   item.label,
-                                  isSelected ? Icon.view({ icon: Check, size: 14 }, h) : null,
+                                  isSelected ? Icon.view(h, { icon: Check, size: 14 }) : null,
                                 ),
                             );
                         }),

@@ -8,33 +8,33 @@ export const AccountTabs = {
   view: <Message>(
     config: Stateful.Tabs.ViewConfig<Message, View>,
     h: Html.H<Message>,
-  ): EffectView.Content<Message> => Stateful.Tabs.view(config, h),
+  ): EffectView.Content<Message> => Stateful.Tabs.view(h, config),
 };
 
 export const DepartmentSelect = {
   view: <Message>(
     config: Stateful.Select.ViewConfig<Message, Department>,
     h: Html.H<Message>,
-  ): EffectView.Content<Message> => Stateful.Select.view(config, h),
+  ): EffectView.Content<Message> => Stateful.Select.view(h, config),
 };
 
 export const ActionMenu = {
   view: <Message>(
     config: Stateful.Menu.ViewConfig<Message, DemoAction>,
     h: Html.H<Message>,
-  ): EffectView.Content<Message> => Stateful.Menu.view(config, h),
+  ): EffectView.Content<Message> => Stateful.Menu.view(h, config),
 };
 
 export const DepartmentCombobox = {
   view: <Message>(
     config: Stateful.Combobox.ViewConfig<Message, Department>,
     h: Html.H<Message>,
-  ): EffectView.Content<Message> => Stateful.Combobox.view(config, h),
+  ): EffectView.Content<Message> => Stateful.Combobox.view(h, config),
 };
 
 export const ToolCombobox = {
   view: <Message>(
     config: Stateful.Combobox.ViewConfig<Message, Tool>,
     h: Html.H<Message>,
-  ): EffectView.Content<Message> => Stateful.Combobox.view(config, h),
+  ): EffectView.Content<Message> => Stateful.Combobox.view(h, config),
 };

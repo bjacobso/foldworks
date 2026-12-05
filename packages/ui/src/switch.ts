@@ -22,8 +22,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const labelId = `${config.id}-label`;
   const descriptionId = `${config.id}-description`;

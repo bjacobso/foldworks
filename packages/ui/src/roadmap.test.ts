@@ -18,15 +18,15 @@ import { attr, find, render, testHostLayer } from "./view.test.helpers";
 
 describe("semantic content primitives", () => {
   it("keeps heading semantics separate from visual size and secures external links", () => {
-    const heading = render((h) => Heading.view({ level: 3, size: "xl", children: ["Roadmap"] }, h));
+    const heading = render((h) => Heading.view(h, { level: 3, size: "xl", children: ["Roadmap"] }));
     const link = render((h) =>
-      Link.view({ href: "https://example.com", external: true, children: ["Reference"] }, h),
+      Link.view(h, { href: "https://example.com", external: true, children: ["Reference"] }),
     );
     const text = render((h) =>
-      Text.view({ as: "span", tone: "muted", truncate: true, children: ["Supporting copy"] }, h),
+      Text.view(h, { as: "span", tone: "muted", truncate: true, children: ["Supporting copy"] }),
     );
     const skip = render((h) =>
-      VisuallyHidden.view({ focusable: true, children: ["Skip to content"] }, h),
+      VisuallyHidden.view(h, { focusable: true, children: ["Skip to content"] }),
     );
 
     expect(find(heading, "h3")).toBeDefined();
@@ -40,31 +40,27 @@ describe("semantic content primitives", () => {
 describe("responsive layout primitives", () => {
   it("emits mobile-first variables for stacks, grids, and containers", () => {
     const stack = render((h) =>
-      Layout.Stack.view(
-        {
-          direction: { base: "column", md: "row" },
-          gap: { base: "sm", lg: "xl" },
-          children: ["A", "B"],
-        },
-        h,
-      ),
+      Layout.Stack.view(h, {
+        direction: { base: "column", md: "row" },
+        gap: { base: "sm", lg: "xl" },
+        children: ["A", "B"],
+      }),
     );
     const grid = render((h) =>
-      Layout.Grid.view(
-        {
-          columns: { base: 1, sm: 2, lg: 4 },
-          gap: "md",
-          responsiveTo: "container",
-          children: ["A"],
-        },
-        h,
-      ),
+      Layout.Grid.view(h, {
+        columns: { base: 1, sm: 2, lg: 4 },
+        gap: "md",
+        responsiveTo: "container",
+        children: ["A"],
+      }),
     );
     const container = render((h) =>
-      Layout.Container.view(
-        { size: "lg", query: true, padding: { base: "sm", md: "lg" }, children: ["A"] },
-        h,
-      ),
+      Layout.Container.view(h, {
+        size: "lg",
+        query: true,
+        padding: { base: "sm", md: "lg" },
+        children: ["A"],
+      }),
     );
 
     expect(find(stack, "div")).toBeDefined();
@@ -73,7 +69,7 @@ describe("responsive layout primitives", () => {
   });
 
   it("rejects invalid explicit column counts", () => {
-    expect(() => render((h) => Layout.Grid.view({ columns: 0, children: [] }, h))).toThrow(
+    expect(() => render((h) => Layout.Grid.view(h, { columns: 0, children: [] }))).toThrow(
       /1 through 12/,
     );
   });
@@ -88,29 +84,31 @@ describe("compound presentation primitives", () => {
 
   it("renders labelled numeric controls, actionable tags, and step progress", () => {
     const number = render((h) =>
-      NumberField.view(
-        { id: "quantity", label: "Quantity", value: 2, min: 0, onChange: () => undefined as never },
-        h,
-      ),
+      NumberField.view(h, {
+        id: "quantity",
+        label: "Quantity",
+        value: 2,
+        min: 0,
+        onChange: () => undefined as never,
+      }),
     );
     const tag = render((h) =>
-      Tag.view(
-        { label: "Finance", isSelected: true, onSelect: {} as never, onRemove: {} as never },
-        h,
-      ),
+      Tag.view(h, {
+        label: "Finance",
+        isSelected: true,
+        onSelect: {} as never,
+        onRemove: {} as never,
+      }),
     );
     const stepper = render((h) =>
-      Stepper.view(
-        {
-          currentStepId: "review",
-          steps: [
-            { id: "details", label: "Details" },
-            { id: "review", label: "Review" },
-            { id: "publish", label: "Publish" },
-          ],
-        },
-        h,
-      ),
+      Stepper.view(h, {
+        currentStepId: "review",
+        steps: [
+          { id: "details", label: "Details" },
+          { id: "review", label: "Review" },
+          { id: "publish", label: "Publish" },
+        ],
+      }),
     );
 
     expect(attr(number, "input", "type")).toBe("number");
@@ -130,18 +128,15 @@ describe("styled floating engines", () => {
         init: () => ({ open: true }),
         update: ($) => $.model,
         view: (h, model) =>
-          Menu.view(
-            {
-              open: model.open,
-              trigger: ["Actions"],
-              ariaLabel: "Document actions",
-              items: [
-                { value: "edit", label: "Edit", group: "Document" },
-                { value: "delete", label: "Delete", group: "Document", isDestructive: true },
-              ],
-            },
-            h,
-          ),
+          Menu.view(h, {
+            open: model.open,
+            trigger: ["Actions"],
+            ariaLabel: "Document actions",
+            items: [
+              { value: "edit", label: "Edit", group: "Document" },
+              { value: "delete", label: "Delete", group: "Document", isDestructive: true },
+            ],
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -161,15 +156,12 @@ describe("styled floating engines", () => {
         init: () => ({ open: true }),
         update: ($) => $.model,
         view: (h, model) =>
-          Popover.view(
-            {
-              open: model.open,
-              trigger: ["Filters"],
-              content: ["Filter content"],
-              ariaLabel: "Filters",
-            },
-            h,
-          ),
+          Popover.view(h, {
+            open: model.open,
+            trigger: ["Filters"],
+            content: ["Filter content"],
+            ariaLabel: "Filters",
+          }),
       });
 
       const popoverPlay = yield* HtmlPlay.make(PopoverHost, {});
@@ -183,16 +175,13 @@ describe("styled floating engines", () => {
         init: () => ({ open: true }),
         update: ($) => $.model,
         view: (h, model) =>
-          Tooltip.view(
-            {
-              open: model.open,
-              delay: 0,
-              describesTrigger: true,
-              trigger: ["Help"],
-              label: "Helpful context",
-            },
-            h,
-          ),
+          Tooltip.view(h, {
+            open: model.open,
+            delay: 0,
+            describesTrigger: true,
+            trigger: ["Help"],
+            label: "Helpful context",
+          }),
       });
 
       const tooltipPlay = yield* HtmlPlay.make(TooltipHost, {});
@@ -217,16 +206,13 @@ describe("styled floating engines", () => {
         init: () => ({ open: true }),
         update: ($) => $.model,
         view: (h, model) =>
-          Combobox.view(
-            {
-              open: model.open,
-              options,
-              query: "",
-              value: "people",
-              ariaLabel: "Department",
-            },
-            h,
-          ),
+          Combobox.view(h, {
+            open: model.open,
+            options,
+            query: "",
+            value: "people",
+            ariaLabel: "Department",
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -273,12 +259,9 @@ describe("stateful toast adapter", () => {
         init: () => ({}),
         update: ($) => $.model,
         view: (h) =>
-          Toast.view(
-            {
-              children: [Trigger(h, {})],
-            },
-            h,
-          ),
+          Toast.view(h, {
+            children: [Trigger(h, {})],
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});

@@ -7,7 +7,7 @@ export * from "./dialog";
 
 /** Styled side sheet backed by `Dialog.view` anchored to the right by default. */
 export const view = <Message, R = never>(
-  config: Dialog.ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: Dialog.ViewConfig<Message, R>,
 ): View.Content<Message, R> =>
-  Dialog.view({ ...config, placement: config.placement ?? "right" }, h);
+  Dialog.view(h, { ...config, placement: config.placement ?? "right" });

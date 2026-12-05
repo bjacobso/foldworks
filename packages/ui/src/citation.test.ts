@@ -29,18 +29,15 @@ describe("citations", () => {
             Activated: () => $.model,
           }),
         view: (h, model) =>
-          Citation.view(
-            {
-              open: model.open,
-              delay: 0,
-              label: 1,
-              preview: "Employees may bid.",
-              onActivate: CitationMsg.Activated(),
-              onOpen: () => CitationMsg.Opened(),
-              onClose: () => CitationMsg.Closed(),
-            },
-            h,
-          ),
+          Citation.view(h, {
+            open: model.open,
+            delay: 0,
+            label: 1,
+            preview: "Employees may bid.",
+            onActivate: CitationMsg.Activated(),
+            onOpen: () => CitationMsg.Opened(),
+            onClose: () => CitationMsg.Closed(),
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -67,17 +64,14 @@ describe("citations", () => {
             Activated: () => $.model,
           }),
         view: (h, model) =>
-          Citation.popoverView(
-            {
-              open: model.open,
-              label: "§12",
-              preview: [h.p("Source excerpt")],
-              onActivate: CitationMsg.Activated(),
-              onOpen: () => CitationMsg.Opened(),
-              onClose: () => CitationMsg.Closed(),
-            },
-            h,
-          ),
+          Citation.popoverView(h, {
+            open: model.open,
+            label: "§12",
+            preview: [h.p("Source excerpt")],
+            onActivate: CitationMsg.Activated(),
+            onOpen: () => CitationMsg.Opened(),
+            onClose: () => CitationMsg.Closed(),
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});

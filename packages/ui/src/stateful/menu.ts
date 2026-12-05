@@ -76,8 +76,8 @@ export type ViewConfig<Message, Value extends string = string, R = never> = Styl
 
 /** Styled menu backed by `effect/ui/kit`'s headless `Menu`. */
 export const view = <Message, Value extends string = string, R = never>(
-  config: ViewConfig<Message, Value, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, Value, R>,
 ): View.Content<Message, R> => {
   const position = Layer.anchor(config.anchor);
   const groups = new Map<string, Array<Item<Value, Message, R>>>();

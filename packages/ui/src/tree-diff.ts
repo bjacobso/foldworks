@@ -326,7 +326,7 @@ export type TreeDiffConfig = Readonly<{
  * added, removed, moved, or edited. Unchanged runs fold into a count.
  */
 export const TreeDiff = {
-  view: <Message>(config: TreeDiffConfig, h: Html.H<Message>): View.Content<Message> => {
+  view: <Message>(h: Html.H<Message>, config: TreeDiffConfig): View.Content<Message> => {
     const rows = changedRegion(diffTrees(config.before, config.after), config.context ?? 1);
     const counts = summarizeDiff(rows);
     const summary = [

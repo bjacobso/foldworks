@@ -38,8 +38,8 @@ const effectStyles = (effect: Effect): ReadonlyArray<StyleInput> => {
 /** Styled presence wrapper driven by `data-open` / `data-closed` CSS transitions.
  * Collapse keeps its content mounted so intrinsic height can animate without measuring. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> | null => {
   const effect = config.effect ?? "fade";
   if (!config.open && effect !== "collapse" && config.keepMounted !== true) {

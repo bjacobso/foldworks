@@ -25,8 +25,8 @@ export type ViewConfig<Message = never> = StyledConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> =>
   Fieldset(h, {
     key: config.id,
@@ -55,10 +55,10 @@ export const view = <Message>(
             .legend(h.legend.pipe(applySlot(config.slotProps?.legend, fieldsetStyles.legend)))
             .children(config.legend),
           Description.view(
+            h,
             config.description,
             (el) => el.attr("id", `${config.id}-description`),
             applySlot(config.slotProps?.description, fieldsetStyles.description),
-            h,
           ),
           h.div
             .pipe(applySlot(config.slotProps?.content, fieldsetStyles.content))

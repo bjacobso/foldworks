@@ -108,8 +108,8 @@ const styles = stylex.create({
 });
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const applyTitle = applySlot(
     config.slotProps?.title,
@@ -167,7 +167,7 @@ export const view = <Message>(
         : [
             h.div
               .pipe(applySlot(config.slotProps?.navigation, styles.navigation))
-              .children(Breadcrumb.view(config.breadcrumb, h) as View.Content<Message>),
+              .children(Breadcrumb.view(h, config.breadcrumb) as View.Content<Message>),
           ]),
       ...(end.length === 0 ? [] : [h.div.pipe(applySx(styles.end)).children(...end)]),
     );

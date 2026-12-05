@@ -135,13 +135,13 @@ const BackKey = Mount.makeStream("PanelStackBackKey", {}, (element: HTMLElement)
 );
 
 export const view = <ParentMessage>(
+  h: Html.H<ParentMessage>,
   config: Readonly<{
     model: Model;
     title: (id: string) => string;
     render: (id: string) => View.Input<ParentMessage>;
     toParentMessage: (message: Message) => ParentMessage;
   }>,
-  h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> => {
   const active = config.model.panels.at(-1);
   if (!active) throw new Error("PanelStack requires a root panel.");
