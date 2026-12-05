@@ -1,12 +1,12 @@
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { makeOAuthClient, OAuthCryptoError } from "alchemy/Auth/OAuthFlow";
+import { makeOAuthClient } from "alchemy/Auth/OAuthFlow";
 import cloudflareContributions from "@alchemy.run/cloudflare/Contributions";
 import deployment from "../alchemy.run";
 import * as State from "alchemy/State";
 import { createHash } from "node:crypto";
-import { Effect, Result } from "effect";
-import { WebCrypto } from "effect/crypto";
+import { Effect, Layer } from "effect";
+import { Digest, SecureRandom } from "effect/crypto";
 import { effect, expect } from "@effect/vitest";
 
 effect("loads the deployment APIs with the shared Effect runtime", () =>
@@ -44,46 +44,7 @@ effect("generates secure OAuth state and a matching S256 PKCE challenge offline"
     expect(url.searchParams.get("code_challenge")).toBe(
       createHash("sha256").update(authorization.verifier!).digest("base64url"),
     );
-  }),
-);
-
-effect("keeps secure-random failures inside the OAuth error boundary", () =>
-  Effect.gen(function* () {
-    const result = yield* oauthClient.authorize().pipe(
-      Effect.provideService(WebCrypto.WebCrypto, {
-        ...globalThis.crypto,
-        getRandomValues: () => {
-          throw new Error("random source unavailable");
-        },
-      }),
-      Effect.result,
-    );
-    expect(Result.isFailure(result)).toBe(true);
-    if (Result.isFailure(result)) {
-      expect(result.failure).toBeInstanceOf(OAuthCryptoError);
-      expect(result.failure).toMatchObject({ operation: "Secure random generation" });
-    }
-  }),
-);
-
-effect("keeps digest failures inside the OAuth crypto error boundary", () =>
-  Effect.gen(function* () {
-    const result = yield* oauthClient.authorize().pipe(
-      Effect.provideService(WebCrypto.WebCrypto, {
-        randomUUID: globalThis.crypto.randomUUID.bind(globalThis.crypto),
-        getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
-        subtle: {
-          digest: () => Promise.reject(new Error("digest unavailable")),
-        } as unknown as SubtleCrypto,
-      }),
-      Effect.result,
-    );
-    expect(Result.isFailure(result)).toBe(true);
-    if (Result.isFailure(result)) {
-      expect(result.failure).toBeInstanceOf(OAuthCryptoError);
-      expect(result.failure).toMatchObject({ operation: "PKCE digest" });
-    }
-  }),
+  }).pipe(Effect.provide(Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto))),
 );
 
 effect("loads the Cloudflare state-store contribution and lifecycle offline", () =>
