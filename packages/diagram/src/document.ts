@@ -75,7 +75,7 @@ export const EndpointSchema = S.Struct({
 export const NoteDataSchema = S.Struct({ text: S.String });
 
 /** Builds an Effect Schema for a diagram document from its payload schemas so
- *  applications can persist, import, and store documents in Foldkit models. */
+ *  applications can persist, import, and store documents in Effect UI models. */
 export const DocumentSchema = <NodeData, EdgeData, AnnotationData>(
   schemas: Readonly<{
     node: S.Codec<NodeData>;

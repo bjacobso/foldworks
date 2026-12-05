@@ -1,7 +1,7 @@
 # Planned work-surface primitives
 
 Foldworks aims to provide composable primitives for building many kinds of work
-surface with Foldkit. This document records areas to explore. The scopes are
+surface with Effect UI. This document records areas to explore. The scopes are
 proposals, not settled package APIs or implementation commitments. Promote an
 area into implementation work after testing it against a real application view.
 

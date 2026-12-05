@@ -268,7 +268,7 @@ class Surface {
   }
   sync(model: Model) {
     if (this.composing || this.composition) {
-      // External edits are retained in Foldkit; the composition's revision check
+      // External edits are retained in Effect UI; the composition's revision check
       // will reject a conflicting native commit instead of overwriting them.
       this.model = model;
       return;

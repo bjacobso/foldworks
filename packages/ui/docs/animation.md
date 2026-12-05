@@ -1,9 +1,8 @@
 # Animation in Foldworks
 
-Foldworks uses Foldkit's animation model for enter and leave timing. The styled
-`Stateful.Animation` adapter adds reusable fade, slide, and collapse views. It
-uses the package's duration and easing tokens and stops movement when the user
-prefers reduced motion.
+Foldworks provides `Stateful.Animation` for enter and leave transitions in Effect UI.
+It adds reusable fade, slide, and collapse views, uses the package's duration and
+easing tokens, and stops movement when the user prefers reduced motion.
 
 | Effect                                            | Use                                                      |
 | ------------------------------------------------- | -------------------------------------------------------- |
@@ -19,50 +18,36 @@ transition settles. Keep the submodel itself mounted while hidden.
 
 ## Conditional field
 
-Add `Stateful.Animation.Model` to the parent model:
+Drive `Stateful.Animation.view` directly from a boolean in the parent model:
 
 ```ts
-followUp: Stateful.Animation.init({ id: "follow-up-field" }),
-```
-
-Forward `Stateful.Animation.Message` with `Update.foldChild`, using
-`Stateful.Animation.update`. The styled update starts the standard leave wait
-automatically; its only out message is `TransitionedOut` after removal. When a
-previous answer changes, send `Message.Showed()` or `Message.Hid()` through the
-same parent message route. Then render the child:
-
-```ts
-h.submodel({
-  slotId: model.followUp.id,
-  model: model.followUp,
-  view: Stateful.Animation.view,
-  viewInputs: {
+Stateful.Animation.view(
+  {
+    id: "follow-up-field",
+    open: model.showFollowUp,
     effect: "collapse",
     content: h.div(
-      [],
-      [
-        Field.view(
-          {
-            id: "explanation",
-            label: "Please explain",
-            children: [
-              Input.view(
-                {
-                  id: "explanation",
-                  value: model.explanation,
-                  onInput: (value) => Message.ChangedExplanation({ value }),
-                },
-                h,
-              ),
-            ],
-          },
-          h,
-        ),
-      ],
+      Field.view(
+        {
+          id: "explanation",
+          label: "Please explain",
+          children: [
+            Input.view(
+              {
+                id: "explanation",
+                value: model.explanation,
+                onInput: (value) => Message.ChangedExplanation({ value }),
+              },
+              h,
+            ),
+          ],
+        },
+        h,
+      ),
     ),
   },
-  toParentMessage: (message) => Message.GotFollowUpMessage({ message }),
-});
+  h,
+);
 ```
 
 The field value, validation, and whether to clear it on hide belong to the
@@ -71,7 +56,7 @@ its value is not submitted while collapsed.
 
 ## Overlays
 
-`Stateful.Dialog`, `Sheet`, `Drawer`, and `AlertDialog` retain Foldkit's modal
+`Stateful.Dialog`, `Sheet`, `Drawer`, and `AlertDialog` retain `effect/ui/kit`'s modal
 focus, Escape, scroll lock, and close lifecycle. With `isAnimated: true`, the
 backdrop fades and the panel fades and slides according to its placement.
 Use those components for modal behavior instead of composing a modal from
@@ -94,7 +79,7 @@ The React ecosystem provides useful design precedents:
 - [Radix Primitives](https://www.radix-ui.com/primitives/docs/guides/animation)
   exposes open and closed state for CSS or JavaScript animation.
 
-Foldworks is a Foldkit package, so adding a React animation dependency would
+Foldworks is an Effect UI package, so adding a React animation dependency would
 duplicate its rendering and lifecycle systems. The useful shared contract is
 presence, an exit completion signal, effect recipes, and reduced-motion rules.
 The [CSS `interpolate-size` option](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/interpolate-size)

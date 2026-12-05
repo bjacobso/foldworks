@@ -1,6 +1,6 @@
 # @foldworks/text-intelligence
 
-The shared vocabulary for language features on Foldkit text surfaces: hover,
+The shared vocabulary for language features on Effect UI text surfaces: hover,
 completion, semantic highlighting, and diagnostics. `@foldworks/outliner` rows
 use it, and a host can plug one language service, or one mention and tag
 lookup, into every surface that does.

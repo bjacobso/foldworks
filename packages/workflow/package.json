@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/workflow",
   "version": "0.2.0",
-  "description": "Structured workflow models, layout, registries, and drag-and-drop behavior for Foldkit.",
+  "description": "Structured workflow models, layout, registries, and drag-and-drop behavior for Effect UI.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -21,7 +21,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "workflow",
     "automation",
     "drag-and-drop",

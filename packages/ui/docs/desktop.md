@@ -1,6 +1,6 @@
 # Desktop application primitives
 
-These APIs use controlled Foldkit models, messages, commands, and mount streams.
+These APIs use controlled Effect UI models, messages, commands, and mount streams.
 Host applications own records, authorization, async requests, persistence, and
 command execution. See `/ui-kit` → **Desktop workspace** for a complete integration
 in `apps/demo/src/ui-kit/desktop.ts`.
@@ -14,12 +14,12 @@ The audit started from the styled adapters added after PR #15:
   cell editing. Neither is a general command dispatcher or inline editor.
 - Stateful.Command already owns search/ranking and result selection. Its result
   IDs can route into a shared host command handler without replacing that engine.
-- Foldkit Menu provides flat navigation, typeahead, pointer activation, anchors,
+- `effect/ui/kit` Menu provides flat navigation, typeahead, pointer activation, anchors,
   scroll locking and return focus. Its item API has no nested-item or checked-item
   attributes. The flat adapter remains intact; `Stateful.Menu.Nested` adds a
   small typed hierarchy controller. `Stateful.ContextMenu` uses the same controller
   with pointer-coordinate/Shift+F10 entry.
-- Foldkit Dialog already owns focus trap, return focus, scroll lock, a nested
+- `effect/ui/kit` Dialog already owns focus trap, return focus, scroll lock, a nested
   dialog stack and unmount cleanup. AlertDialog, Drawer and Sheet reuse it.
 - Combobox.Multi owns input/listbox interaction, suggestion selection, anchoring,
   and native form values. TokenField composes that engine with Tag; it does not
@@ -29,7 +29,7 @@ The audit started from the styled adapters added after PR #15:
   `Headless.Measurement`. Workspace retains its pointer-resize bridge.
 - `@foldworks/keyboard` is a separate dependency-free-of-UI package because both
   UI and feature packages need command definitions. It depends only on Effect, avoiding a feature → UI → feature dependency cycle.
-- Date parsing is an explicit small codec boundary over Foldkit CalendarDate.
+- Date parsing is an explicit small codec boundary over `effect/ui/kit` CalendarDate.
   No date dependency or timezone database is added, so a separate datetime
   package would add packaging cost without a useful boundary. DatePicker and
   DateInput stay in UI. Range/time/timezone engines are deferred.
@@ -185,11 +185,11 @@ while closed, forward commands, and retain every generated lifecycle attribute.
 AlertDialog uses `role=alertdialog`; choose a safe initial-focus action. Drawer
 opens from the bottom and Sheet from the right by default. `placement` supports
 left/right/bottom/center. Nested dialog ordering and Escape ownership come from
-Foldkit's existing dialog stack. Applications own confirm actions and persistence.
+`effect/ui/kit`'s existing dialog stack. Applications own confirm actions and persistence.
 
 ## DateInput and DatePicker
 
-`Stateful.DatePicker` styles Foldkit's complete single-date calendar, including
+`Stateful.DatePicker` styles `effect/ui/kit`'s complete single-date calendar, including
 keyboard day, month and year navigation. `DateInput` embeds that picker and a text
 draft in one submodel; the host owns one `CalendarDate | null` value. Text commits
 and calendar selections share min/max, disabled dates and disabled weekdays.
@@ -198,7 +198,7 @@ Changing constraints does not silently overwrite an existing host value.
 A codec has `format`, `parse` and `hint`. ISO is strict YYYY-MM-DD. `numericLocale`
 uses explicit locale ordering and separators with Gregorian calendar and Latin
 digits; it rejects guessed or malformed dates. Supply a codec for other numbering
-systems, calendars or parsing policies. Use `calendarLocale(locale, firstDayOfWeek)` or supply Foldkit's locale config at init
+systems, calendars or parsing policies. Use `calendarLocale(locale, firstDayOfWeek)` or supply `effect/ui/kit`'s locale config at init
 for translated calendar month/day names and first weekday; the text codec alone
 does not translate calendar labels. Hidden form values are date-only ISO strings,
 never timestamps; disabled fields omit their value.

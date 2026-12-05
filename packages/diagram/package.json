@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/diagram",
   "version": "0.1.0",
-  "description": "Compound directed-graph documents, layout strategies, scenes, and canvas interaction for Foldkit.",
+  "description": "Compound directed-graph documents, layout strategies, scenes, and canvas interaction for Effect UI.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -23,7 +23,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "diagram",
     "graph",
     "statechart",

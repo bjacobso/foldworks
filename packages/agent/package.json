@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/agent",
   "version": "0.1.0",
-  "description": "Provider-neutral agent conversation state and UI components for Foldkit applications.",
+  "description": "Provider-neutral agent conversation state and UI components for Effect UI applications.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -20,7 +20,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "agent",
     "ai",
     "streaming",

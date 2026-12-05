@@ -102,7 +102,7 @@ export const view = (
           h.p.class("code-demo__eyebrow").children("Code editor"),
           h.h1("A little room to write code."),
           h.p(
-            "A native Foldkit editor with highlighting, search, suggestions, and live JSON and YAML validation against an Effect Schema. An environment file shows a host's language service. Inspect the editor state below, or load a larger document to explore visible-line rendering.",
+            "A native Effect UI editor with highlighting, search, suggestions, and live JSON and YAML validation against an Effect Schema. An environment file shows a host's language service. Inspect the editor state below, or load a larger document to explore visible-line rendering.",
           ),
         ),
       h.div.class("code-demo__toolbar").children(

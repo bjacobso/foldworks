@@ -1,6 +1,6 @@
 # @foldworks/pdf
 
-PDF building blocks for Foldkit applications. This package contains no toolbar,
+PDF building blocks for Effect UI applications. This package contains no toolbar,
 annotation schema, or field semantics. Use it to compose a viewer, an annotation
 editor, a review surface, or another PDF interface.
 
@@ -50,7 +50,7 @@ offset crop boxes and quarter-turn rotations.
 
 Every document API is an Effect that fails with a typed `PdfRenderError`
 (`{ reason, cause }`). There are no Promise variants, so the APIs compose
-directly inside Foldkit Commands.
+directly inside Effect UI Commands.
 
 - `readPdfPages(bytes)` and `renderPages(bytes, options)` open the document
   once, then read or rasterize pages in order.

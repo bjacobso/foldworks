@@ -1,6 +1,6 @@
 # `@foldworks/sidebar`
 
-Composable application navigation for Foldkit and StyleX.
+Composable application navigation for Effect UI and StyleX.
 
 The package provides controlled expanded, icon-collapsed, off-canvas, and
 mobile drawer states; grouped and nested navigation; header, content, and

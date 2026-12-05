@@ -198,7 +198,7 @@ export const update = (model: Model, message: Message): Result =>
                       (_, i) =>
                         `export const item${i + 1} = { name: "Line ${i + 1}", enabled: true };`,
                     ).join("\n")
-                  : "A document built from Foldkit state.\n\nTry selecting lines, indentation, search, and undo.\n";
+                  : "A document built from Effect UI state.\n\nTry selecting lines, indentation, search, and undo.\n";
       // Environment files take suggestions only from their language service.
       const prepared = foldEditor(
         {

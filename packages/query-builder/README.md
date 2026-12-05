@@ -1,6 +1,6 @@
 # @foldworks/query-builder
 
-A configurable, validated query builder for Foldkit applications.
+A configurable, validated query builder for Effect UI applications.
 
 The package owns the recursive query document, editing submodel, built-in
 operator semantics, validation, an editable view, and a compact read-only
@@ -28,8 +28,8 @@ const model = QueryBuilder.init({ id: "customer-query" });
 const result = validate(model.query, { attributes });
 ```
 
-Render `QueryBuilder.view` through a Foldkit submodel boundary and fold its
-messages with `QueryBuilder.update`. Use `QueryBuilder.readOnlyView` when the
+Render `QueryBuilder.view` and map its messages to your parent message union,
+then forward updates with `QueryBuilder.update`. Use `QueryBuilder.readOnlyView` when the
 same query needs a non-interactive summary: it leads with a plain-language
 sentence and keeps the structured AND/OR logic behind a native disclosure
 (`isLogicOpen` controls the initial state). Both views accept a
@@ -55,6 +55,5 @@ update.
 Custom operator labels can be supplied per attribute. An operator with
 `requiresValue: false` skips value validation and omits the value editor.
 A top-level `validateValue(attribute, value)` callback adds domain validation
-after the built-in kind checks. Keeping the callback at the top of
-`viewInputs` lets Foldkit scope it across the submodel boundary; attribute
-definitions remain serializable data.
+after the built-in kind checks. Keeping the callback at the top of `viewInputs` keeps attribute definitions
+serializable data.

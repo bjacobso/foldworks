@@ -2,7 +2,7 @@ import { applyEdits, type Selection, type TextEdit } from "../document";
 import type { HistoryGroup, Model } from "./model";
 import { difference, invert } from "./operations";
 
-/** The Foldkit model owns reversible range edits; no editor or browser undo stack is used. */
+/** The Effect UI model owns reversible range edits; no editor or browser undo stack is used. */
 export const record = (
   model: Model,
   edits: readonly TextEdit[],

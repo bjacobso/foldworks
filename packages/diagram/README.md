@@ -1,18 +1,18 @@
 # @foldworks/diagram
 
-Compound directed-graph primitives for Foldkit applications. Use it to build
+Compound directed-graph primitives for Effect UI applications. Use it to build
 workflow editors, state-machine visualizers, dependency graphs, or any canvas
 where nodes nest, connect, and sit beside free-form notes.
 
 The package is layered so each piece can be used alone:
 
-| Layer       | Exports                                                                               |
-| ----------- | ------------------------------------------------------------------------------------- |
-| Document    | `DiagramDocument`, `DocumentSchema`, graph queries, `validateDocument`                |
-| Operations  | `createDiagramOperations(policy)` for immutable edits with adapter rules              |
-| Layout      | `createLayeredLayout`, `createFreeformLayout`, `createSceneLayout`, `routeEdges`      |
-| Scene       | `DiagramScene`, `LayoutStrategy`, hit testing, coordinate conversion                  |
-| Interaction | `Diagram` — a Foldkit submodel for selection, dragging, connecting, panning, and zoom |
+| Layer       | Exports                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| Document    | `DiagramDocument`, `DocumentSchema`, graph queries, `validateDocument`                   |
+| Operations  | `createDiagramOperations(policy)` for immutable edits with adapter rules                 |
+| Layout      | `createLayeredLayout`, `createFreeformLayout`, `createSceneLayout`, `routeEdges`         |
+| Scene       | `DiagramScene`, `LayoutStrategy`, hit testing, coordinate conversion                     |
+| Interaction | `Diagram` — an Effect UI submodel for selection, dragging, connecting, panning, and zoom |
 
 ## Documents
 
@@ -66,7 +66,7 @@ or `smoothPathForPoints` to draw them.
 
 ## Interaction
 
-`Diagram` is a Foldkit submodel. It owns the viewport, selection, and the
+`Diagram` is an Effect UI submodel. It owns the viewport, selection, and the
 active gesture; the document stays in your model and changes through
 OutMessages.
 
@@ -74,18 +74,26 @@ OutMessages.
 const Model = S.Struct({ document: MachineDocument, canvas: Diagram.Model });
 
 // view
-h.div([...Diagram.canvasAttributes({ model: model.canvas, toParentMessage }, h)], [
-  h.div([h.Style({ transform: Diagram.worldTransform(model.canvas) })], [
-    ...nodes.map((node) => h.div([
-      ...Diagram.elementAttributes({
-        model: model.canvas,
-        toParentMessage,
-        id: node.id,
-        anchor: rectCenter(node),
-      }, h),
-    ], [/* content */])),
-  ]),
-]);
+h.div
+  .pipe(Diagram.canvasAttributes({ model: model.canvas, toParentMessage }))
+  .children(
+    h.div
+      .style({ transform: Diagram.worldTransform(model.canvas) })
+      .children(
+        ...nodes.map((node) =>
+          h.div
+            .pipe(
+              Diagram.elementAttributes({
+                model: model.canvas,
+                toParentMessage,
+                id: node.id,
+                anchor: rectCenter(node),
+              }),
+            )
+            .children(/* content */),
+        ),
+      ),
+  );
 
 // update
 Diagram.OutMessage.match(outMessage, {

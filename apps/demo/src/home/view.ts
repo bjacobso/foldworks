@@ -68,7 +68,7 @@ const packages: Readonly<Record<string, Package>> = {
     icon: PanelLeft,
   },
   keyboard: {
-    description: "Typed scoped commands and platform-aware shortcuts with Foldkit lifecycles.",
+    description: "Typed scoped commands and platform-aware shortcuts with Effect UI lifecycles.",
     href: uiKitRouter(),
     icon: Keyboard,
   },
@@ -428,7 +428,7 @@ export const view = (h: Html.H<Message>): View.Content<Message> =>
                   .class(className(styles.eyebrow))
                   .children(
                     Icon.view({ icon: Layers3, size: 15 }, h),
-                    "A standard library for Foldkit interfaces",
+                    "A standard library for Effect UI interfaces",
                   ),
                 h.h2
                   .class(className(styles.title))
@@ -510,7 +510,7 @@ export const view = (h: Html.H<Message>): View.Content<Message> =>
                 h.p
                   .class(className(styles.sectionDescription))
                   .children(
-                    "Because every layer has a typed contract, an agent can compose them too. The model returns JSON, not markup or event code. Effect Schema validates it, Foldkit renders registered components, and interactions return typed intents to the host.",
+                    "Because every layer has a typed contract, an agent can compose them too. The model returns JSON, not markup or event code. Effect Schema validates it, Effect UI renders registered components, and interactions return typed intents to the host.",
                   ),
               ),
             generativeUiDemo(h),
@@ -553,7 +553,7 @@ export const view = (h: Html.H<Message>): View.Content<Message> =>
                 principle(
                   Braces,
                   "Your state, every time",
-                  "Every primitive is a Foldkit model, message, and update. A data grid is as controlled, testable, and replayable as a checkbox.",
+                  "Every primitive is an Effect UI model, message, and update. A data grid is as controlled, testable, and replayable as a checkbox.",
                   h,
                 ),
                 principle(

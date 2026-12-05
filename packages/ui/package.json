@@ -1,7 +1,7 @@
 {
   "name": "@foldworks/ui",
   "version": "0.2.0",
-  "description": "Themeable, accessible UI components for Foldkit applications styled with StyleX.",
+  "description": "Themeable, accessible UI components for Effect UI applications styled with StyleX.",
   "license": "MIT",
   "author": "Ben Jacobson",
   "type": "module",
@@ -24,7 +24,8 @@
     "url": "https://github.com/bjacobso/foldworks/issues"
   },
   "keywords": [
-    "foldkit",
+    "effect-ui",
+    "effect",
     "ui",
     "components",
     "accessibility",
