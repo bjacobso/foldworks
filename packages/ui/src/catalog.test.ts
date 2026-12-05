@@ -110,10 +110,10 @@ describe("supported component catalog", () => {
 
   it("renders semantic feedback and progress", () => {
     const alert = render((h) =>
-      UI.Alert.view({ title: "Heads up", description: "Review this change." }, h),
+      UI.Alert.view(h, { title: "Heads up", description: "Review this change." }),
     );
     const progress = render((h) =>
-      UI.Progress.view({ value: 42, ariaLabel: "Upload progress" }, h),
+      UI.Progress.view(h, { value: 42, ariaLabel: "Upload progress" }),
     );
 
     expect(attr(alert, "div", "role")).toBe("status");
@@ -123,31 +123,25 @@ describe("supported component catalog", () => {
 
   it("renders labelled tabs and dialog surfaces", () => {
     const tabs = render((h) =>
-      UI.Tabs.view(
-        {
-          id: "settings",
-          value: "profile",
-          onChange: () => undefined as never,
-          tabs: [
-            { value: "profile", label: "Profile", content: ["Profile content"] },
-            { value: "billing", label: "Billing", content: ["Billing content"] },
-          ],
-        },
-        h,
-      ),
+      UI.Tabs.view(h, {
+        id: "settings",
+        value: "profile",
+        onChange: () => undefined as never,
+        tabs: [
+          { value: "profile", label: "Profile", content: ["Profile content"] },
+          { value: "billing", label: "Billing", content: ["Billing content"] },
+        ],
+      }),
     );
     const dialog = render((h) =>
-      UI.Dialog.view(
-        {
-          id: "edit-profile",
-          title: "Edit profile",
-          description: "Change your public details.",
-          children: ["Form"],
-          isOpen: true,
-          onOpenChange: () => undefined as never,
-        },
-        h,
-      ),
+      UI.Dialog.view(h, {
+        id: "edit-profile",
+        title: "Edit profile",
+        description: "Change your public details.",
+        children: ["Form"],
+        isOpen: true,
+        onOpenChange: () => undefined as never,
+      }),
     );
 
     expect(attr(tabs, '[role="tablist"]', "aria-label")).toBe("Tabs");
@@ -158,27 +152,21 @@ describe("supported component catalog", () => {
 
   it("renders grouped menu and calendar semantics", () => {
     const menu = render((h) =>
-      UI.DropdownMenu.view(
-        {
-          id: "actions",
-          trigger: ["Actions"],
-          isOpen: true,
-          onOpenChange: () => undefined as never,
-          groups: [{ items: [{ id: "edit", label: "Edit", onSelect: undefined as never }] }],
-        },
-        h,
-      ),
+      UI.DropdownMenu.view(h, {
+        id: "actions",
+        trigger: ["Actions"],
+        isOpen: true,
+        onOpenChange: () => undefined as never,
+        groups: [{ items: [{ id: "edit", label: "Edit", onSelect: undefined as never }] }],
+      }),
     );
     const calendar = render((h) =>
-      UI.Calendar.view(
-        {
-          year: 2026,
-          month: 9,
-          selected: { year: 2026, month: 9, day: 4 },
-          onSelect: () => undefined as never,
-        },
-        h,
-      ),
+      UI.Calendar.view(h, {
+        year: 2026,
+        month: 9,
+        selected: { year: 2026, month: 9, day: 4 },
+        onSelect: () => undefined as never,
+      }),
     );
 
     expect(attr(menu, '[role="menu"]', "role")).toBe("menu");

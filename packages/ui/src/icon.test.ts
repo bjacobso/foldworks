@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as Icon from "./icon";
 import { attr, findAll, render } from "./view.test.helpers";
 
-const rendered = (config: Icon.ViewConfig<never>) => render((h) => Icon.view(config, h));
+const rendered = (config: Icon.ViewConfig<never>) => render((h) => Icon.view(h, config));
 
 describe("Icon.view", () => {
   it("renders Lucide data as a sized SVG", () => {

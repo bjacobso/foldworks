@@ -115,10 +115,11 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
               "Target: ",
               builder.code.class(className(s.code)).children("docs/launch-checklist.md"),
             ),
-          TreeDiff.view(
-            { label: "Proposed checklist change", before: checklistBefore, after: checklistAfter },
-            builder,
-          ),
+          TreeDiff.view(builder, {
+            label: "Proposed checklist change",
+            before: checklistBefore,
+            after: checklistAfter,
+          }),
         ],
         resolutionText: (part) =>
           part.status === "Denied"

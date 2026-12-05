@@ -13,7 +13,7 @@ const navItem = <Message>(
 ): View.Content<Message> =>
   h.div
     .pipe(applySx(s.navItem, selected && s.navSelected))
-    .children(Icon.view({ icon, size: 12 }, h), h.span.pipe(applySx(s.navText)).children(label));
+    .children(Icon.view(h, { icon, size: 12 }), h.span.pipe(applySx(s.navText)).children(label));
 
 type DiffTone = "plain" | "file" | "hunk" | "added" | "removed";
 
@@ -75,12 +75,12 @@ export const view = <Message>(h: Html.H<Message>): View.Content<Message> =>
             .children(
               h.span
                 .pipe(applySx(s.repoIcon))
-                .children(Icon.view({ icon: FolderGit2, size: 14 }, h)),
+                .children(Icon.view(h, { icon: FolderGit2, size: 14 })),
               "foldworks",
             ),
           h.div
             .pipe(applySx(s.search))
-            .children(Icon.view({ icon: Search, size: 13 }, h), "Search repository…"),
+            .children(Icon.view(h, { icon: Search, size: 13 }), "Search repository…"),
           h.div
             .pipe(applySx(s.switcher))
             .children(
@@ -234,9 +234,9 @@ export const view = <Message>(h: Html.H<Message>): View.Content<Message> =>
             h.div
               .pipe(applySx(s.chips))
               .children(
-                Badge.view({ label: "Live refresh", tone: "success", dot: true }, h),
-                Badge.view({ label: "Safe paths" }, h),
-                Badge.view({ label: "Git history" }, h),
+                Badge.view(h, { label: "Live refresh", tone: "success", dot: true }),
+                Badge.view(h, { label: "Safe paths" }),
+                Badge.view(h, { label: "Git history" }),
               ),
           ),
         ),

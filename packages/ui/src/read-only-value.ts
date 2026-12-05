@@ -49,8 +49,8 @@ const isEmpty = <Message>(config: ViewConfig<Message>): boolean =>
     : config.children.length === 0;
 
 const emptyContent = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): Children<Message> =>
   config.emptyLabel === undefined
     ? [
@@ -64,8 +64,8 @@ const emptyContent = <Message>(
  * selectable, and is exposed as a read-only textbox rather than a disabled one.
  */
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const empty = isEmpty(config);
   const submitted = config.formValue ?? config.value ?? "";
@@ -98,7 +98,7 @@ export const view = <Message>(
       ? [
           h.span
             .pipe(applySlot(config.slotProps?.empty, styles.empty))
-            .children(...emptyContent(config, h)),
+            .children(...emptyContent(h, config)),
         ]
       : (config.children ?? [config.value ?? ""])),
     ...(config.name === undefined

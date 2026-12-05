@@ -34,7 +34,7 @@ const externalLink = (h: Html.H<Message>, label: string, href: string) =>
     .attr("href", href)
     .attr("target", "_blank")
     .attr("rel", "noreferrer")
-    .children(label, Icon.view({ icon: ArrowUpRight, size: 13 }, h));
+    .children(label, Icon.view(h, { icon: ArrowUpRight, size: 13 }));
 const paragraph = (h: Html.H<Message>, text: string) => h.p.class(cls("muted")).children(text);
 const languageOf = (value: string | undefined) =>
   value === "ts" ? "typescript" : value === "js" ? "javascript" : value;
@@ -59,7 +59,7 @@ const breadcrumbs = (
     .attr("aria-label", "Breadcrumb")
     .children(
       ...items.flatMap(([label, href], index) => [
-        ...(index ? [Icon.view({ icon: ChevronRight, size: 13 }, h)] : []),
+        ...(index ? [Icon.view(h, { icon: ChevronRight, size: 13 })] : []),
         href
           ? h.a.attr("href", href).children(label)
           : h.span.attr("aria-current", "page").children(label),
@@ -253,23 +253,20 @@ const explorerView = (model: Model, h: Html.H<Message>): View.Content<Message> =
           .children(
             h.span
               .class(cls("explorer-icon"))
-              .children(Icon.view({ icon: GitBranch, size: 16 }, h)),
+              .children(Icon.view(h, { icon: GitBranch, size: 16 })),
             h.div.children(
               h.h2.children("State machine explorer"),
               h.p.children(`${explorer.states.length} states · ${explorer.events.length} messages`),
             ),
           ),
         h.div.class(cls("explorer-controls")).children(
-          Badge.view({ label: "Real reducer", tone: "success", dot: true }, h),
-          Select.control(
-            {
-              value: explorer.id,
-              ariaLabel: "Reducer to explore",
-              options: explorers.map((item) => ({ value: item.id, label: item.title })),
-              onChange: (id) => Message.SelectedExplorer({ id }),
-            },
-            h,
-          ),
+          Badge.view(h, { label: "Real reducer", tone: "success", dot: true }),
+          Select.control(h, {
+            value: explorer.id,
+            ariaLabel: "Reducer to explore",
+            options: explorers.map((item) => ({ value: item.id, label: item.title })),
+            onChange: (id) => Message.SelectedExplorer({ id }),
+          }),
           h.button
             .class(cls("icon-button"))
             .attr("type", "button")
@@ -277,7 +274,7 @@ const explorerView = (model: Model, h: Html.H<Message>): View.Content<Message> =
             .attr("title", "Reset to the initial state")
             .on("click", Message.Reset())
             .disabled(model.events.length === 0)
-            .children(Icon.view({ icon: RotateCcw, size: 14 }, h)),
+            .children(Icon.view(h, { icon: RotateCcw, size: 14 })),
         ),
       ),
       h.p.class(cls("explorer-description")).children(explorer.description),
@@ -316,7 +313,7 @@ const explorerView = (model: Model, h: Html.H<Message>): View.Content<Message> =
                     .class(cls("event-target"))
                     .children(
                       ...(changes
-                        ? [Icon.view({ icon: ArrowRight, size: 12 }, h), next]
+                        ? [Icon.view(h, { icon: ArrowRight, size: 12 }), next]
                         : ["No change"]),
                     ),
                 );
@@ -324,17 +321,14 @@ const explorerView = (model: Model, h: Html.H<Message>): View.Content<Message> =
           ),
         ),
         h.div.class(cls("model-panel")).children(
-          CodeBlock.view(
-            {
-              title: "Current model",
-              language: "json",
-              highlight,
-              code: JSON.stringify(snapshot.model, null, 2),
-              wrap: true,
-              maxHeight: "300px",
-            },
-            h,
-          ),
+          CodeBlock.view(h, {
+            title: "Current model",
+            language: "json",
+            highlight,
+            code: JSON.stringify(snapshot.model, null, 2),
+            wrap: true,
+            maxHeight: "300px",
+          }),
         ),
       ),
       h.div.class(cls("trace")).children(
@@ -372,21 +366,19 @@ const explorerView = (model: Model, h: Html.H<Message>): View.Content<Message> =
                         ),
                       ...(item.commands
                         ? [
-                            Badge.view(
-                              {
-                                label: `${item.commands} command${item.commands === 1 ? "" : "s"}`,
-                                tone: "info",
-                              },
-                              h,
-                            ),
+                            Badge.view(h, {
+                              label: `${item.commands} command${item.commands === 1 ? "" : "s"}`,
+                              tone: "info",
+                            }),
                           ]
                         : []),
                       ...(item.outMessage
                         ? [
-                            Badge.view(
-                              { label: `out ${item.outMessage}`, tone: "accent", mono: true },
-                              h,
-                            ),
+                            Badge.view(h, {
+                              label: `out ${item.outMessage}`,
+                              tone: "accent",
+                              mono: true,
+                            }),
                           ]
                         : []),
                     ),
@@ -446,38 +438,32 @@ const symbolView = (
         .class(cls("symbol-heading"))
         .children(
           h.h3.children(symbol.name),
-          Badge.view({ label: symbol.kind, tone: kindTones[symbol.kind], variant: "outline" }, h),
+          Badge.view(h, { label: symbol.kind, tone: kindTones[symbol.kind], variant: "outline" }),
           externalLink(h, `L${symbol.line}`, sourceUrl(module.path, symbol.line)),
         ),
       ...(symbol.description
         ? [h.p.class(cls("symbol-description")).children(symbol.description)]
         : []),
-      CodeBlock.view(
-        {
-          code: symbol.signature,
-          language: "typescript",
-          highlight,
-          wrap: true,
-          maxHeight: "360px",
-          ariaLabel: `${symbol.name} signature`,
-        },
-        h,
-      ),
+      CodeBlock.view(h, {
+        code: symbol.signature,
+        language: "typescript",
+        highlight,
+        wrap: true,
+        maxHeight: "360px",
+        ariaLabel: `${symbol.name} signature`,
+      }),
       ...(symbol.source !== symbol.signature
         ? [
             h.details.class(cls("details")).children(
               h.summary.children("Declaration source"),
-              CodeBlock.view(
-                {
-                  code: symbol.source,
-                  language: "typescript",
-                  highlight,
-                  maxHeight: "480px",
-                  lineNumbers: true,
-                  ariaLabel: `${symbol.name} declaration`,
-                },
-                h,
-              ),
+              CodeBlock.view(h, {
+                code: symbol.source,
+                language: "typescript",
+                highlight,
+                maxHeight: "480px",
+                lineNumbers: true,
+                ariaLabel: `${symbol.name} declaration`,
+              }),
             ),
           ]
         : []),
@@ -516,7 +502,7 @@ const moduleView = (
             .class(cls("card-header"))
             .children(
               h.h3.children(contractTitle(contract.kind)),
-              Badge.view({ label: String(contract.fields.length), tone: "muted" }, h),
+              Badge.view(h, { label: String(contract.fields.length), tone: "muted" }),
             ),
           h.table
             .class(cls("contract-table"))
@@ -547,7 +533,7 @@ const moduleView = (
       .id("exported-api")
       .children(
         h.h2.children("Exported API"),
-        Badge.view({ label: String(module.symbols.length), tone: "muted" }, h),
+        Badge.view(h, { label: String(module.symbols.length), tone: "muted" }),
       ),
     ...module.symbols.map((symbol, index) => symbolView(module, symbol, index, h)),
     ...(module.imports.length
@@ -602,16 +588,13 @@ const readmeView = (pkg: PackageDoc, h: Html.H<Message>): View.Content<Message> 
         views: {
           CodeBlock: (mdH, block) => {
             const language = languageOf(Option.getOrUndefined(block.language));
-            return CodeBlock.view(
-              {
-                code: block.value,
-                wrap: false,
-                maxHeight: "500px",
-                highlight,
-                ...(language ? { language, title: language } : {}),
-              },
-              mdH,
-            );
+            return CodeBlock.view(mdH, {
+              code: block.value,
+              wrap: false,
+              maxHeight: "500px",
+              highlight,
+              ...(language ? { language, title: language } : {}),
+            });
           },
           Link: (mdH, node, children) => {
             const href = /^(?:https?:|mailto:|#|\/)/.test(node.url)
@@ -635,7 +618,7 @@ const packageHome = (pkg: PackageDoc, model: Model, h: Html.H<Message>): View.Co
         .children(
           h.span
             .class(cls("package-mark"))
-            .children(Icon.view({ icon: packageIcon(pkg.id), size: 22 }, h)),
+            .children(Icon.view(h, { icon: packageIcon(pkg.id), size: 22 })),
           h.div
             .class(cls("title-copy"))
             .children(
@@ -688,7 +671,7 @@ const packageHome = (pkg: PackageDoc, model: Model, h: Html.H<Message>): View.Co
                     .class(cls("dependency"))
                     .attr("href", docsPath(id))
                     .children(
-                      Icon.view({ icon: packageIcon(id), size: 15 }, h),
+                      Icon.view(h, { icon: packageIcon(id), size: 15 }),
                       h.span.children(item),
                     );
                 }),
@@ -734,7 +717,7 @@ const moduleNav = (
       h.a
         .class(cls("module-nav-package"))
         .attr("href", docsPath(pkg.id))
-        .children(Icon.view({ icon: packageIcon(pkg.id), size: 15 }, h), h.span.children(pkg.id)),
+        .children(Icon.view(h, { icon: packageIcon(pkg.id), size: 15 }), h.span.children(pkg.id)),
       link(
         h,
         "Overview & usage",
@@ -743,21 +726,15 @@ const moduleNav = (
       ),
       ...(pkg.modules.length > 12
         ? [
-            InputGroup.view(
-              {
-                prefix: [Icon.view({ icon: Search, size: 13 }, h)],
-                control: InputGroup.input(
-                  {
-                    value: model.moduleQuery,
-                    ariaLabel: "Filter modules",
-                    placeholder: `Filter ${pkg.modules.length} modules`,
-                    onInput: (query) => Message.FilteredModules({ query }),
-                  },
-                  h,
-                ),
-              },
-              h,
-            ),
+            InputGroup.view(h, {
+              prefix: [Icon.view(h, { icon: Search, size: 13 })],
+              control: InputGroup.input(h, {
+                value: model.moduleQuery,
+                ariaLabel: "Filter modules",
+                placeholder: `Filter ${pkg.modules.length} modules`,
+                onInput: (query) => Message.FilteredModules({ query }),
+              }),
+            }),
           ]
         : []),
       ...[...groups.entries()].flatMap(([group, items]) => [
@@ -841,9 +818,9 @@ const packageCard = (pkg: PackageDoc, query: string, h: Html.H<Message>): View.C
         .children(
           h.span
             .class(cls("package-mark", "package-mark-small"))
-            .children(Icon.view({ icon: packageIcon(pkg.id), size: 17 }, h)),
+            .children(Icon.view(h, { icon: packageIcon(pkg.id), size: 17 })),
           h.h3.children(pkg.id),
-          Icon.view({ icon: ArrowRight, size: 15 }, h),
+          Icon.view(h, { icon: ArrowRight, size: 15 }),
         ),
       h.p.children(pkg.description),
       h.div
@@ -895,21 +872,15 @@ const overview = (model: Model, h: Html.H<Message>): View.Content<Message> => {
           ),
         ),
       h.div.class(cls("search")).children(
-        InputGroup.view(
-          {
-            prefix: [Icon.view({ icon: Search, size: 16 }, h)],
-            control: InputGroup.input(
-              {
-                value: model.query,
-                ariaLabel: "Search documentation",
-                placeholder: "Search packages, modules, or exports…",
-                onInput: (query) => Message.Searched({ query }),
-              },
-              h,
-            ),
-          },
-          h,
-        ),
+        InputGroup.view(h, {
+          prefix: [Icon.view(h, { icon: Search, size: 16 })],
+          control: InputGroup.input(h, {
+            value: model.query,
+            ariaLabel: "Search documentation",
+            placeholder: "Search packages, modules, or exports…",
+            onInput: (query) => Message.Searched({ query }),
+          }),
+        }),
         h.div
           .attr("role", "status")
           .attr("aria-live", "polite")

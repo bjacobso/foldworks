@@ -67,8 +67,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 const valueView = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const labelId = `${config.id}-label`;
   const descriptionId = `${config.id}-description`;
@@ -81,28 +81,25 @@ const valueView = <Message>(
             .pipe(applySlot(config.slotProps?.label, catalogStyles.label))
             .children(config.label, ...(config.isRequired === true ? [" *"] : [])),
         ]),
-    ReadOnlyValue.view(
-      {
-        ...(config.value === undefined
-          ? {}
-          : {
-              value: (config.formatValue ?? String)(config.value),
-              formValue: String(config.value),
-            }),
-        ...(config.label !== undefined || config.ariaLabel === undefined
-          ? {}
-          : { ariaLabel: config.ariaLabel }),
-        ...(config.label === undefined ? {} : { ariaLabelledBy: labelId }),
-        ...(config.description === undefined ? {} : { ariaDescribedBy: descriptionId }),
-        ...(config.name === undefined || config.isDisabled === true ? {} : { name: config.name }),
-        ...(config.isInvalid === undefined ? {} : { isInvalid: config.isInvalid }),
-        ...(config.slotProps?.input === undefined
-          ? {}
-          : { slotProps: { root: config.slotProps.input } }),
-        id: config.id,
-      },
-      h,
-    ),
+    ReadOnlyValue.view(h, {
+      ...(config.value === undefined
+        ? {}
+        : {
+            value: (config.formatValue ?? String)(config.value),
+            formValue: String(config.value),
+          }),
+      ...(config.label !== undefined || config.ariaLabel === undefined
+        ? {}
+        : { ariaLabel: config.ariaLabel }),
+      ...(config.label === undefined ? {} : { ariaLabelledBy: labelId }),
+      ...(config.description === undefined ? {} : { ariaDescribedBy: descriptionId }),
+      ...(config.name === undefined || config.isDisabled === true ? {} : { name: config.name }),
+      ...(config.isInvalid === undefined ? {} : { isInvalid: config.isInvalid }),
+      ...(config.slotProps?.input === undefined
+        ? {}
+        : { slotProps: { root: config.slotProps.input } }),
+      id: config.id,
+    }),
     ...(config.description === undefined
       ? []
       : [
@@ -115,13 +112,13 @@ const valueView = <Message>(
 };
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   if (config.label === undefined && config.ariaLabel === undefined) {
     throw new Error("NumberField requires label or ariaLabel.");
   }
-  if (config.presentation === "value") return valueView(config, h);
+  if (config.presentation === "value") return valueView(h, config);
   const descriptionId = `${config.id}-description`;
   const canDecrease =
     config.value === undefined || config.min === undefined || config.value > config.min;
@@ -183,7 +180,7 @@ export const view = <Message>(
         .attr("aria-label", `Decrease ${config.label ?? config.ariaLabel}`)
         .disabled(config.isDisabled === true || config.isReadOnly === true || !canDecrease)
         .on("click", config.onChange(stepValue(config.value, -1, config)))
-        .children(Icon.view({ icon: Minus, size: 14 }, h)),
+        .children(Icon.view(h, { icon: Minus, size: 14 })),
       input,
       h.button
         .pipe(
@@ -198,7 +195,7 @@ export const view = <Message>(
         .attr("aria-label", `Increase ${config.label ?? config.ariaLabel}`)
         .disabled(config.isDisabled === true || config.isReadOnly === true || !canIncrease)
         .on("click", config.onChange(stepValue(config.value, 1, config)))
-        .children(Icon.view({ icon: Plus, size: 14 }, h)),
+        .children(Icon.view(h, { icon: Plus, size: 14 })),
     ),
     ...(config.description === undefined
       ? []

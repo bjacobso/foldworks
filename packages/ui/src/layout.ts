@@ -187,6 +187,7 @@ type Common<Message> = StyledConfig<Message> &
   }>;
 
 const flex = <Message>(
+  h: Html.H<Message>,
   config: Common<Message> &
     Readonly<{
       direction: Responsive<"row" | "column">;
@@ -196,7 +197,6 @@ const flex = <Message>(
       wrap?: boolean;
       responsiveTo?: ResponsiveTo;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   appendInlineStyle(
     h.div.pipe(
@@ -217,6 +217,7 @@ const flex = <Message>(
   ).children(...config.children);
 
 export const stack = <Message>(
+  h: Html.H<Message>,
   config: Common<Message> &
     Readonly<{
       direction?: Responsive<"row" | "column">;
@@ -226,10 +227,10 @@ export const stack = <Message>(
       wrap?: boolean;
       responsiveTo?: ResponsiveTo;
     }>,
-  h: Html.H<Message>,
-): View.Content<Message> => flex({ ...config, direction: config.direction ?? "column" }, h);
+): View.Content<Message> => flex(h, { ...config, direction: config.direction ?? "column" });
 
 export const row = <Message>(
+  h: Html.H<Message>,
   config: Common<Message> &
     Readonly<{
       direction?: Responsive<"row" | "column">;
@@ -239,18 +240,17 @@ export const row = <Message>(
       wrap?: boolean;
       responsiveTo?: ResponsiveTo;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
-  flex({ ...config, direction: config.direction ?? "row", align: config.align ?? "center" }, h);
+  flex(h, { ...config, direction: config.direction ?? "row", align: config.align ?? "center" });
 
 export const container = <Message>(
+  h: Html.H<Message>,
   config: Common<Message> &
     Readonly<{
       size?: "sm" | "md" | "lg" | "xl" | "full";
       padding?: Responsive<Gap>;
       query?: boolean;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   appendInlineStyle(
     h.div.pipe(applyRoot(config, styles.container, config.query === true && styles.queryContainer)),
@@ -261,6 +261,7 @@ export const container = <Message>(
   ).children(...config.children);
 
 export const grid = <Message>(
+  h: Html.H<Message>,
   config: Common<Message> &
     Readonly<{
       columns?: Responsive<number>;
@@ -269,7 +270,6 @@ export const grid = <Message>(
       align?: "start" | "center" | "end" | "stretch";
       responsiveTo?: ResponsiveTo;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const columnValues = responsive(config.columns, 1);
   for (const count of Object.values(columnValues)) {

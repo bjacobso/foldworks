@@ -47,8 +47,8 @@ export type ViewConfig<Message, Value extends string = string, R = never> = Styl
 
 /** Styled tabs backed by `effect/ui/kit`'s headless `Tabs`. */
 export const view = <Message, Value extends string = string, R = never>(
-  config: ViewConfig<Message, Value, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, Value, R>,
 ): View.Content<Message, R> => {
   const byValue = new Map(config.tabs.map((tab) => [tab.value, tab]));
   return KitTabs(h, {

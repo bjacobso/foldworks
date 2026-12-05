@@ -366,471 +366,370 @@ export const view = <ParentMessage>(
   );
 
   const inspector = h.div.id("desktop-inspector").children(
-    PanelStack.view(
-      {
-        model: model.stack,
-        toParentMessage: (message) => send(Message.Stack({ message })),
-        title: (id) =>
-          id === "project"
-            ? "Project inspector"
-            : id === "permissions"
-              ? "Permissions"
-              : "Advanced permissions",
-        render: (id) =>
-          id === "project"
-            ? Layout.stack(
-                {
-                  gap: "sm",
-                  children: [
-                    EditableText.view(
-                      {
-                        model: model.editable,
-                        value: model.name,
-                        label: "project name",
-                        blur: "keep",
-                        toParentMessage: (message) => send(Message.Editable({ message })),
-                      },
-                      h,
+    PanelStack.view(h, {
+      model: model.stack,
+      toParentMessage: (message) => send(Message.Stack({ message })),
+      title: (id) =>
+        id === "project"
+          ? "Project inspector"
+          : id === "permissions"
+            ? "Permissions"
+            : "Advanced permissions",
+      render: (id) =>
+        id === "project"
+          ? Layout.stack(h, {
+              gap: "sm",
+              children: [
+                EditableText.view(h, {
+                  model: model.editable,
+                  value: model.name,
+                  label: "project name",
+                  blur: "keep",
+                  toParentMessage: (message) => send(Message.Editable({ message })),
+                }),
+                EditableText.view(h, {
+                  model: model.multiline,
+                  value: model.description,
+                  label: "description",
+                  multiline: true,
+                  blur: "keep",
+                  toParentMessage: (message) => send(Message.Multiline({ message })),
+                }),
+                Button.view(h, {
+                  label: "Permissions",
+                  attrs: { id: "desktop-permissions" },
+                  variant: "outline",
+                  onClick: send(
+                    Message.Stack({
+                      message: PanelStack.Message.RequestedPush({
+                        id: "permissions",
+                        returnFocusId: "desktop-permissions",
+                      }),
+                    }),
+                  ),
+                }),
+              ],
+            })
+          : id === "permissions"
+            ? Layout.stack(h, {
+                gap: "sm",
+                children: [
+                  h.p.children("Platform and Design can edit this workspace."),
+                  Button.view(h, {
+                    label: "Advanced permissions",
+                    attrs: { id: "desktop-advanced" },
+                    variant: "outline",
+                    onClick: send(
+                      Message.Stack({
+                        message: PanelStack.Message.RequestedPush({
+                          id: "advanced",
+                          returnFocusId: "desktop-advanced",
+                        }),
+                      }),
                     ),
-                    EditableText.view(
-                      {
-                        model: model.multiline,
-                        value: model.description,
-                        label: "description",
-                        multiline: true,
-                        blur: "keep",
-                        toParentMessage: (message) => send(Message.Multiline({ message })),
-                      },
-                      h,
-                    ),
-                    Button.view(
-                      {
-                        label: "Permissions",
-                        attrs: { id: "desktop-permissions" },
-                        variant: "outline",
-                        onClick: send(
-                          Message.Stack({
-                            message: PanelStack.Message.RequestedPush({
-                              id: "permissions",
-                              returnFocusId: "desktop-permissions",
-                            }),
-                          }),
-                        ),
-                      },
-                      h,
-                    ),
-                  ],
-                },
-                h,
-              )
-            : id === "permissions"
-              ? Layout.stack(
-                  {
-                    gap: "sm",
-                    children: [
-                      h.p.children("Platform and Design can edit this workspace."),
-                      Button.view(
-                        {
-                          label: "Advanced permissions",
-                          attrs: { id: "desktop-advanced" },
-                          variant: "outline",
-                          onClick: send(
-                            Message.Stack({
-                              message: PanelStack.Message.RequestedPush({
-                                id: "advanced",
-                                returnFocusId: "desktop-advanced",
-                              }),
-                            }),
-                          ),
-                        },
-                        h,
-                      ),
-                    ],
-                  },
-                  h,
-                )
-              : h.p.children("Only workspace owners can change retention and export policy."),
-      },
-      h,
-    ),
+                  }),
+                ],
+              })
+            : h.p.children("Only workspace owners can change retention and export policy."),
+    }),
   );
 
   return h.section.id("desktop-primitives").children(
-    Shortcuts.registration(
-      {
-        bindings,
-        platform: model.platform,
-        toParentMessage: (message) => send(Message.Registered({ message })),
-      },
-      h,
-    ),
-    Panel.view(
-      {
-        title: "Desktop workspace",
-        description:
-          "Shared commands, measured action rows, controlled editing, and nested inspectors.",
-        children: [
-          Layout.stack(
-            {
-              gap: "md",
-              children: [
-                OverflowList.view(
-                  {
-                    model: model.breadcrumbs,
-                    items: paths,
-                    label: "Workspace path",
-                    direction: "start",
-                    minVisible: 1,
-                    toParentMessage: (message) => send(Message.Breadcrumbs({ message })),
-                    renderItem: (item) =>
-                      item.current
-                        ? Breadcrumb.view({ items: [], current: item.label }, h)
-                        : h.button
-                            .attr("type", "button")
-                            .on("click", send(Message.Invoked({ id: item.label })))
-                            .children(item.label, " / "),
-                    measureItem: (item) =>
-                      item.current
-                        ? Breadcrumb.view({ items: [], current: item.label }, h)
-                        : h.button.attr("type", "button").children(item.label, " / "),
+    Shortcuts.registration(h, {
+      bindings,
+      platform: model.platform,
+      toParentMessage: (message) => send(Message.Registered({ message })),
+    }),
+    Panel.view(h, {
+      title: "Desktop workspace",
+      description:
+        "Shared commands, measured action rows, controlled editing, and nested inspectors.",
+      children: [
+        Layout.stack(h, {
+          gap: "md",
+          children: [
+            OverflowList.view(h, {
+              model: model.breadcrumbs,
+              items: paths,
+              label: "Workspace path",
+              direction: "start",
+              minVisible: 1,
+              toParentMessage: (message) => send(Message.Breadcrumbs({ message })),
+              renderItem: (item) =>
+                item.current
+                  ? Breadcrumb.view(h, { items: [], current: item.label })
+                  : h.button
+                      .attr("type", "button")
+                      .on("click", send(Message.Invoked({ id: item.label })))
+                      .children(item.label, " / "),
+              measureItem: (item) =>
+                item.current
+                  ? Breadcrumb.view(h, { items: [], current: item.label })
+                  : h.button.attr("type", "button").children(item.label, " / "),
+            }),
+            Toolbar.view(h, {
+              title: model.name,
+              description: `${model.values.length} teams · ${model.compact ? "Compact" : "Comfortable"} · Sort by ${model.sort}`,
+              actions: [
+                Button.view(h, {
+                  command: {
+                    definition: bindings[0]!,
+                    platform: model.platform,
+                    toMessage: (id) => send(Message.Invoked({ id })),
                   },
-                  h,
-                ),
-                Toolbar.view(
-                  {
-                    title: model.name,
-                    description: `${model.values.length} teams · ${model.compact ? "Compact" : "Comfortable"} · Sort by ${model.sort}`,
-                    actions: [
-                      Button.view(
-                        {
-                          command: {
-                            definition: bindings[0]!,
-                            platform: model.platform,
-                            toMessage: (id) => send(Message.Invoked({ id })),
-                          },
-                        },
-                        h,
-                      ),
-                    ],
-                  },
-                  h,
-                ),
-                OverflowList.view(
-                  {
-                    model: model.actions,
-                    items: actions,
-                    label: "Workspace actions",
-                    minVisible: 1,
-                    toParentMessage: (message) => send(Message.Actions({ message })),
-                    renderItem: (item) =>
-                      Button.view(
-                        {
-                          label: item.label,
-                          variant: "outline",
-                          ...(["action-0", "action-1"].includes(item.id)
-                            ? {
-                                command: {
-                                  definition: bindings[item.id === "action-0" ? 0 : 1]!,
-                                  platform: model.platform,
-                                  toMessage: (id: string) => send(Message.Invoked({ id })),
-                                },
-                              }
-                            : {
-                                onClick: send(Message.Invoked({ id: item.label })),
-                              }),
-                        },
-                        h,
-                      ),
-                    measureItem: (item) =>
-                      Button.view({ label: item.label, variant: "outline" }, h),
-                  },
-                  h,
-                ),
-                Layout.Grid.view(
-                  {
-                    columns: { base: 1, lg: 2 },
-                    gap: "lg",
-                    children: [
-                      Layout.stack(
-                        {
-                          gap: "md",
-                          children: [
-                            Stateful.Menu.view(
-                              {
-                                key: "desktop-menu",
-                                open: model.isMenuOpen,
-                                items: bindings.slice(0, 2).map(Stateful.Menu.fromCommand),
-                                trigger: ["Workspace commands"],
-                                ariaLabel: "Workspace commands",
-                                platform: model.platform,
-                                onOpen: () => send(Message.SetMenuOpen({ open: true })),
-                                onClose: () => send(Message.SetMenuOpen({ open: false })),
-                                onPick: (id) => send(Message.PickedMenu({ id })),
-                              },
-                              h,
-                            ),
-                            Stateful.Command.view(
-                              {
-                                key: "desktop-palette",
-                                query: model.paletteQuery,
-                                items: bindings.slice(0, 2).map(Stateful.Command.fromCommand),
-                                ariaLabel: "Search workspace commands",
-                                platform: model.platform,
-                                onSearchChange: (query) =>
-                                  send(Message.ChangedPaletteQuery({ query })),
-                                onSelect: (id) => send(Message.Invoked({ id })),
-                              },
-                              h,
-                            ),
-                            Button.view(
-                              {
-                                label: model.commandsEnabled
-                                  ? "Disable workspace commands"
-                                  : "Enable workspace commands",
-                                variant: "outline",
-                                onClick: send(Message.ToggledCommands()),
-                              },
-                              h,
-                            ),
-                            h.details.children(
-                              h.summary.children("Keyboard shortcut reference"),
-                              Shortcuts.reference(
-                                {
-                                  bindings,
-                                  platform: model.platform,
-                                  onInvoke: (id) => send(Message.Invoked({ id })),
-                                },
-                                h,
-                              ),
-                            ),
-                            Stateful.ContextMenu.view(
-                              {
-                                key: "desktop-context",
-                                open: model.context.open,
-                                openPath: model.context.openPath,
-                                items: menuItems(model),
-                                label: "Project context menu",
-                                context: true,
-                                trigger: ["Right-click this project · Shift+F10"],
-                                platform: model.platform,
-                                onOpen: (path) =>
-                                  send(
-                                    Message.OpenedMenuTree({
-                                      which: "context",
-                                      path: [...path],
-                                    }),
-                                  ),
-                                onClose: (path) =>
-                                  send(
-                                    Message.ClosedMenuTree({
-                                      which: "context",
-                                      path: [...path],
-                                    }),
-                                  ),
-                                onSelect: (id, isChecked) =>
-                                  send(
-                                    Message.SelectedMenuTree({
-                                      which: "context",
-                                      id,
-                                      isChecked,
-                                    }),
-                                  ),
-                              },
-                              h,
-                            ),
-                            Stateful.Menu.Nested.view(
-                              {
-                                key: "desktop-nested",
-                                open: model.nested.open,
-                                openPath: model.nested.openPath,
-                                items: menuItems(model),
-                                label: "View settings",
-                                platform: model.platform,
-                                onOpen: (path) =>
-                                  send(
-                                    Message.OpenedMenuTree({
-                                      which: "nested",
-                                      path: [...path],
-                                    }),
-                                  ),
-                                onClose: (path) =>
-                                  send(
-                                    Message.ClosedMenuTree({
-                                      which: "nested",
-                                      path: [...path],
-                                    }),
-                                  ),
-                                onSelect: (id, isChecked) =>
-                                  send(
-                                    Message.SelectedMenuTree({
-                                      which: "nested",
-                                      id,
-                                      isChecked,
-                                    }),
-                                  ),
-                              },
-                              h,
-                            ),
-                          ],
-                        },
-                        h,
-                      ),
-                      Layout.stack(
-                        {
-                          gap: "md",
-                          children: [
-                            inspector,
-                            h.form
-                              .id("desktop-form")
-                              .on("submit", send(Message.Invoked({ id: "save" })))
-                              .children(
-                                TokenField.view(
-                                  {
-                                    ...tokenConfig(model),
-                                    model: model.tokens,
-                                    label: "Project teams",
-                                    name: "teams",
-                                    toParentMessage: (message) => send(Message.Tokens({ message })),
-                                  },
-                                  h,
-                                ),
-                                DateInput.view(
-                                  {
-                                    ...dateConfig(model),
-                                    model: model.date,
-                                    label: "Deadline",
-                                    name: "deadline",
-                                    toParentMessage: (message) => send(Message.Date({ message })),
-                                  },
-                                  h,
-                                ),
-                              ),
-                          ],
-                        },
-                        h,
-                      ),
-                    ],
-                  },
-                  h,
-                ),
-                Layout.row(
-                  {
-                    gap: "sm",
-                    wrap: true,
-                    children: [
-                      Button.view(
-                        {
-                          label: "Open activity drawer",
-                          variant: "outline",
-                          onClick: send(
-                            Message.SetOverlayOpen({
-                              kind: "drawer",
-                              open: true,
-                            }),
-                          ),
-                        },
-                        h,
-                      ),
-                      Button.view(
-                        {
-                          label: "Open settings sheet",
-                          variant: "outline",
-                          onClick: send(
-                            Message.SetOverlayOpen({
-                              kind: "sheet",
-                              open: true,
-                            }),
-                          ),
-                        },
-                        h,
-                      ),
-                    ],
-                  },
-                  h,
-                ),
-                h.p.attr("role", "status").id("desktop-announcement").children(model.announcement),
+                }),
               ],
-            },
-            h,
-          ),
-        ],
-      },
-      h,
-    ),
-    Stateful.Drawer.view(
-      {
-        key: "desktop-drawer",
-        open: model.isDrawerOpen,
-        title: "Workspace activity",
-        onClose: () => send(Message.SetOverlayOpen({ kind: "drawer", open: false })),
-        content: ({ initialFocus, close }, child) => [
-          initialFocus(child.button)
-            .on("click", send(Message.SetOverlayOpen({ kind: "alert", open: true })))
-            .children("Clear activity"),
-          child.p.children("All changes are persisted by the host application."),
-          close(child.button).children("Close activity"),
-        ],
-      },
-      h,
-    ),
-    Stateful.Sheet.view(
-      {
-        key: "desktop-sheet",
-        open: model.isSheetOpen,
-        title: "Workspace settings",
-        onClose: () => send(Message.SetOverlayOpen({ kind: "sheet", open: false })),
-        content: ({ initialFocus, close }, child) => [
-          initialFocus(child.input).attr("aria-label", "Settings name").value(model.name),
-          Stateful.Menu.Nested.view(
-            {
-              key: "desktop-sheet-menu",
-              open: model.sheetMenu.open,
-              openPath: model.sheetMenu.openPath,
-              items: menuItems(model),
-              label: "Sheet view options",
-              onOpen: (path) =>
-                send(
-                  Message.OpenedMenuTree({
-                    which: "sheetMenu",
-                    path: [...path],
-                  }),
-                ),
-              onClose: (path) =>
-                send(
-                  Message.ClosedMenuTree({
-                    which: "sheetMenu",
-                    path: [...path],
-                  }),
-                ),
-              onSelect: (id, isChecked) =>
-                send(
-                  Message.SelectedMenuTree({
-                    which: "sheetMenu",
-                    id,
-                    isChecked,
-                  }),
-                ),
-            },
-            child,
-          ),
-          close(child.button).children("Close settings"),
-        ],
-      },
-      h,
-    ),
-    Stateful.AlertDialog.view(
-      {
-        key: "desktop-alert",
-        open: model.isAlertOpen,
-        title: "Clear activity?",
-        description: "This demo requests confirmation without deleting records.",
-        onClose: () => send(Message.SetOverlayOpen({ kind: "alert", open: false })),
-        content: ({ initialFocus, close }, child) => [
-          initialFocus(close(child.button)).children("Keep activity"),
-          close(child.button).children("Confirm clear"),
-        ],
-      },
-      h,
-    ),
+            }),
+            OverflowList.view(h, {
+              model: model.actions,
+              items: actions,
+              label: "Workspace actions",
+              minVisible: 1,
+              toParentMessage: (message) => send(Message.Actions({ message })),
+              renderItem: (item) =>
+                Button.view(h, {
+                  label: item.label,
+                  variant: "outline",
+                  ...(["action-0", "action-1"].includes(item.id)
+                    ? {
+                        command: {
+                          definition: bindings[item.id === "action-0" ? 0 : 1]!,
+                          platform: model.platform,
+                          toMessage: (id: string) => send(Message.Invoked({ id })),
+                        },
+                      }
+                    : {
+                        onClick: send(Message.Invoked({ id: item.label })),
+                      }),
+                }),
+              measureItem: (item) => Button.view(h, { label: item.label, variant: "outline" }),
+            }),
+            Layout.Grid.view(h, {
+              columns: { base: 1, lg: 2 },
+              gap: "lg",
+              children: [
+                Layout.stack(h, {
+                  gap: "md",
+                  children: [
+                    Stateful.Menu.view(h, {
+                      key: "desktop-menu",
+                      open: model.isMenuOpen,
+                      items: bindings.slice(0, 2).map(Stateful.Menu.fromCommand),
+                      trigger: ["Workspace commands"],
+                      ariaLabel: "Workspace commands",
+                      platform: model.platform,
+                      onOpen: () => send(Message.SetMenuOpen({ open: true })),
+                      onClose: () => send(Message.SetMenuOpen({ open: false })),
+                      onPick: (id) => send(Message.PickedMenu({ id })),
+                    }),
+                    Stateful.Command.view(h, {
+                      key: "desktop-palette",
+                      query: model.paletteQuery,
+                      items: bindings.slice(0, 2).map(Stateful.Command.fromCommand),
+                      ariaLabel: "Search workspace commands",
+                      platform: model.platform,
+                      onSearchChange: (query) => send(Message.ChangedPaletteQuery({ query })),
+                      onSelect: (id) => send(Message.Invoked({ id })),
+                    }),
+                    Button.view(h, {
+                      label: model.commandsEnabled
+                        ? "Disable workspace commands"
+                        : "Enable workspace commands",
+                      variant: "outline",
+                      onClick: send(Message.ToggledCommands()),
+                    }),
+                    h.details.children(
+                      h.summary.children("Keyboard shortcut reference"),
+                      Shortcuts.reference(h, {
+                        bindings,
+                        platform: model.platform,
+                        onInvoke: (id) => send(Message.Invoked({ id })),
+                      }),
+                    ),
+                    Stateful.ContextMenu.view(h, {
+                      key: "desktop-context",
+                      open: model.context.open,
+                      openPath: model.context.openPath,
+                      items: menuItems(model),
+                      label: "Project context menu",
+                      context: true,
+                      trigger: ["Right-click this project · Shift+F10"],
+                      platform: model.platform,
+                      onOpen: (path) =>
+                        send(
+                          Message.OpenedMenuTree({
+                            which: "context",
+                            path: [...path],
+                          }),
+                        ),
+                      onClose: (path) =>
+                        send(
+                          Message.ClosedMenuTree({
+                            which: "context",
+                            path: [...path],
+                          }),
+                        ),
+                      onSelect: (id, isChecked) =>
+                        send(
+                          Message.SelectedMenuTree({
+                            which: "context",
+                            id,
+                            isChecked,
+                          }),
+                        ),
+                    }),
+                    Stateful.Menu.Nested.view(h, {
+                      key: "desktop-nested",
+                      open: model.nested.open,
+                      openPath: model.nested.openPath,
+                      items: menuItems(model),
+                      label: "View settings",
+                      platform: model.platform,
+                      onOpen: (path) =>
+                        send(
+                          Message.OpenedMenuTree({
+                            which: "nested",
+                            path: [...path],
+                          }),
+                        ),
+                      onClose: (path) =>
+                        send(
+                          Message.ClosedMenuTree({
+                            which: "nested",
+                            path: [...path],
+                          }),
+                        ),
+                      onSelect: (id, isChecked) =>
+                        send(
+                          Message.SelectedMenuTree({
+                            which: "nested",
+                            id,
+                            isChecked,
+                          }),
+                        ),
+                    }),
+                  ],
+                }),
+                Layout.stack(h, {
+                  gap: "md",
+                  children: [
+                    inspector,
+                    h.form
+                      .id("desktop-form")
+                      .on("submit", send(Message.Invoked({ id: "save" })))
+                      .children(
+                        TokenField.view(h, {
+                          ...tokenConfig(model),
+                          model: model.tokens,
+                          label: "Project teams",
+                          name: "teams",
+                          toParentMessage: (message) => send(Message.Tokens({ message })),
+                        }),
+                        DateInput.view(h, {
+                          ...dateConfig(model),
+                          model: model.date,
+                          label: "Deadline",
+                          name: "deadline",
+                          toParentMessage: (message) => send(Message.Date({ message })),
+                        }),
+                      ),
+                  ],
+                }),
+              ],
+            }),
+            Layout.row(h, {
+              gap: "sm",
+              wrap: true,
+              children: [
+                Button.view(h, {
+                  label: "Open activity drawer",
+                  variant: "outline",
+                  onClick: send(
+                    Message.SetOverlayOpen({
+                      kind: "drawer",
+                      open: true,
+                    }),
+                  ),
+                }),
+                Button.view(h, {
+                  label: "Open settings sheet",
+                  variant: "outline",
+                  onClick: send(
+                    Message.SetOverlayOpen({
+                      kind: "sheet",
+                      open: true,
+                    }),
+                  ),
+                }),
+              ],
+            }),
+            h.p.attr("role", "status").id("desktop-announcement").children(model.announcement),
+          ],
+        }),
+      ],
+    }),
+    Stateful.Drawer.view(h, {
+      key: "desktop-drawer",
+      open: model.isDrawerOpen,
+      title: "Workspace activity",
+      onClose: () => send(Message.SetOverlayOpen({ kind: "drawer", open: false })),
+      content: ({ initialFocus, close }, child) => [
+        initialFocus(child.button)
+          .on("click", send(Message.SetOverlayOpen({ kind: "alert", open: true })))
+          .children("Clear activity"),
+        child.p.children("All changes are persisted by the host application."),
+        close(child.button).children("Close activity"),
+      ],
+    }),
+    Stateful.Sheet.view(h, {
+      key: "desktop-sheet",
+      open: model.isSheetOpen,
+      title: "Workspace settings",
+      onClose: () => send(Message.SetOverlayOpen({ kind: "sheet", open: false })),
+      content: ({ initialFocus, close }, child) => [
+        initialFocus(child.input).attr("aria-label", "Settings name").value(model.name),
+        Stateful.Menu.Nested.view(child, {
+          key: "desktop-sheet-menu",
+          open: model.sheetMenu.open,
+          openPath: model.sheetMenu.openPath,
+          items: menuItems(model),
+          label: "Sheet view options",
+          onOpen: (path) =>
+            send(
+              Message.OpenedMenuTree({
+                which: "sheetMenu",
+                path: [...path],
+              }),
+            ),
+          onClose: (path) =>
+            send(
+              Message.ClosedMenuTree({
+                which: "sheetMenu",
+                path: [...path],
+              }),
+            ),
+          onSelect: (id, isChecked) =>
+            send(
+              Message.SelectedMenuTree({
+                which: "sheetMenu",
+                id,
+                isChecked,
+              }),
+            ),
+        }),
+        close(child.button).children("Close settings"),
+      ],
+    }),
+    Stateful.AlertDialog.view(h, {
+      key: "desktop-alert",
+      open: model.isAlertOpen,
+      title: "Clear activity?",
+      description: "This demo requests confirmation without deleting records.",
+      onClose: () => send(Message.SetOverlayOpen({ kind: "alert", open: false })),
+      content: ({ initialFocus, close }, child) => [
+        initialFocus(close(child.button)).children("Keep activity"),
+        close(child.button).children("Confirm clear"),
+      ],
+    }),
   );
 };

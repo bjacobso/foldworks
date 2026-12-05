@@ -149,18 +149,15 @@ export const view = <ParentMessage>(
           ),
         "Show only unviewed",
       ),
-      Tree.view(
-        {
-          model: config.model.tree,
-          nodes: fileNodes(files, config.mode),
-          label: "Changed files",
-          showActions: false,
-          checkedIds: files.filter((f) => f.viewed).map((f) => fileId(f.path)),
-          onCheckedChange: (id, viewed) =>
-            toMessage(Message.RequestedViewed({ path: id.slice(5), viewed })),
-          toParentMessage: (message) => toMessage(Message.GotTreeMessage({ message })),
-        },
-        h,
-      ),
+      Tree.view(h, {
+        model: config.model.tree,
+        nodes: fileNodes(files, config.mode),
+        label: "Changed files",
+        showActions: false,
+        checkedIds: files.filter((f) => f.viewed).map((f) => fileId(f.path)),
+        onCheckedChange: (id, viewed) =>
+          toMessage(Message.RequestedViewed({ path: id.slice(5), viewed })),
+        toParentMessage: (message) => toMessage(Message.GotTreeMessage({ message })),
+      }),
     );
 };

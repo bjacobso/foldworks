@@ -141,6 +141,7 @@ export const update = (model: Model, message: Message, policy: Policy): UpdateRe
 
 /** Controlled rendering can also adapt specialized editing engines (Tree rename). */
 export const control = <Message>(
+  h: Html.H<Message>,
   config: Readonly<{
     id: string;
     value: string;
@@ -158,7 +159,6 @@ export const control = <Message>(
     onCancel: Message;
     onBlur?: Message;
   }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const blocked = config.isDisabled || config.isReadOnly || config.isPending;
   const isReadOnly = config.isReadOnly === true || config.isPending === true;
@@ -228,6 +228,7 @@ export const control = <Message>(
 };
 
 export const view = <ParentMessage>(
+  h: Html.H<ParentMessage>,
   config: Policy &
     Readonly<{
       model: Model;
@@ -235,7 +236,6 @@ export const view = <ParentMessage>(
       status?: string;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
-  h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> => {
   const send = config.toParentMessage;
   return config.model.mode === "view"
@@ -255,17 +255,14 @@ export const view = <ParentMessage>(
           ? [h.span.attr("role", "status").pipe(applySx(styles.muted)).children("Saving…")]
           : []),
       )
-    : control(
-        {
-          ...config,
-          id: `${config.model.id}-edit`,
-          value: config.model.draft,
-          error: config.model.error,
-          onChange: (value) => send(Message.Changed({ value })),
-          onCommit: send(Message.Committed({ returnFocus: true })),
-          onCancel: send(Message.Cancelled({ returnFocus: true })),
-          onBlur: send(Message.Blurred()),
-        },
-        h,
-      );
+    : control(h, {
+        ...config,
+        id: `${config.model.id}-edit`,
+        value: config.model.draft,
+        error: config.model.error,
+        onChange: (value) => send(Message.Changed({ value })),
+        onCommit: send(Message.Committed({ returnFocus: true })),
+        onCancel: send(Message.Cancelled({ returnFocus: true })),
+        onBlur: send(Message.Blurred()),
+      });
 };

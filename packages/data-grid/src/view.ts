@@ -458,7 +458,7 @@ export const view = <Row, ParentMessage>(
                           "click",
                           config.toParentMessage(Message.ToggledRowGroup({ rowId: row.id })),
                         )
-                        .children(Icon.view({ icon: ChevronRight, size: 14, strokeWidth: 2.25 }, h))
+                        .children(Icon.view(h, { icon: ChevronRight, size: 14, strokeWidth: 2.25 }))
                     : h.span.class("fk-data-grid__group-spacer").attr("aria-hidden", "true"),
                   h.span.class("fk-data-grid__group-content").children(content),
                 )
@@ -633,19 +633,16 @@ export const view = <Row, ParentMessage>(
                             .class("fk-data-grid__sort")
                             .attr("aria-hidden", "true")
                             .children(
-                              Icon.view(
-                                {
-                                  icon:
-                                    column.sortDirection === "Ascending"
-                                      ? ArrowUp
-                                      : column.sortDirection === "Descending"
-                                        ? ArrowDown
-                                        : ChevronsUpDown,
-                                  size: 12,
-                                  strokeWidth: 2.25,
-                                },
-                                h,
-                              ),
+                              Icon.view(h, {
+                                icon:
+                                  column.sortDirection === "Ascending"
+                                    ? ArrowUp
+                                    : column.sortDirection === "Descending"
+                                      ? ArrowDown
+                                      : ChevronsUpDown,
+                                size: 12,
+                                strokeWidth: 2.25,
+                              }),
                             )
                         : null,
                     ),
@@ -677,14 +674,11 @@ export const view = <Row, ParentMessage>(
                                 ),
                               )
                               .children(
-                                Icon.view(
-                                  {
-                                    icon: isBefore ? ArrowLeft : ArrowRight,
-                                    size: 13,
-                                    strokeWidth: 2.25,
-                                  },
-                                  h,
-                                ),
+                                Icon.view(h, {
+                                  icon: isBefore ? ArrowLeft : ArrowRight,
+                                  size: 13,
+                                  strokeWidth: 2.25,
+                                }),
                               );
                           }),
                         )

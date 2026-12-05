@@ -42,8 +42,8 @@ const toneStyles = {
 } as const;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const label =
     config.onSelect === undefined
@@ -76,7 +76,7 @@ export const view = <Message>(
             .disabled(config.isDisabled === true)
             .attr("aria-label", config.removeLabel ?? `Remove ${config.label}`)
             .on("click", config.onRemove)
-            .children(Icon.view({ icon: X, size: 12 }, h)),
+            .children(Icon.view(h, { icon: X, size: 12 })),
     );
 };
 

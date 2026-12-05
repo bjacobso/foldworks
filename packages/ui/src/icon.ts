@@ -17,11 +17,11 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 const nodeView = <Message>(
+  h: Html.H<Message>,
   iconName: string,
   node: LucideIconNode,
   path: string,
   absoluteStrokeWidth: boolean,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const [tag, properties, children = []] = node;
   const key = properties.key ?? path;
@@ -35,14 +35,14 @@ const nodeView = <Message>(
   }
   return el.children(
     ...children.map((child, index) =>
-      nodeView(iconName, child, `${path}-${index}`, absoluteStrokeWidth, h),
+      nodeView(h, iconName, child, `${path}-${index}`, absoluteStrokeWidth),
     ),
   );
 };
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const sourceWidth = "size" in config.icon ? config.icon.size : config.icon.width;
   const sourceHeight = "size" in config.icon ? config.icon.size : config.icon.height;
@@ -70,7 +70,7 @@ export const view = <Message>(
 
   return applyRoot(config)(svg).children(
     ...config.icon.node.map((node, index) =>
-      nodeView(config.icon.name, node, `${index}`, config.absoluteStrokeWidth ?? false, h),
+      nodeView(h, config.icon.name, node, `${index}`, config.absoluteStrokeWidth ?? false),
     ),
   );
 };

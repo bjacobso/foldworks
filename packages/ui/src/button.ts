@@ -79,26 +79,23 @@ const sizeStyle = (size: Size) => {
 const iconSize = (size: Size): number => (size === "xs" ? 12 : size === "sm" ? 14 : 16);
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   if (config.command) {
     const { definition, platform, toMessage } = config.command;
     const { command: _command, ...rest } = config;
-    return view(
-      {
-        ...rest,
-        label: definition.label,
-        isDisabled: definition.isDisabled ?? false,
-        onClick: toMessage(definition.id),
-        attrs: {
-          ...config.attrs,
-          "aria-keyshortcuts": Keyboard.aria(definition.shortcut, platform),
-          title: `${definition.label} (${Keyboard.display(definition.shortcut, platform)})`,
-        },
+    return view(h, {
+      ...rest,
+      label: definition.label,
+      isDisabled: definition.isDisabled ?? false,
+      onClick: toMessage(definition.id),
+      attrs: {
+        ...config.attrs,
+        "aria-keyshortcuts": Keyboard.aria(definition.shortcut, platform),
+        title: `${definition.label} (${Keyboard.display(definition.shortcut, platform)})`,
       },
-      h,
-    );
+    });
   }
   const variant = config.variant ?? "primary";
   const size = config.size ?? "md";
@@ -117,7 +114,7 @@ export const view = <Message>(
       : [
           h.span
             .pipe(applySlot(config.slotProps?.startIcon))
-            .children(Icon.view({ icon: config.icon, size: iconSize(size) }, h)),
+            .children(Icon.view(h, { icon: config.icon, size: iconSize(size) })),
         ]),
     ...(config.label === undefined
       ? []
@@ -127,7 +124,7 @@ export const view = <Message>(
       : [
           h.span
             .pipe(applySlot(config.slotProps?.endIcon))
-            .children(Icon.view({ icon: config.trailingIcon, size: iconSize(size) }, h)),
+            .children(Icon.view(h, { icon: config.trailingIcon, size: iconSize(size) })),
         ]),
     ...(config.children ?? []),
   ];
@@ -185,25 +182,22 @@ const iconShape = (size: IconSize) => {
 
 /** A square, icon-only button for tools such as ‹ › − +. The label becomes its accessible name. */
 export const icon = <Message>(
-  config: IconViewConfig<Message>,
   h: Html.H<Message>,
+  config: IconViewConfig<Message>,
 ): View.Content<Message> => {
   if (config.label.trim() === "") throw new Error("Button.icon requires a non-empty label.");
   const size = config.size ?? "md";
-  return view(
-    {
-      icon: config.icon,
-      ariaLabel: config.label,
-      variant: config.variant ?? "ghost",
-      size,
-      ...(config.onClick === undefined ? {} : { onClick: config.onClick }),
-      ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
-      ...(config.attrs === undefined ? {} : { attrs: config.attrs }),
-      ...(config.class === undefined ? {} : { class: config.class }),
-      ...(config.modify === undefined ? {} : { modify: config.modify }),
-      ...(config.slotProps === undefined ? {} : { slotProps: config.slotProps }),
-      sx: [iconShape(size), config.sx],
-    },
-    h,
-  );
+  return view(h, {
+    icon: config.icon,
+    ariaLabel: config.label,
+    variant: config.variant ?? "ghost",
+    size,
+    ...(config.onClick === undefined ? {} : { onClick: config.onClick }),
+    ...(config.isDisabled === undefined ? {} : { isDisabled: config.isDisabled }),
+    ...(config.attrs === undefined ? {} : { attrs: config.attrs }),
+    ...(config.class === undefined ? {} : { class: config.class }),
+    ...(config.modify === undefined ? {} : { modify: config.modify }),
+    ...(config.slotProps === undefined ? {} : { slotProps: config.slotProps }),
+    sx: [iconShape(size), config.sx],
+  });
 };

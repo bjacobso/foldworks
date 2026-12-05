@@ -45,7 +45,7 @@ type TextConfig<Message> = StyledConfig<Message> &
     truncate?: boolean;
   }>;
 
-const text = <Message>(config: TextConfig<Message>, h: Html.H<Message>): View.Content<Message> => {
+const text = <Message>(h: Html.H<Message>, config: TextConfig<Message>): View.Content<Message> => {
   const apply = applyStyled(
     config,
     styles.text,
@@ -76,8 +76,8 @@ type HeadingConfig<Message> = StyledConfig<Message> &
   }>;
 
 const heading = <Message>(
-  config: HeadingConfig<Message>,
   h: Html.H<Message>,
+  config: HeadingConfig<Message>,
 ): View.Content<Message> => {
   const size =
     config.size ??
@@ -119,7 +119,7 @@ type LinkConfig<Message> = StyledConfig<Message> &
     external?: boolean;
   }>;
 
-const link = <Message>(config: LinkConfig<Message>, h: Html.H<Message>): View.Content<Message> => {
+const link = <Message>(h: Html.H<Message>, config: LinkConfig<Message>): View.Content<Message> => {
   const target = config.target ?? (config.external === true ? "_blank" : undefined);
   const rel = config.rel ?? (target === "_blank" ? "noreferrer noopener" : undefined);
   let anchor = h.a.pipe(applyStyled(config, styles.link)).attr("href", config.href);
@@ -130,8 +130,8 @@ const link = <Message>(config: LinkConfig<Message>, h: Html.H<Message>): View.Co
 };
 
 const visuallyHidden = <Message>(
-  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; focusable?: boolean }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; focusable?: boolean }>,
 ): View.Content<Message> => {
   let el = h.span.pipe(
     applyStyled(

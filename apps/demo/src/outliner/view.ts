@@ -77,49 +77,37 @@ const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> =>
     .attr("role", "toolbar")
     .attr("aria-label", "Outline tools")
     .children(
-      Button.view(
-        {
-          icon: Undo2,
-          ariaLabel: "Undo",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: !History.canUndo(model.outline.history),
-          onClick: outlineMessage(Outliner.Message.ClickedUndo()),
-        },
-        h,
-      ),
-      Button.view(
-        {
-          icon: Redo2,
-          ariaLabel: "Redo",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: !History.canRedo(model.outline.history),
-          onClick: outlineMessage(Outliner.Message.ClickedRedo()),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: Undo2,
+        ariaLabel: "Undo",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: !History.canUndo(model.outline.history),
+        onClick: outlineMessage(Outliner.Message.ClickedUndo()),
+      }),
+      Button.view(h, {
+        icon: Redo2,
+        ariaLabel: "Redo",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: !History.canRedo(model.outline.history),
+        onClick: outlineMessage(Outliner.Message.ClickedRedo()),
+      }),
       h.span.class("outliner-demo__divider").attr("aria-hidden", "true"),
-      Button.view(
-        {
-          icon: ChevronsDownUp,
-          label: "Collapse all",
-          variant: "ghost",
-          size: "sm",
-          onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: true })),
-        },
-        h,
-      ),
-      Button.view(
-        {
-          icon: ChevronsUpDown,
-          label: "Expand all",
-          variant: "ghost",
-          size: "sm",
-          onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: false })),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: ChevronsDownUp,
+        label: "Collapse all",
+        variant: "ghost",
+        size: "sm",
+        onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: true })),
+      }),
+      Button.view(h, {
+        icon: ChevronsUpDown,
+        label: "Expand all",
+        variant: "ghost",
+        size: "sm",
+        onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: false })),
+      }),
       h.div
         .class("outliner-demo__levels")
         .attr("role", "group")
@@ -136,16 +124,13 @@ const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           ),
         ),
       h.span.class("outliner-demo__spacer"),
-      Button.view(
-        {
-          icon: SquareCheck,
-          label: "Checkboxes",
-          variant: model.showCheckboxes ? "secondary" : "ghost",
-          size: "sm",
-          onClick: Message.ToggledCheckboxes(),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: SquareCheck,
+        label: "Checkboxes",
+        variant: model.showCheckboxes ? "secondary" : "ghost",
+        size: "sm",
+        onClick: Message.ToggledCheckboxes(),
+      }),
     );
 
 /** The card for a mention or a tag. */
@@ -166,7 +151,7 @@ const quotedHint = (row: Row, h: Html.H<Message>): View.Content<Message> | null 
     : h.span
         .class("outliner-demo__quoted")
         .attr("title", "Quoted word for word from Leave No Trace, so it can't be edited here")
-        .children(Icon.view({ icon: Lock, size: 12 }, h), h.span.children("Quoted · read only"));
+        .children(Icon.view(h, { icon: Lock, size: 12 }), h.span.children("Quoted · read only"));
 
 /** Lists that invite one more entry show a placeholder at their end. */
 const OPEN_LISTS: Readonly<Record<string, Placeholder>> = {

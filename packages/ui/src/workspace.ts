@@ -299,13 +299,13 @@ export type Pane<Msg = any> = Readonly<{
 }>;
 
 export const view = <ParentMessage>(
+  h: Html.H<ParentMessage>,
   config: Readonly<{
     model: Model;
     primary: Pane<ParentMessage>;
     secondary: Pane<ParentMessage>;
     toParentMessage: (message: Message) => ParentMessage;
   }>,
-  h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> => {
   const { model, toParentMessage } = config;
   const horizontal = model.orientation === "Horizontal";
@@ -339,15 +339,12 @@ export const view = <ParentMessage>(
             ? h.div.pipe(applySx(styles.header)).children(
                 h.h2.pipe(applySx(styles.label)).children(value.label),
                 (primary || model.collapsed) && model.collapsible
-                  ? Button.view(
-                      {
-                        label: `${model.collapsed ? "Show" : "Hide"} ${config.primary.label}`,
-                        variant: "ghost",
-                        size: "xs",
-                        onClick: toParentMessage(Message.Toggled()),
-                      },
-                      h,
-                    )
+                  ? Button.view(h, {
+                      label: `${model.collapsed ? "Show" : "Hide"} ${config.primary.label}`,
+                      variant: "ghost",
+                      size: "xs",
+                      onClick: toParentMessage(Message.Toggled()),
+                    })
                   : null,
               )
             : null,

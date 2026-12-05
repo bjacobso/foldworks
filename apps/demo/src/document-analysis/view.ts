@@ -30,13 +30,10 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
               onClick: Message.SelectedRange({ key: "quote" }),
             },
           ],
-          banner: Alert.view(
-            {
-              title: "Synthetic document",
-              description: "Select text to inspect its provenance. Pages render near the viewport.",
-            },
-            h,
-          ),
+          banner: Alert.view(h, {
+            title: "Synthetic document",
+            description: "Select text to inspect its provenance. Pages render near the viewport.",
+          }),
         },
         h,
       ),
@@ -44,24 +41,21 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
     h.div.pipe(applySx(styles.panel)).children(
       ...(model.error === ""
         ? []
-        : [Alert.view({ title: "Sample error", description: model.error, tone: "danger" }, h)]),
+        : [Alert.view(h, { title: "Sample error", description: model.error, tone: "danger" })]),
       h.section.pipe(applySx(styles.section)).children(
         h.h2.children("Evidence in context"),
         h.p.children(
           "Schedule bidding, Article 12, pages 1–2 ",
-          Citation.view(
-            {
-              key: "analysis-citation",
-              open: model.citationOpen,
-              label: 1,
-              preview: quote,
-              delay: 100,
-              onActivate: Message.OpenedQuote(),
-              onOpen: () => Message.ChangedCitationOpen({ open: true }),
-              onClose: () => Message.ChangedCitationOpen({ open: false }),
-            },
-            h,
-          ),
+          Citation.view(h, {
+            key: "analysis-citation",
+            open: model.citationOpen,
+            label: 1,
+            preview: quote,
+            delay: 100,
+            onActivate: Message.OpenedQuote(),
+            onOpen: () => Message.ChangedCitationOpen({ open: true }),
+            onClose: () => Message.ChangedCitationOpen({ open: false }),
+          }),
         ),
         HighlightedText.view(
           {
@@ -95,15 +89,12 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           .children(
             `Retained page images: ${model.viewer.cachedPageIndexes.length} / ${model.viewer.maxCachedPages}. This sample has 12 pages.`,
           ),
-        Button.view(
-          {
-            label: "Jump to last page",
-            onClick: Message.GotViewerMessage({ message: PdfViewer.goToPage(11) }),
-            variant: "outline",
-            size: "sm",
-          },
-          h,
-        ),
+        Button.view(h, {
+          label: "Jump to last page",
+          onClick: Message.GotViewerMessage({ message: PdfViewer.goToPage(11) }),
+          variant: "outline",
+          size: "sm",
+        }),
         h.p
           .attr("data-pdf-selected-text", "true")
           .attr("aria-live", "polite")
@@ -117,30 +108,24 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
         h.h2.children("Compare clause wording"),
         h.div.pipe(applySx(styles.controls)).children(
           ...(["inline", "split"] as const).map((mode) =>
-            Button.view(
-              {
-                label: mode === "inline" ? "Inline comparison" : "Side-by-side comparison",
-                onClick: Message.ChangedDiffMode({ mode }),
-                variant: model.diffMode === mode ? "secondary" : "outline",
-                size: "sm",
-              },
-              h,
-            ),
+            Button.view(h, {
+              label: mode === "inline" ? "Inline comparison" : "Side-by-side comparison",
+              onClick: Message.ChangedDiffMode({ mode }),
+              variant: model.diffMode === mode ? "secondary" : "outline",
+              size: "sm",
+            }),
           ),
         ),
         ProseDiff.view({ oldText: quote, newText: revisedQuote, mode: model.diffMode }, h),
       ),
       h.section.pipe(applySx(styles.section)).children(
         h.h2.children("Explore relationships"),
-        Button.view(
-          {
-            label: "Focus Article 12 neighborhood",
-            onClick: Message.ShowNeighborhood(),
-            variant: "outline",
-            size: "sm",
-          },
-          h,
-        ),
+        Button.view(h, {
+          label: "Focus Article 12 neighborhood",
+          onClick: Message.ShowNeighborhood(),
+          variant: "outline",
+          size: "sm",
+        }),
         Graph.view(
           {
             model: model.graph,

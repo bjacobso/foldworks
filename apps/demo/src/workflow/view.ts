@@ -61,7 +61,7 @@ const paletteItemView = (
     .children(
       h.span
         .pipe(applySx(styles.paletteIcon, kindStyles[kind]))
-        .children(UiIcon.view({ icon: definition.icon, size: 16, strokeWidth: 2.1 }, h)),
+        .children(UiIcon.view(h, { icon: definition.icon, size: 16, strokeWidth: 2.1 })),
       h.div.children(
         h.p.pipe(applySx(styles.paletteName)).children(palette.label),
         h.p.pipe(applySx(styles.paletteDescription)).children(palette.description),
@@ -69,7 +69,7 @@ const paletteItemView = (
       h.span
         .pipe(applySx(styles.paletteHandle))
         .attr("aria-hidden", "true")
-        .children(UiIcon.view({ icon: GripVertical, size: 14 }, h)),
+        .children(UiIcon.view(h, { icon: GripVertical, size: 14 })),
     );
 };
 
@@ -85,73 +85,55 @@ const paletteView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
 
 const toolbarView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   h.div.children(
-    UiButton.view(
-      {
-        icon: Undo2,
-        ariaLabel: "Undo",
-        variant: "ghost",
-        size: "icon",
-        isDisabled: !History.canUndo(model.workflowHistory),
-        onClick: Message.ClickedUndo(),
-        attrs: { title: "Undo (⌘Z)", "aria-keyshortcuts": "Control+Z Meta+Z" },
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        icon: Redo2,
-        ariaLabel: "Redo",
-        variant: "ghost",
-        size: "icon",
-        isDisabled: !History.canRedo(model.workflowHistory),
-        onClick: Message.ClickedRedo(),
-        attrs: { title: "Redo (⌘⇧Z)", "aria-keyshortcuts": "Control+Shift+Z Meta+Shift+Z" },
-      },
-      h,
-    ),
-    UiSegmentedControl.view(
-      {
-        value: model.workflow.orientation,
-        ariaLabel: "Workflow orientation",
-        options: [
-          { value: "Vertical", label: "Vertical" },
-          { value: "Horizontal", label: "Horizontal" },
-        ],
-        onChange: (orientation) => Message.SelectedOrientation({ orientation }),
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        label: "Reset",
-        icon: RotateCcw,
-        ariaLabel: "Reset example",
-        onClick: Message.ClickedReset(),
-        variant: "outline",
-        size: "sm",
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        label: "Import",
-        icon: Upload,
-        onClick: Message.ClickedImportDocument(),
-        variant: "outline",
-        size: "sm",
-      },
-      h,
-    ),
-    UiButton.view(
-      {
-        label: "Export",
-        icon: Download,
-        onClick: Message.ClickedExportDocument(),
-        variant: "outline",
-        size: "sm",
-      },
-      h,
-    ),
+    UiButton.view(h, {
+      icon: Undo2,
+      ariaLabel: "Undo",
+      variant: "ghost",
+      size: "icon",
+      isDisabled: !History.canUndo(model.workflowHistory),
+      onClick: Message.ClickedUndo(),
+      attrs: { title: "Undo (⌘Z)", "aria-keyshortcuts": "Control+Z Meta+Z" },
+    }),
+    UiButton.view(h, {
+      icon: Redo2,
+      ariaLabel: "Redo",
+      variant: "ghost",
+      size: "icon",
+      isDisabled: !History.canRedo(model.workflowHistory),
+      onClick: Message.ClickedRedo(),
+      attrs: { title: "Redo (⌘⇧Z)", "aria-keyshortcuts": "Control+Shift+Z Meta+Shift+Z" },
+    }),
+    UiSegmentedControl.view(h, {
+      value: model.workflow.orientation,
+      ariaLabel: "Workflow orientation",
+      options: [
+        { value: "Vertical", label: "Vertical" },
+        { value: "Horizontal", label: "Horizontal" },
+      ],
+      onChange: (orientation) => Message.SelectedOrientation({ orientation }),
+    }),
+    UiButton.view(h, {
+      label: "Reset",
+      icon: RotateCcw,
+      ariaLabel: "Reset example",
+      onClick: Message.ClickedReset(),
+      variant: "outline",
+      size: "sm",
+    }),
+    UiButton.view(h, {
+      label: "Import",
+      icon: Upload,
+      onClick: Message.ClickedImportDocument(),
+      variant: "outline",
+      size: "sm",
+    }),
+    UiButton.view(h, {
+      label: "Export",
+      icon: Download,
+      onClick: Message.ClickedExportDocument(),
+      variant: "outline",
+      size: "sm",
+    }),
   );
 
 const selectedNodeId = (model: Model) => Option.getOrUndefined(model.selectedNodeId);
@@ -347,7 +329,7 @@ const insertionViews = (
                 : "Add an action here",
             )
             .attr("title", isActive ? "Drop node here" : "Add action")
-            .children(UiIcon.view({ icon: Plus, size: 14, strokeWidth: 2.25 }, h)),
+            .children(UiIcon.view(h, { icon: Plus, size: 14, strokeWidth: 2.25 })),
         ),
     ];
   });
@@ -394,7 +376,7 @@ const ghostView = (model: Model, h: Html.H<Message>): View.Input<Message> =>
                   h.span
                     .pipe(applySx(styles.nodeIcon, kindStyles[kind]))
                     .children(
-                      UiIcon.view({ icon: definition.icon, size: 11, strokeWidth: 2.25 }, h),
+                      UiIcon.view(h, { icon: definition.icon, size: 11, strokeWidth: 2.25 }),
                     ),
                   h.span.pipe(applySx(styles.nodeTitle)).children(node.data.title),
                 ),
@@ -445,15 +427,12 @@ const textField = (
   onInput: (value: string) => Message,
   h: Html.H<Message>,
 ): View.Content<Message> =>
-  UiField.input(
-    {
-      id,
-      label,
-      value,
-      onInput,
-    },
-    h,
-  );
+  UiField.input(h, {
+    id,
+    label,
+    value,
+    onInput,
+  });
 
 const selectField = (
   id: string,
@@ -464,17 +443,14 @@ const selectField = (
   h: Html.H<Message>,
   isDisabled = false,
 ): View.Content<Message> =>
-  UiField.select(
-    {
-      id,
-      label,
-      value,
-      onChange,
-      isDisabled,
-      options: values.map((option) => ({ value: option, label: option })),
-    },
-    h,
-  );
+  UiField.select(h, {
+    id,
+    label,
+    value,
+    onChange,
+    isDisabled,
+    options: values.map((option) => ({ value: option, label: option })),
+  });
 
 const inspectorView = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const node = Option.getOrUndefined(
@@ -483,85 +459,76 @@ const inspectorView = (model: Model, h: Html.H<Message>): View.Content<Message> 
     ),
   );
   const definition = node === undefined ? undefined : nodeTypes[node.type];
-  return Stateful.Sheet.view(
-    {
-      key: model.inspector.id,
-      id: model.inspector.id,
-      open: model.inspector.isOpen && node !== undefined,
-      placement: "right",
-      title:
-        node === undefined
-          ? "Node settings"
-          : node.data.title.length > 0
-            ? node.data.title
-            : "Untitled node",
-      description:
-        definition === undefined
-          ? "Changes update the structured workflow immediately."
-          : `${definition.label} settings · Changes update the structured workflow immediately.`,
-      onClose: () => Message.ClosedInspector(),
-      content: (_parts, ch) =>
-        node === undefined
-          ? []
-          : [
-              h.div.pipe(applySx(styles.sheetBody)).children(
-                textField(
-                  "node-title",
-                  "Name",
-                  node.data.title,
-                  (value) => Message.ChangedSelectedNodeTitle({ value }),
+  return Stateful.Sheet.view(h, {
+    key: model.inspector.id,
+    id: model.inspector.id,
+    open: model.inspector.isOpen && node !== undefined,
+    placement: "right",
+    title:
+      node === undefined
+        ? "Node settings"
+        : node.data.title.length > 0
+          ? node.data.title
+          : "Untitled node",
+    description:
+      definition === undefined
+        ? "Changes update the structured workflow immediately."
+        : `${definition.label} settings · Changes update the structured workflow immediately.`,
+    onClose: () => Message.ClosedInspector(),
+    content: (_parts, ch) =>
+      node === undefined
+        ? []
+        : [
+            h.div.pipe(applySx(styles.sheetBody)).children(
+              textField(
+                "node-title",
+                "Name",
+                node.data.title,
+                (value) => Message.ChangedSelectedNodeTitle({ value }),
+                ch,
+              ),
+              UiField.textarea(ch, {
+                id: "node-description",
+                label: "Description",
+                value: node.data.description,
+                onInput: (value) => Message.ChangedSelectedNodeDescription({ value }),
+              }),
+              h.div.pipe(applySx(styles.fieldGrid)).children(
+                selectField(
+                  "node-type",
+                  "Registered type",
+                  node.type,
+                  [node.type],
+                  (value) => Message.ChangedSelectedNodeType({ value }),
                   ch,
+                  true,
                 ),
-                UiField.textarea(
-                  {
-                    id: "node-description",
-                    label: "Description",
-                    value: node.data.description,
-                    onInput: (value) => Message.ChangedSelectedNodeDescription({ value }),
-                  },
-                  ch,
-                ),
-                h.div.pipe(applySx(styles.fieldGrid)).children(
-                  selectField(
-                    "node-type",
-                    "Registered type",
-                    node.type,
-                    [node.type],
-                    (value) => Message.ChangedSelectedNodeType({ value }),
-                    ch,
-                    true,
-                  ),
-                  selectField(
-                    "node-size",
-                    "Size",
-                    node.data.size,
-                    Object.keys(nodeSizes),
-                    (value) => Message.ChangedSelectedNodeSize({ value }),
-                    ch,
-                  ),
-                ),
-                h.p
-                  .pipe(applySx(styles.sheetNote))
-                  .children(
-                    node.branches.length > 0
-                      ? `This registered node owns ${node.branches.length} nested flow${node.branches.length === 1 ? "" : "s"}; they move with it.`
-                      : "This is a registered leaf node and can be placed in any valid flow.",
-                  ),
-                UiButton.view(
-                  {
-                    label: "Delete node",
-                    onClick: Message.ClickedDeleteSelectedNode(),
-                    isDisabled: !canMoveNode(model.document, node.id),
-                    isFullWidth: true,
-                    variant: "danger",
-                  },
+                selectField(
+                  "node-size",
+                  "Size",
+                  node.data.size,
+                  Object.keys(nodeSizes),
+                  (value) => Message.ChangedSelectedNodeSize({ value }),
                   ch,
                 ),
               ),
-            ],
-    },
-    h,
-  );
+              h.p
+                .pipe(applySx(styles.sheetNote))
+                .children(
+                  node.branches.length > 0
+                    ? `This registered node owns ${node.branches.length} nested flow${node.branches.length === 1 ? "" : "s"}; they move with it.`
+                    : "This is a registered leaf node and can be placed in any valid flow.",
+                ),
+              UiButton.view(ch, {
+                label: "Delete node",
+                onClick: Message.ClickedDeleteSelectedNode(),
+                isDisabled: !canMoveNode(model.document, node.id),
+                isFullWidth: true,
+                variant: "danger",
+              }),
+            ),
+          ],
+  });
 };
 
 export type ViewInputs = Readonly<{

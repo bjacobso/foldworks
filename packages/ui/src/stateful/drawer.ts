@@ -50,8 +50,8 @@ const defaultSwipeDirection = (placement: Dialog.Placement | undefined): DrawerS
 
 /** Styled swipeable drawer backed by `effect/ui/kit`'s headless `Drawer`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> => {
   const placement = config.placement ?? "bottom";
   return KitDrawer(h, {
@@ -88,6 +88,6 @@ export const view = <Message, R = never>(
       Settled: ({ open }) => config.onSettled?.(open),
       Snapped: ({ snapPoint }) => config.onSnap?.(snapPoint),
     },
-    view: (parts) => Dialog.renderParts(parts, { ...config, placement }, h),
+    view: (parts) => Dialog.renderParts(h, parts, { ...config, placement }),
   });
 };

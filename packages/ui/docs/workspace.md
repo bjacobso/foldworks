@@ -30,15 +30,12 @@ const foldWorkspace = (model: Model, message: Workspace.Message) => {
 };
 // In the parent's update: Workspace: ({ message }) => foldWorkspace(model, message)
 
-Workspace.view(
-  {
-    model: model.workspace,
-    toParentMessage: (message) => Message.Workspace({ message }),
-    primary: { label: "Files", children: [fileTree] },
-    secondary: { label: "Document", children: [editor], scroll: "Contained" },
-  },
-  h,
-);
+Workspace.view(h, {
+  model: model.workspace,
+  toParentMessage: (message) => Message.Workspace({ message }),
+  primary: { label: "Files", children: [fileTree] },
+  secondary: { label: "Document", children: [editor], scroll: "Contained" },
+});
 ```
 
 The parent must provide a bounded height and allow the workspace to shrink

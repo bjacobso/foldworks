@@ -28,16 +28,13 @@ const makeScreens = <Message>(h: Html.H<Message>) =>
 describe("Breadcrumb", () => {
   it("renders message-driven items as buttons and href items as links", () => {
     const html = render((h) =>
-      Breadcrumb.view(
-        {
-          items: [
-            { label: "Home", href: "/" },
-            { label: "Schemas", onClick: {} as never },
-          ],
-          current: "Invoice",
-        },
-        h,
-      ),
+      Breadcrumb.view(h, {
+        items: [
+          { label: "Home", href: "/" },
+          { label: "Schemas", onClick: {} as never },
+        ],
+        current: "Invoice",
+      }),
     );
 
     expect(attr(html, "a", "href")).toBe("/");
@@ -56,17 +53,14 @@ describe("Breadcrumb", () => {
       itemsAfterCollapse: 2,
     });
     const html = render((h) =>
-      Breadcrumb.view(
-        {
-          items,
-          current: "Invoice",
-          maxItems: 4,
-          itemsBeforeCollapse: 1,
-          itemsAfterCollapse: 2,
-          onExpand: {} as never,
-        },
-        h,
-      ),
+      Breadcrumb.view(h, {
+        items,
+        current: "Invoice",
+        maxItems: 4,
+        itemsBeforeCollapse: 1,
+        itemsAfterCollapse: 2,
+        onExpand: {} as never,
+      }),
     );
 
     expect(entries.map((entry) => entry.kind)).toEqual(["item", "overflow", "item", "current"]);
@@ -89,17 +83,14 @@ describe("TabBar", () => {
 
   it("renders a navigation landmark with current, hinted, disabled, and trailing content", () => {
     const html = render((h) =>
-      TabBar.view(
-        {
-          id: "bundle",
-          ariaLabel: "Bundle views",
-          value: "overview",
-          tabs: makeScreens(h),
-          onChange: (value) => Selected(value) as never,
-          trailing: [h.span.attr("data-release", "ready").children("Ready")],
-        },
-        h,
-      ),
+      TabBar.view(h, {
+        id: "bundle",
+        ariaLabel: "Bundle views",
+        value: "overview",
+        tabs: makeScreens(h),
+        onChange: (value) => Selected(value) as never,
+        trailing: [h.span.attr("data-release", "ready").children("Ready")],
+      }),
     );
 
     expect(attr(html, "nav", "aria-label")).toBe("Bundle views");
@@ -126,16 +117,13 @@ describe("TabBar", () => {
       init: () => "overview",
       update: (_$, message) => message.value,
       view: (h, model) =>
-        TabBar.view<Selected, Screen>(
-          {
-            id: "bundle",
-            ariaLabel: "Bundle views",
-            value: model,
-            tabs: makeScreens(h),
-            onChange: Selected,
-          },
-          h,
-        ),
+        TabBar.view<Selected, Screen>(h, {
+          id: "bundle",
+          ariaLabel: "Bundle views",
+          value: model,
+          tabs: makeScreens(h),
+          onChange: Selected,
+        }),
     });
 
     Effect.gen(function* () {
@@ -146,16 +134,13 @@ describe("TabBar", () => {
     }).pipe(Effect.scoped, Effect.runSync);
 
     const html = render((h) =>
-      TabBar.view(
-        {
-          id: "bundle",
-          ariaLabel: "Bundle views",
-          value: "overview",
-          tabs: makeScreens(h),
-          onChange: (value) => Selected(value) as never,
-        },
-        h,
-      ),
+      TabBar.view(h, {
+        id: "bundle",
+        ariaLabel: "Bundle views",
+        value: "overview",
+        tabs: makeScreens(h),
+        onChange: (value) => Selected(value) as never,
+      }),
     );
     const disabled = find(html, '[id="bundle-tab-translations"]');
     expect(disabled.handlers["click"]).toBeUndefined();
@@ -175,18 +160,15 @@ describe("TabBar", () => {
       init: () => "scenarios",
       update: (_$, message) => message.value,
       view: (h, model) =>
-        TabBar.view<Selected, Screen>(
-          {
-            id: "bundle",
-            ariaLabel: "Bundle views",
-            semantics: "tablist",
-            panelId: "bundle-panel",
-            value: model,
-            tabs: makeScreens(h),
-            onChange: Selected,
-          },
-          h,
-        ),
+        TabBar.view<Selected, Screen>(h, {
+          id: "bundle",
+          ariaLabel: "Bundle views",
+          semantics: "tablist",
+          panelId: "bundle-panel",
+          value: model,
+          tabs: makeScreens(h),
+          onChange: Selected,
+        }),
     });
 
     Effect.gen(function* () {
@@ -218,19 +200,16 @@ describe("TabBar", () => {
 
   it("falls back to the first enabled tab as the tab stop when nothing is selected", () => {
     const html = render((h) =>
-      TabBar.view(
-        {
-          id: "bundle",
-          ariaLabel: "Bundle views",
-          semantics: "tablist",
-          tabs: [
-            { value: "translations", label: "Translations", isDisabled: true },
-            { value: "form", label: "Form" },
-          ],
-          onChange: (value) => Selected(value) as never,
-        },
-        h,
-      ),
+      TabBar.view(h, {
+        id: "bundle",
+        ariaLabel: "Bundle views",
+        semantics: "tablist",
+        tabs: [
+          { value: "translations", label: "Translations", isDisabled: true },
+          { value: "form", label: "Form" },
+        ],
+        onChange: (value) => Selected(value) as never,
+      }),
     );
 
     expect(attr(html, '[id="bundle-tab-translations"]', "tabindex")).toBe("-1");
@@ -242,27 +221,24 @@ describe("TabBar", () => {
 describe("Sidebar", () => {
   it("renders href items as links, message items as buttons, and per-item counts", () => {
     const html = render((h) =>
-      Sidebar.view(
-        {
-          groups: [
-            {
-              label: "Pages",
-              items: [
-                { label: "Home", href: "/" },
-                { label: "Page 1", onClick: Selected("form") as never, isCurrent: true, count: 12 },
-                {
-                  label: "Page 2",
-                  onClick: Selected("scenarios") as never,
-                  count: 3,
-                  countLabel: "3 hidden fields",
-                },
-                { label: "Archive" },
-              ],
-            },
-          ],
-        },
-        h,
-      ),
+      Sidebar.view(h, {
+        groups: [
+          {
+            label: "Pages",
+            items: [
+              { label: "Home", href: "/" },
+              { label: "Page 1", onClick: Selected("form") as never, isCurrent: true, count: 12 },
+              {
+                label: "Page 2",
+                onClick: Selected("scenarios") as never,
+                count: 3,
+                countLabel: "3 hidden fields",
+              },
+              { label: "Archive" },
+            ],
+          },
+        ],
+      }),
     );
 
     expect(attr(html, "a", "href")).toBe("/");

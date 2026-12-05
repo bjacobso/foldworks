@@ -237,21 +237,18 @@ const iconSelect = (
     h.span
       .class(className(toolbarSelectStyles.icon))
       .attr("aria-hidden", "true")
-      .children(Icon.view({ icon, size: 15 }, h)),
-    Select.control(
-      {
-        ...config,
-        sx: toolbarSelectStyles.select,
-        slotProps: { root: { sx: width } },
-      },
-      h,
-    ),
+      .children(Icon.view(h, { icon, size: 15 })),
+    Select.control(h, {
+      ...config,
+      sx: toolbarSelectStyles.select,
+      slotProps: { root: { sx: width } },
+    }),
   );
 
 const toolbarBadge = (
   config: Badge.ViewConfig<Message>,
   h: Html.H<Message>,
-): View.Content<Message> => Badge.view({ ...config, sx: toolbarStyles.badge }, h);
+): View.Content<Message> => Badge.view(h, { ...config, sx: toolbarStyles.badge });
 
 const activeAnnouncement = (model: Model): string => {
   const demo = demoFromRoute(model.route);
@@ -536,10 +533,10 @@ const childRegion = (
 
 const persistenceBadge = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   model.persistenceStatus === "Saved"
-    ? Badge.view({ label: "Saved locally", tone: "success", dot: true }, h)
+    ? Badge.view(h, { label: "Saved locally", tone: "success", dot: true })
     : model.persistenceStatus === "Saving"
-      ? Badge.view({ label: "Saving", dot: true }, h)
-      : Badge.view({ label: "Save failed", tone: "danger", dot: true }, h);
+      ? Badge.view(h, { label: "Saving", dot: true })
+      : Badge.view(h, { label: "Save failed", tone: "danger", dot: true });
 
 const docsDescription = (model: Model): string => {
   if (model.route._tag !== "Docs") return "";
@@ -636,151 +633,143 @@ const toolbar = (model: Model, h: Html.H<Message>): View.Content<Message> => {
                                         : demo === "Home"
                                           ? "The UI standard library for Effect UI and StyleX"
                                           : "61 components · Effect UI behavior · StyleX";
-  return Toolbar.view(
-    {
-      title,
-      description,
-      sx: toolbarStyles.root,
-      slotProps: {
-        copy: { sx: toolbarStyles.copy },
-        actions: { sx: toolbarStyles.actions },
-        title: { sx: toolbarStyles.title },
-        description: { sx: toolbarStyles.description },
-      },
-      actions: [
-        ...(demo === "Editor"
-          ? [toolbarBadge({ label: "Native editor preview", dot: true }, h)]
-          : demo === "Agent"
-            ? [toolbarBadge({ label: "Simulated", tone: "info", dot: true }, h)]
-            : demo === "Workflow" || demo === "FormBuilder"
-              ? [persistenceBadge(model, h), childRegion(model, "Toolbar", h)]
-              : demo === "Statechart"
-                ? [childRegion(model, "Toolbar", h)]
-                : demo === "CodeEditor"
-                  ? [toolbarBadge({ label: "Live diagnostics", tone: "info", dot: true }, h)]
-                  : demo === "Codebase"
-                    ? [toolbarBadge({ label: "Read-only fixture", tone: "info", dot: true }, h)]
-                    : demo === "DiffViewer"
-                      ? [toolbarBadge({ label: "Local simulation", tone: "info", dot: true }, h)]
-                      : demo === "Workbench"
-                        ? [toolbarBadge({ label: "Reference workspace", dot: true }, h)]
-                        : demo === "DataTable"
+  return Toolbar.view(h, {
+    title,
+    description,
+    sx: toolbarStyles.root,
+    slotProps: {
+      copy: { sx: toolbarStyles.copy },
+      actions: { sx: toolbarStyles.actions },
+      title: { sx: toolbarStyles.title },
+      description: { sx: toolbarStyles.description },
+    },
+    actions: [
+      ...(demo === "Editor"
+        ? [toolbarBadge({ label: "Native editor preview", dot: true }, h)]
+        : demo === "Agent"
+          ? [toolbarBadge({ label: "Simulated", tone: "info", dot: true }, h)]
+          : demo === "Workflow" || demo === "FormBuilder"
+            ? [persistenceBadge(model, h), childRegion(model, "Toolbar", h)]
+            : demo === "Statechart"
+              ? [childRegion(model, "Toolbar", h)]
+              : demo === "CodeEditor"
+                ? [toolbarBadge({ label: "Live diagnostics", tone: "info", dot: true }, h)]
+                : demo === "Codebase"
+                  ? [toolbarBadge({ label: "Read-only fixture", tone: "info", dot: true }, h)]
+                  : demo === "DiffViewer"
+                    ? [toolbarBadge({ label: "Local simulation", tone: "info", dot: true }, h)]
+                    : demo === "Workbench"
+                      ? [toolbarBadge({ label: "Reference workspace", dot: true }, h)]
+                      : demo === "DataTable"
+                        ? [
+                            toolbarBadge(
+                              {
+                                label: "Semantic table + controlled data",
+                                tone: "info",
+                                dot: true,
+                              },
+                              h,
+                            ),
+                          ]
+                        : demo === "DataGrid"
                           ? [
                               toolbarBadge(
                                 {
-                                  label: "Semantic table + controlled data",
+                                  label:
+                                    model.dataGridDemo.example === "Coverage"
+                                      ? "Virtualized row groups"
+                                      : "Excel-like grid",
                                   tone: "info",
                                   dot: true,
                                 },
                                 h,
                               ),
                             ]
-                          : demo === "DataGrid"
+                          : demo === "QueryBuilder"
                             ? [
                                 toolbarBadge(
-                                  {
-                                    label:
-                                      model.dataGridDemo.example === "Coverage"
-                                        ? "Virtualized row groups"
-                                        : "Excel-like grid",
-                                    tone: "info",
-                                    dot: true,
-                                  },
+                                  { label: "Validates as you edit", tone: "success", dot: true },
                                   h,
                                 ),
                               ]
-                            : demo === "QueryBuilder"
+                            : demo === "Outliner"
                               ? [
                                   toolbarBadge(
-                                    { label: "Validates as you edit", tone: "success", dot: true },
+                                    { label: "Keyboard first", tone: "info", dot: true },
                                     h,
                                   ),
                                 ]
-                              : demo === "Outliner"
+                              : demo === "PdfAnnotator"
                                 ? [
                                     toolbarBadge(
-                                      { label: "Keyboard first", tone: "info", dot: true },
+                                      {
+                                        label: "Effect UI drag + PDF export",
+                                        tone: "info",
+                                        dot: true,
+                                      },
                                       h,
                                     ),
                                   ]
-                                : demo === "PdfAnnotator"
+                                : demo === "PdfViewer"
                                   ? [
                                       toolbarBadge(
-                                        {
-                                          label: "Effect UI drag + PDF export",
-                                          tone: "info",
-                                          dot: true,
-                                        },
+                                        { label: "Read-only viewer", tone: "info", dot: true },
                                         h,
                                       ),
                                     ]
-                                  : demo === "PdfViewer"
-                                    ? [
-                                        toolbarBadge(
-                                          { label: "Read-only viewer", tone: "info", dot: true },
-                                          h,
-                                        ),
-                                      ]
-                                    : demo === "DocumentAnalysis"
-                                      ? [
+                                  : demo === "DocumentAnalysis"
+                                    ? [toolbarBadge({ label: "Synthetic corpus", tone: "info" }, h)]
+                                    : demo === "Home" || demo === "Docs"
+                                      ? []
+                                      : [
                                           toolbarBadge(
-                                            { label: "Synthetic corpus", tone: "info" },
+                                            { label: "61 components", tone: "info", dot: true },
                                             h,
                                           ),
-                                        ]
-                                      : demo === "Home" || demo === "Docs"
-                                        ? []
-                                        : [
-                                            toolbarBadge(
-                                              { label: "61 components", tone: "info", dot: true },
-                                              h,
-                                            ),
-                                            toolbarBadge({ label: "StyleX + Effect UI" }, h),
-                                          ]),
-        iconSelect(
-          Palette,
-          toolbarSelectStyles.theme,
-          {
-            value: model.themeName,
-            ariaLabel: "Theme",
-            onChange: (name) =>
-              Message.SelectedThemeName({
-                name: name as Model["themeName"],
-              }),
-            options: [
-              { value: "Shadcn", label: "shadcn/ui" },
-              { value: "Blueprint", label: "Palantir Blueprint" },
-              { value: "Office", label: "Microsoft Office" },
-              { value: "Fluent2", label: "Microsoft Fluent 2" },
-              { value: "Google", label: "Google" },
-              { value: "Apple", label: "Apple" },
-              { value: "Polaris", label: "Shopify Polaris 2" },
-            ],
-          },
-          h,
-        ),
-        iconSelect(
-          appearanceIcon(model.themePreference),
-          toolbarSelectStyles.appearance,
-          {
-            value: model.themePreference,
-            ariaLabel: "Appearance",
-            onChange: (preference) =>
-              Message.SelectedThemePreference({
-                preference: preference as Model["themePreference"],
-              }),
-            options: [
-              { value: "System", label: "System" },
-              { value: "Light", label: "Light" },
-              { value: "Dark", label: "Dark" },
-            ],
-          },
-          h,
-        ),
-      ],
-    },
-    h,
-  );
+                                          toolbarBadge({ label: "StyleX + Effect UI" }, h),
+                                        ]),
+      iconSelect(
+        Palette,
+        toolbarSelectStyles.theme,
+        {
+          value: model.themeName,
+          ariaLabel: "Theme",
+          onChange: (name) =>
+            Message.SelectedThemeName({
+              name: name as Model["themeName"],
+            }),
+          options: [
+            { value: "Shadcn", label: "shadcn/ui" },
+            { value: "Blueprint", label: "Palantir Blueprint" },
+            { value: "Office", label: "Microsoft Office" },
+            { value: "Fluent2", label: "Microsoft Fluent 2" },
+            { value: "Google", label: "Google" },
+            { value: "Apple", label: "Apple" },
+            { value: "Polaris", label: "Shopify Polaris 2" },
+          ],
+        },
+        h,
+      ),
+      iconSelect(
+        appearanceIcon(model.themePreference),
+        toolbarSelectStyles.appearance,
+        {
+          value: model.themePreference,
+          ariaLabel: "Appearance",
+          onChange: (preference) =>
+            Message.SelectedThemePreference({
+              preference: preference as Model["themePreference"],
+            }),
+          options: [
+            { value: "System", label: "System" },
+            { value: "Light", label: "Light" },
+            { value: "Dark", label: "Dark" },
+          ],
+        },
+        h,
+      ),
+    ],
+  });
 };
 
 const content = (model: Model, h: Html.H<Message>): View.Input<Message> => {

@@ -110,7 +110,7 @@ export const MergeReadiness = {
       .attr("aria-label", "Merge readiness")
       .children(
         h.h3.children("Merge readiness"),
-        ExplanationTree.view({ label: "Merge requirements", nodes: nodes(config.requirements) }, h),
+        ExplanationTree.view(h, { label: "Merge requirements", nodes: nodes(config.requirements) }),
         ...actions(config.requirements),
         config.strategies?.length && config.onStrategyChange
           ? h.select
@@ -145,19 +145,16 @@ export const ChangeRequestHeader = {
     h: Html.H<Message>,
   ): View.Content<Message> =>
     h.div.class("fk-review__header").children(
-      AppHeader.view(
-        {
-          title: config.title,
-          status: [
-            Badge.view(
-              { label: config.status, tone: config.status === "merged" ? "info" : "neutral" },
-              h,
-            ),
-          ],
-          ...(config.actions ? { actions: config.actions } : {}),
-        },
-        h,
-      ),
+      AppHeader.view(h, {
+        title: config.title,
+        status: [
+          Badge.view(h, {
+            label: config.status,
+            tone: config.status === "merged" ? "info" : "neutral",
+          }),
+        ],
+        ...(config.actions ? { actions: config.actions } : {}),
+      }),
       h.p.children(`${config.author.name} proposes ${config.headLabel} → ${config.baseLabel}`),
     ),
 };

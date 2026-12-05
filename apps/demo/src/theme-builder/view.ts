@@ -56,7 +56,7 @@ const colorField = (
         .value(toHex(value))
         .attr("aria-label", `${label} color`)
         .on("input", ({ value: next }) => onInput(next)),
-      Input.view({ value, onInput, ariaLabel: label, sx: styles.colorText }, h),
+      Input.view(h, { value, onInput, ariaLabel: label, sx: styles.colorText }),
       extra,
     ),
     ...(parseColor(value)
@@ -70,21 +70,18 @@ const section = (
   model: Model,
   h: Html.H<Message>,
 ): View.Content<Message> =>
-  Disclosure.view(
-    {
-      id: `theme-section-${slugify(name)}`,
-      label: name,
-      isOpen: model.sections.includes(name),
-      onToggle: (isOpen) => Message.ToggledSection({ section: name, isOpen }),
-      sx: styles.section,
-      slotProps: {
-        trigger: { sx: styles.sectionTrigger },
-        panelInner: { sx: styles.sectionInner },
-      },
-      children,
+  Disclosure.view(h, {
+    id: `theme-section-${slugify(name)}`,
+    label: name,
+    isOpen: model.sections.includes(name),
+    onToggle: (isOpen) => Message.ToggledSection({ section: name, isOpen }),
+    sx: styles.section,
+    slotProps: {
+      trigger: { sx: styles.sectionTrigger },
+      panelInner: { sx: styles.sectionInner },
     },
-    h,
-  );
+    children,
+  });
 
 const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Message> => {
   const theme = model.working;
@@ -133,23 +130,20 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
             h,
             contrastBadge(tokens["primary-foreground"]!, tokens.primary!, h),
           ),
-          Field.select(
-            {
-              id: "theme-neutral",
-              label: "Neutral family",
-              value: theme.neutral,
-              options: [
-                { value: "preset", label: "From preset" },
-                ...(["zinc", "slate", "stone", "gray", "neutral"] as const).map((value) => ({
-                  value,
-                  label: value[0]!.toUpperCase() + value.slice(1),
-                })),
-              ],
-              onChange: (value) =>
-                Message.ChangedNeutral({ value: value as Model["working"]["neutral"] }),
-            },
-            h,
-          ),
+          Field.select(h, {
+            id: "theme-neutral",
+            label: "Neutral family",
+            value: theme.neutral,
+            options: [
+              { value: "preset", label: "From preset" },
+              ...(["zinc", "slate", "stone", "gray", "neutral"] as const).map((value) => ({
+                value,
+                label: value[0]!.toUpperCase() + value.slice(1),
+              })),
+            ],
+            onChange: (value) =>
+              Message.ChangedNeutral({ value: value as Model["working"]["neutral"] }),
+          }),
           colorField(
             "Accent",
             model.drafts.accent ?? (theme.accent || theme.baseline.light.accent!),
@@ -159,18 +153,15 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
           ),
           h.div.pipe(applySx(styles.split)).children(
             h.span.pipe(applySx(styles.label)).children("Editing tokens"),
-            SegmentedControl.view(
-              {
-                value: model.editMode,
-                ariaLabel: "Token mode",
-                options: [
-                  { value: "light", label: "Light" },
-                  { value: "dark", label: "Dark" },
-                ],
-                onChange: (value) => Message.ChangedEditMode({ value }),
-              },
-              h,
-            ),
+            SegmentedControl.view(h, {
+              value: model.editMode,
+              ariaLabel: "Token mode",
+              options: [
+                { value: "light", label: "Light" },
+                { value: "dark", label: "Dark" },
+              ],
+              onChange: (value) => Message.ChangedEditMode({ value }),
+            }),
           ),
           h.div
             .pipe(applySx(styles.row))
@@ -210,16 +201,13 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
                       h,
                       theme.overrides[model.editMode][token] ||
                         model.drafts[`${model.editMode}:${token}`]
-                        ? Button.view(
-                            {
-                              icon: RotateCcw,
-                              size: "icon",
-                              variant: "ghost",
-                              ariaLabel: `Reset ${token}`,
-                              onClick: Message.ResetToken({ token }),
-                            },
-                            h,
-                          )
+                        ? Button.view(h, {
+                            icon: RotateCcw,
+                            size: "icon",
+                            variant: "ghost",
+                            ariaLabel: `Reset ${token}`,
+                            onClick: Message.ResetToken({ token }),
+                          })
                         : null,
                     ),
                   );
@@ -236,15 +224,12 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
       section(
         "Charts",
         [
-          Switch.view(
-            {
-              id: "theme-derive-charts",
-              label: "Derive from primary",
-              isChecked: theme.deriveCharts,
-              onToggle: (value) => Message.ToggledCharts({ value }),
-            },
-            h,
-          ),
+          Switch.view(h, {
+            id: "theme-derive-charts",
+            label: "Derive from primary",
+            isChecked: theme.deriveCharts,
+            onToggle: (value) => Message.ToggledCharts({ value }),
+          }),
           ...Array.from({ length: 5 }, (_, i) =>
             colorField(
               `chart-${i + 1}`,
@@ -252,16 +237,13 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
               (value) => Message.ChangedToken({ token: `chart-${i + 1}`, value }),
               h,
               theme.overrides[model.editMode][`chart-${i + 1}`]
-                ? Button.view(
-                    {
-                      icon: RotateCcw,
-                      size: "icon",
-                      variant: "ghost",
-                      ariaLabel: `Reset chart-${i + 1}`,
-                      onClick: Message.ResetToken({ token: `chart-${i + 1}` }),
-                    },
-                    h,
-                  )
+                ? Button.view(h, {
+                    icon: RotateCcw,
+                    size: "icon",
+                    variant: "ghost",
+                    ariaLabel: `Reset chart-${i + 1}`,
+                    onClick: Message.ResetToken({ token: `chart-${i + 1}` }),
+                  })
                 : null,
             ),
           ),
@@ -278,17 +260,14 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
               h.span.pipe(applySx(styles.label)).children("Base radius"),
               h.strong.children(`${theme.radius ?? radiusNumber(tokens.radius!)}rem`),
             ),
-          Slider.view(
-            {
-              ariaLabel: "Base radius",
-              value: theme.radius ?? radiusNumber(tokens.radius!),
-              min: 0,
-              max: 1.25,
-              step: 0.025,
-              onChange: (value) => Message.ChangedRadius({ value }),
-            },
-            h,
-          ),
+          Slider.view(h, {
+            ariaLabel: "Base radius",
+            value: theme.radius ?? radiusNumber(tokens.radius!),
+            min: 0,
+            max: 1.25,
+            step: 0.025,
+            onChange: (value) => Message.ChangedRadius({ value }),
+          }),
           h.div
             .pipe(applySx(styles.split))
             .children(
@@ -299,30 +278,24 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
             h.div.pipe(applySx(styles.control)).children(
               h.div.pipe(applySx(styles.split)).children(
                 h.span.pipe(applySx(styles.label)).children(token.replace("radius-", "")),
-                Button.view(
-                  {
-                    label: theme.radii[token] ? "Unlinked" : "Linked",
-                    variant: "ghost",
-                    size: "xs",
-                    ariaLabel: `${theme.radii[token] ? "Link" : "Unlink"} ${token}`,
-                    onClick: Message.ToggledRadiusLink({ token }),
-                  },
-                  h,
-                ),
+                Button.view(h, {
+                  label: theme.radii[token] ? "Unlinked" : "Linked",
+                  variant: "ghost",
+                  size: "xs",
+                  ariaLabel: `${theme.radii[token] ? "Link" : "Unlink"} ${token}`,
+                  onClick: Message.ToggledRadiusLink({ token }),
+                }),
               ),
               ...(theme.radii[token]
                 ? [
-                    Slider.view(
-                      {
-                        ariaLabel: token,
-                        value: Math.min(1.25, radiusNumber(tokens[token]!)),
-                        min: 0,
-                        max: 1.25,
-                        step: 0.025,
-                        onChange: (value) => Message.ChangedSurfaceRadius({ token, value }),
-                      },
-                      h,
-                    ),
+                    Slider.view(h, {
+                      ariaLabel: token,
+                      value: Math.min(1.25, radiusNumber(tokens[token]!)),
+                      min: 0,
+                      max: 1.25,
+                      step: 0.025,
+                      onChange: (value) => Message.ChangedSurfaceRadius({ token, value }),
+                    }),
                   ]
                 : []),
             ),
@@ -334,19 +307,16 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
       section(
         "Typography",
         [
-          Field.select(
-            {
-              id: "theme-font",
-              label: "Font family",
-              value: theme.font,
-              options: [
-                { value: "", label: "From preset" },
-                ...Object.entries(fontStacks).map(([label, value]) => ({ label, value })),
-              ],
-              onChange: (value) => Message.ChangedFont({ value }),
-            },
-            h,
-          ),
+          Field.select(h, {
+            id: "theme-font",
+            label: "Font family",
+            value: theme.font,
+            options: [
+              { value: "", label: "From preset" },
+              ...Object.entries(fontStacks).map(([label, value]) => ({ label, value })),
+            ],
+            onChange: (value) => Message.ChangedFont({ value }),
+          }),
           h.p
             .pipe(applySx(styles.hint))
             .children("System stacks and the demo's existing Inter font."),
@@ -357,30 +327,23 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
       section(
         "Elevation",
         [
-          Field.select(
-            {
-              id: "theme-elevation",
-              label: "Shadow preset",
-              value: theme.elevation,
-              options: ["preset", "flat", "subtle", "raised", "floating"].map((value) => ({
-                value,
-                label:
-                  value === "preset" ? "From preset" : value[0]!.toUpperCase() + value.slice(1),
-              })),
-              onChange: (value) =>
-                Message.ChangedElevation({ value: value as Model["working"]["elevation"] }),
-            },
-            h,
-          ),
-          Switch.view(
-            {
-              id: "theme-outlined",
-              label: "Outlined badges & buttons",
-              isChecked: theme.outlined ?? tokens["badge-border"] !== "transparent",
-              onToggle: (value) => Message.ToggledOutlined({ value }),
-            },
-            h,
-          ),
+          Field.select(h, {
+            id: "theme-elevation",
+            label: "Shadow preset",
+            value: theme.elevation,
+            options: ["preset", "flat", "subtle", "raised", "floating"].map((value) => ({
+              value,
+              label: value === "preset" ? "From preset" : value[0]!.toUpperCase() + value.slice(1),
+            })),
+            onChange: (value) =>
+              Message.ChangedElevation({ value: value as Model["working"]["elevation"] }),
+          }),
+          Switch.view(h, {
+            id: "theme-outlined",
+            label: "Outlined badges & buttons",
+            isChecked: theme.outlined ?? tokens["badge-border"] !== "transparent",
+            onToggle: (value) => Message.ToggledOutlined({ value }),
+          }),
         ],
         model,
         h,
@@ -389,78 +352,63 @@ const rail = (model: Model, tokens: Tokens, h: Html.H<Message>): View.Content<Me
 };
 
 const exportDialog = (model: Model, h: Html.H<Message>): View.Content<Message> =>
-  Stateful.Dialog.view(
-    {
-      key: "theme-export-dialog",
-      id: "theme-export",
-      open: model.exportOpen,
-      onClose: () => Message.CloseExport(),
-      title: "Take your theme with you",
-      description: "Copy, paste, and make it yours. Both modes are included.",
-      slotProps: { panel: { sx: styles.exportPanel } },
-      content: ({ initialFocus }, child) => [
-        h.div.pipe(applySx(styles.exportStack)).children(
-          Field.input(
-            {
-              id: "theme-export-name",
-              label: "Theme name",
-              value: model.working.name,
-              onInput: (value) => Message.ChangedName({ value }),
-              slotProps: {
-                control: { modify: (el) => initialFocus(el as never) as never },
-              },
-            },
-            child,
-          ),
-          h.p
-            .pipe(applySx(styles.hint))
-            .children(`Selector: [data-theme="${slugify(model.working.name)}"]`),
-          TabBar.view(
-            {
-              id: "theme-export-tabs",
-              semantics: "tablist",
-              ariaLabel: "Export format",
-              value: model.exportFormat,
-              panelId: "theme-export-code",
-              tabs: ExportFormat.literals.map((value) => ({ value, label: value })),
-              onChange: (value) => Message.ChangedExportFormat({ value }),
-            },
-            child,
-          ),
-          child.div
-            .attr("role", "tabpanel")
-            .id("theme-export-code")
-            .attr("aria-labelledby", TabBar.tabId("theme-export-tabs", model.exportFormat))
-            .children(
-              CodeBlock.view(
-                {
-                  code: exportTheme(model.working, model.exportFormat),
-                  title: model.exportFormat,
-                  language: model.exportFormat === "JSON tokens" ? "json" : "css",
-                  maxHeight: "min(52vh, 470px)",
-                  copy: {
-                    onCopy: Message.CopyExport(),
-                    isCopied: model.copied === model.exportFormat,
-                  },
-                },
-                child,
-              ),
-            ),
-        ),
-      ],
-      footer: ({ close }, child) => [
-        Button.view(
-          {
-            label: "Done",
-            variant: "outline",
-            modify: (el) => close(el as never) as never,
+  Stateful.Dialog.view(h, {
+    key: "theme-export-dialog",
+    id: "theme-export",
+    open: model.exportOpen,
+    onClose: () => Message.CloseExport(),
+    title: "Take your theme with you",
+    description: "Copy, paste, and make it yours. Both modes are included.",
+    slotProps: { panel: { sx: styles.exportPanel } },
+    content: ({ initialFocus }, child) => [
+      h.div.pipe(applySx(styles.exportStack)).children(
+        Field.input(child, {
+          id: "theme-export-name",
+          label: "Theme name",
+          value: model.working.name,
+          onInput: (value) => Message.ChangedName({ value }),
+          slotProps: {
+            control: { modify: (el) => initialFocus(el as never) as never },
           },
-          child,
-        ),
-      ],
-    },
-    h,
-  );
+        }),
+        h.p
+          .pipe(applySx(styles.hint))
+          .children(`Selector: [data-theme="${slugify(model.working.name)}"]`),
+        TabBar.view(child, {
+          id: "theme-export-tabs",
+          semantics: "tablist",
+          ariaLabel: "Export format",
+          value: model.exportFormat,
+          panelId: "theme-export-code",
+          tabs: ExportFormat.literals.map((value) => ({ value, label: value })),
+          onChange: (value) => Message.ChangedExportFormat({ value }),
+        }),
+        child.div
+          .attr("role", "tabpanel")
+          .id("theme-export-code")
+          .attr("aria-labelledby", TabBar.tabId("theme-export-tabs", model.exportFormat))
+          .children(
+            CodeBlock.view(child, {
+              code: exportTheme(model.working, model.exportFormat),
+              title: model.exportFormat,
+              language: model.exportFormat === "JSON tokens" ? "json" : "css",
+              maxHeight: "min(52vh, 470px)",
+              copy: {
+                onCopy: Message.CopyExport(),
+                isCopied: model.copied === model.exportFormat,
+              },
+            }),
+          ),
+      ),
+    ],
+    footer: ({ close }, child) => [
+      Button.view(child, {
+        label: "Done",
+        variant: "outline",
+        modify: (el) => close(el as never) as never,
+      }),
+    ],
+  });
 
 export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
   const resolved = resolveTheme(model.working);
@@ -476,49 +424,37 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
             .children("Find your palette. Shape your interface. Take the CSS."),
         ),
         h.div.pipe(applySx(styles.row)).children(
-          Button.view(
-            {
-              label: "Randomize",
-              icon: Shuffle,
-              variant: "ghost",
-              size: "sm",
-              isDisabled: !model.ready,
-              onClick: Message.Randomize(),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              label: "Reset",
-              icon: RotateCcw,
-              variant: "ghost",
-              size: "sm",
-              isDisabled: !model.ready,
-              onClick: Message.Reset(),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              label: model.copied === "share" ? "Copied" : "Share",
-              icon: model.copied === "share" ? Check : Link,
-              variant: "outline",
-              size: "sm",
-              isDisabled: !model.ready,
-              onClick: Message.Share(),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              label: "Copy theme",
-              icon: Copy,
-              size: "sm",
-              isDisabled: !model.ready,
-              onClick: Message.OpenExport(),
-            },
-            h,
-          ),
+          Button.view(h, {
+            label: "Randomize",
+            icon: Shuffle,
+            variant: "ghost",
+            size: "sm",
+            isDisabled: !model.ready,
+            onClick: Message.Randomize(),
+          }),
+          Button.view(h, {
+            label: "Reset",
+            icon: RotateCcw,
+            variant: "ghost",
+            size: "sm",
+            isDisabled: !model.ready,
+            onClick: Message.Reset(),
+          }),
+          Button.view(h, {
+            label: model.copied === "share" ? "Copied" : "Share",
+            icon: model.copied === "share" ? Check : Link,
+            variant: "outline",
+            size: "sm",
+            isDisabled: !model.ready,
+            onClick: Message.Share(),
+          }),
+          Button.view(h, {
+            label: "Copy theme",
+            icon: Copy,
+            size: "sm",
+            isDisabled: !model.ready,
+            onClick: Message.OpenExport(),
+          }),
         ),
       ),
       model.ready
@@ -533,21 +469,18 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
                     .pipe(applySx(styles.row))
                     .children(
                       h.span.pipe(applySx(styles.eyebrow)).children("Live preview"),
-                      Badge.view({ label: "@foldworks/ui", tone: "muted" }, h),
+                      Badge.view(h, { label: "@foldworks/ui", tone: "muted" }),
                     ),
-                  SegmentedControl.view(
-                    {
-                      value: model.previewMode,
-                      ariaLabel: "Preview mode",
-                      options: [
-                        { value: "Light", label: "Light" },
-                        { value: "Dark", label: "Dark" },
-                        { value: "Side-by-side", label: "Side-by-side" },
-                      ],
-                      onChange: (value) => Message.ChangedPreviewMode({ value }),
-                    },
-                    h,
-                  ),
+                  SegmentedControl.view(h, {
+                    value: model.previewMode,
+                    ariaLabel: "Preview mode",
+                    options: [
+                      { value: "Light", label: "Light" },
+                      { value: "Dark", label: "Dark" },
+                      { value: "Side-by-side", label: "Side-by-side" },
+                    ],
+                    onChange: (value) => Message.ChangedPreviewMode({ value }),
+                  }),
                 ),
                 h.div
                   .pipe(

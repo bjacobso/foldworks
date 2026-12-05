@@ -98,6 +98,7 @@ export type RenderConfig<Message, R = never> = Omit<
 
 /** Shared styled renderer for `Dialog`, `AlertDialog`, `Sheet`, and `Drawer` parts. */
 export const renderParts = <Message, R = never>(
+  h: Html.H<Message>,
   parts: Pick<
     Parts,
     | "trigger"
@@ -112,7 +113,6 @@ export const renderParts = <Message, R = never>(
     | "finalFocus"
   >,
   config: RenderConfig<Message, R>,
-  h: Html.H<Message>,
 ): View.Content<Message, R> => {
   const contentParts: ContentParts = {
     close: parts.close,
@@ -238,8 +238,8 @@ export const renderParts = <Message, R = never>(
 
 /** Styled dialog backed by `effect/ui/kit`'s headless `Dialog`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> =>
   KitDialog(h, {
     ...(config.key === undefined ? {} : { key: config.key }),
@@ -267,5 +267,5 @@ export const view = <Message, R = never>(
       RequestedClose: ({ reason }) => config.onClose?.(reason),
       Settled: ({ open }) => config.onSettled?.(open),
     },
-    view: (parts) => renderParts(parts, config, h),
+    view: (parts) => renderParts(h, parts, config),
   });

@@ -6,6 +6,7 @@ import { applyStyled, type Children, type StyledConfig } from "./catalog.shared"
 import { applySx } from "./sx";
 
 const attachment = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       name: string;
@@ -13,7 +14,6 @@ const attachment = <Message>(
       media?: View.Input<Message>;
       action?: View.Input<Message>;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.inset, styles.attachment))
@@ -31,20 +31,21 @@ const attachment = <Message>(
     );
 
 const bubble = <Message>(
-  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; isOwn?: boolean }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; isOwn?: boolean }>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.bubble, config.isOwn === true && styles.bubbleOwn))
     .children(...config.children);
 
 const marker = <Message>(
-  config: StyledConfig<Message> & Readonly<{ children: Children<Message> }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ children: Children<Message> }>,
 ): View.Content<Message> =>
   h.mark.pipe(applyStyled(config, styles.marker)).children(...config.children);
 
 const message = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       author: string;
@@ -52,25 +53,21 @@ const message = <Message>(
       avatar?: View.Input<Message>;
       isOwn?: boolean;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.article
     .pipe(applyStyled(config, styles.message, config.isOwn === true && styles.messageOwn))
     .attr("aria-label", `${config.author} message`)
     .children(
       ...(config.avatar === undefined ? [] : [config.avatar]),
-      bubble(
-        {
-          children: config.children,
-          ...(config.isOwn === undefined ? {} : { isOwn: config.isOwn }),
-        },
-        h,
-      ),
+      bubble(h, {
+        children: config.children,
+        ...(config.isOwn === undefined ? {} : { isOwn: config.isOwn }),
+      }),
     );
 
 const messageScroller = <Message>(
-  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; ariaLabel?: string }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; ariaLabel?: string }>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.messageScroller))

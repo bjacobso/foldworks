@@ -48,9 +48,9 @@ const swatchStyles = (shape: SwatchShape, fill: SwatchFill) =>
     : [styles.swatch, styles[shape], styles[fill]];
 
 const markerView = <Message>(
+  h: Html.H<Message>,
   marker: Marker,
   config: ViewConfig<Message>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   let wrapper = h.span
     .pipe(
@@ -68,13 +68,13 @@ const markerView = <Message>(
     case "symbol":
       return wrapper.children(h.span.pipe(applySx(styles.symbol)).children(marker.symbol));
     case "icon":
-      return wrapper.children(Icon.view({ icon: marker.icon, size: 14 }, h));
+      return wrapper.children(Icon.view(h, { icon: marker.icon, size: 14 }));
   }
 };
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> =>
   h.ul
     .pipe(
@@ -97,7 +97,7 @@ export const view = <Message>(
             ),
           )
           .children(
-            markerView(item.marker, config, h),
+            markerView(h, item.marker, config),
             h.span
               .pipe(applySx(styles.copy))
               .children(

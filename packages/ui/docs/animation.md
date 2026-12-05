@@ -21,33 +21,24 @@ transition settles. Keep the submodel itself mounted while hidden.
 Drive `Stateful.Animation.view` directly from a boolean in the parent model:
 
 ```ts
-Stateful.Animation.view(
-  {
-    id: "follow-up-field",
-    open: model.showFollowUp,
-    effect: "collapse",
-    content: h.div(
-      Field.view(
-        {
+Stateful.Animation.view(h, {
+  id: "follow-up-field",
+  open: model.showFollowUp,
+  effect: "collapse",
+  content: h.div(
+    Field.view(h, {
+      id: "explanation",
+      label: "Please explain",
+      children: [
+        Input.view(h, {
           id: "explanation",
-          label: "Please explain",
-          children: [
-            Input.view(
-              {
-                id: "explanation",
-                value: model.explanation,
-                onInput: (value) => Message.ChangedExplanation({ value }),
-              },
-              h,
-            ),
-          ],
-        },
-        h,
-      ),
-    ),
-  },
-  h,
-);
+          value: model.explanation,
+          onInput: (value) => Message.ChangedExplanation({ value }),
+        }),
+      ],
+    }),
+  ),
+});
 ```
 
 The field value, validation, and whether to clear it on hide belong to the

@@ -5,8 +5,8 @@ import { attr, findAll, inlineStyle, render, text } from "./view.test.helpers";
 
 describe("loading primitives", () => {
   it("keeps skeletons decorative by default and exposes labeled standalone statuses", () => {
-    const decorative = render((h) => Skeleton.view({}, h));
-    const labeled = render((h) => Skeleton.view({ label: "Loading profile" }, h));
+    const decorative = render((h) => Skeleton.view(h, {}));
+    const labeled = render((h) => Skeleton.view(h, { label: "Loading profile" }));
 
     expect(attr(decorative, "div", "aria-hidden")).toBe("true");
     expect(attr(decorative, "div", "role")).toBeUndefined();
@@ -16,19 +16,16 @@ describe("loading primitives", () => {
 
   it("supports compact dimensions, shapes, static indicators, and root customization", () => {
     const html = render((h) =>
-      Skeleton.view(
-        {
-          shape: "text",
-          width: "60%",
-          height: "10px",
-          isAnimated: false,
-          attrs: { id: "placeholder" },
-          slotProps: { root: { attrs: { "data-slot": "root" } } },
-        },
-        h,
-      ),
+      Skeleton.view(h, {
+        shape: "text",
+        width: "60%",
+        height: "10px",
+        isAnimated: false,
+        attrs: { id: "placeholder" },
+        slotProps: { root: { attrs: { "data-slot": "root" } } },
+      }),
     );
-    const circle = render((h) => Skeleton.view({ shape: "circle" }, h));
+    const circle = render((h) => Skeleton.view(h, { shape: "circle" }));
 
     expect(inlineStyle(html, "#placeholder")).toMatchObject({ height: "10px", width: "60%" });
     expect(attr(html, "#placeholder", "class")).toContain("skeletonText");
@@ -38,9 +35,9 @@ describe("loading primitives", () => {
   });
 
   it("labels standalone spinners and removes status semantics for decorative ones", () => {
-    const standalone = render((h) => Spinner.view({}, h));
+    const standalone = render((h) => Spinner.view(h, {}));
     const decorative = render((h) =>
-      Spinner.view({ decorative: true, size: "lg", isAnimated: false }, h),
+      Spinner.view(h, { decorative: true, size: "lg", isAnimated: false }),
     );
 
     expect(attr(standalone, "span", "role")).toBe("status");
@@ -53,7 +50,7 @@ describe("loading primitives", () => {
   });
 
   it("composes one polite status with visible text and a decorative spinner", () => {
-    const html = render((h) => Loader.view({ label: "Saving", size: "md" }, h));
+    const html = render((h) => Loader.view(h, { label: "Saving", size: "md" }));
 
     expect(findAll(html, '[role="status"]')).toHaveLength(1);
     expect(attr(html, '[role="status"]', "aria-label")).toBe("Saving");
@@ -67,15 +64,12 @@ describe("loading primitives", () => {
 
   it("groups decorative placeholders under one hidden label and supports content slots", () => {
     const html = render((h) =>
-      Loader.view(
-        {
-          label: "Loading account",
-          hideLabel: true,
-          children: [Skeleton.view({ shape: "circle" }, h), Skeleton.view({ shape: "text" }, h)],
-          slotProps: { content: { attrs: { id: "placeholders" } } },
-        },
-        h,
-      ),
+      Loader.view(h, {
+        label: "Loading account",
+        hideLabel: true,
+        children: [Skeleton.view(h, { shape: "circle" }), Skeleton.view(h, { shape: "text" })],
+        slotProps: { content: { attrs: { id: "placeholders" } } },
+      }),
     );
 
     expect(findAll(html, '[role="status"]')).toHaveLength(1);

@@ -52,32 +52,29 @@ const maskedValue = (value: string | undefined, type: string | undefined) =>
   type === "password" && value !== undefined && value !== "" ? "••••••••" : value;
 
 const controlValue = <Message>(
-  config: ControlConfig<Message> & Readonly<{ type?: string }>,
   h: Html.H<Message>,
+  config: ControlConfig<Message> & Readonly<{ type?: string }>,
   isMultiline: boolean,
 ): View.Content<Message> => {
   const value = maskedValue(config.value, config.type);
-  return ReadOnlyValue.view(
-    {
-      ...forwardSlotProps(config),
-      ...(config.id === undefined ? {} : { id: config.id }),
-      ...(value === undefined ? {} : { value }),
-      ...(config.ariaLabel === undefined ? {} : { ariaLabel: config.ariaLabel }),
-      ...(config.ariaLabelledBy === undefined ? {} : { ariaLabelledBy: config.ariaLabelledBy }),
-      ...(config.name === undefined || config.isDisabled === true ? {} : { name: config.name }),
-      ...(config.value === undefined ? {} : { formValue: config.value }),
-      ...(config.isInvalid === undefined ? {} : { isInvalid: config.isInvalid }),
-      isMultiline,
-    },
-    h,
-  );
+  return ReadOnlyValue.view(h, {
+    ...forwardSlotProps(config),
+    ...(config.id === undefined ? {} : { id: config.id }),
+    ...(value === undefined ? {} : { value }),
+    ...(config.ariaLabel === undefined ? {} : { ariaLabel: config.ariaLabel }),
+    ...(config.ariaLabelledBy === undefined ? {} : { ariaLabelledBy: config.ariaLabelledBy }),
+    ...(config.name === undefined || config.isDisabled === true ? {} : { name: config.name }),
+    ...(config.value === undefined ? {} : { formValue: config.value }),
+    ...(config.isInvalid === undefined ? {} : { isInvalid: config.isInvalid }),
+    isMultiline,
+  });
 };
 
 const input = <Message>(
-  config: ControlConfig<Message> & Readonly<{ type?: string }>,
   h: Html.H<Message>,
+  config: ControlConfig<Message> & Readonly<{ type?: string }>,
 ): View.Content<Message> => {
-  if (config.presentation === "value") return controlValue(config, h, false);
+  if (config.presentation === "value") return controlValue(h, config, false);
   let el = h.input
     .pipe(applyStyled(config, styles.control, styles.focusable))
     .attr("type", config.type ?? "text");
@@ -103,10 +100,10 @@ const input = <Message>(
 };
 
 const textarea = <Message>(
-  config: ControlConfig<Message> & Readonly<{ rows?: number }>,
   h: Html.H<Message>,
+  config: ControlConfig<Message> & Readonly<{ rows?: number }>,
 ): View.Content<Message> => {
-  if (config.presentation === "value") return controlValue(config, h, true);
+  if (config.presentation === "value") return controlValue(h, config, true);
   let el = h.textarea.pipe(applyStyled(config, styles.control, styles.focusable, styles.textarea));
   if (config.id !== undefined) el = el.id(config.id);
   if (config.name !== undefined) el = el.attr("name", config.name);
@@ -131,6 +128,7 @@ const textarea = <Message>(
 };
 
 const label = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       for: string;
@@ -139,7 +137,6 @@ const label = <Message>(
       /** Lets a `presentation: "value"` answer reference this label through `ariaLabelledBy`. */
       id?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   let el = h.label.pipe(applyStyled(config, styles.label)).attr("for", config.for);
   if (config.id !== undefined) el = el.id(config.id);
@@ -150,6 +147,7 @@ const label = <Message>(
 type SelectOption = Readonly<{ value: string; label: string; isDisabled?: boolean }>;
 
 const nativeSelect = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       value: string;
@@ -162,22 +160,18 @@ const nativeSelect = <Message>(
       presentation?: ReadOnlyValue.Presentation;
       onChange?: (value: string) => Message;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   if (config.presentation === "value") {
     const value = ReadOnlyValue.optionLabel(config.value, config.options);
-    return ReadOnlyValue.view(
-      {
-        ...forwardSlotProps(config),
-        ...(config.id === undefined ? {} : { id: config.id }),
-        ...(value === undefined ? {} : { value }),
-        ...(config.name === undefined || config.isDisabled === true ? {} : { name: config.name }),
-        ...(config.isInvalid === undefined ? {} : { isInvalid: config.isInvalid }),
-        ariaLabel: config.ariaLabel,
-        formValue: config.value,
-      },
-      h,
-    );
+    return ReadOnlyValue.view(h, {
+      ...forwardSlotProps(config),
+      ...(config.id === undefined ? {} : { id: config.id }),
+      ...(value === undefined ? {} : { value }),
+      ...(config.name === undefined || config.isDisabled === true ? {} : { name: config.name }),
+      ...(config.isInvalid === undefined ? {} : { isInvalid: config.isInvalid }),
+      ariaLabel: config.ariaLabel,
+      formValue: config.value,
+    });
   }
   let el = h.select
     .pipe(applyStyled(config, styles.control, styles.focusable))
@@ -201,13 +195,13 @@ const nativeSelect = <Message>(
 };
 
 const inputGroup = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       control: View.Input<Message>;
       prefix?: Children<Message>;
       suffix?: Children<Message>;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.inset, styles.inputGroup))
@@ -222,8 +216,8 @@ const inputGroup = <Message>(
     );
 
 const inputGroupInput = <Message>(
-  config: ControlConfig<Message> & Readonly<{ type?: string }>,
   h: Html.H<Message>,
+  config: ControlConfig<Message> & Readonly<{ type?: string }>,
 ): View.Content<Message> => {
   let el = h.input
     .pipe(applyStyled(config, styles.control, styles.focusable, styles.inputGroupControl))
@@ -247,6 +241,7 @@ const inputGroupInput = <Message>(
 };
 
 const inputOtp = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       value: string;
@@ -255,7 +250,6 @@ const inputOtp = <Message>(
       isDisabled?: boolean;
       onInput?: (value: string) => Message;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const length = config.length ?? 6;
   let el = appendInlineStyle(h.input.pipe(applySx(styles.control, styles.focusable)), {
@@ -284,6 +278,7 @@ type RadioOption<Value extends string> = Readonly<{
 }>;
 
 const radioGroup = <Message, Value extends string>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       name: string;
@@ -295,21 +290,17 @@ const radioGroup = <Message, Value extends string>(
       presentation?: ReadOnlyValue.Presentation;
       onChange: (value: Value) => Message;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   if (config.presentation === "value") {
     const value = ReadOnlyValue.optionLabel(config.value, config.options);
-    return ReadOnlyValue.view(
-      {
-        ...forwardSlotProps(config),
-        ...(value === undefined ? {} : { value }),
-        ...(config.value === undefined ? {} : { formValue: config.value }),
-        ariaLabel: config.ariaLabel,
-        // Native radios only submit a checked value.
-        ...(config.value === undefined || config.isDisabled === true ? {} : { name: config.name }),
-      },
-      h,
-    );
+    return ReadOnlyValue.view(h, {
+      ...forwardSlotProps(config),
+      ...(value === undefined ? {} : { value }),
+      ...(config.value === undefined ? {} : { formValue: config.value }),
+      ariaLabel: config.ariaLabel,
+      // Native radios only submit a checked value.
+      ...(config.value === undefined || config.isDisabled === true ? {} : { name: config.name }),
+    });
   }
   let fieldset = h.fieldset
     .pipe(applyStyled(config, styles.radioGroup))
@@ -341,6 +332,7 @@ const radioGroup = <Message, Value extends string>(
 };
 
 const slider = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       value: number;
@@ -351,7 +343,6 @@ const slider = <Message>(
       isDisabled?: boolean;
       onChange: (value: number) => Message;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   let el = h.input
     .pipe(applyStyled(config, styles.range, styles.focusable))
@@ -382,8 +373,8 @@ export type ToggleConfig<Message> = StyledConfig<Message> &
   }>;
 
 const toggle = <Message>(
-  config: ToggleConfig<Message>,
   h: Html.H<Message>,
+  config: ToggleConfig<Message>,
 ): View.Content<Message> => {
   let btn = h.button
     .pipe(
@@ -404,7 +395,7 @@ const toggle = <Message>(
     config.label,
     ...(config.count === undefined
       ? []
-      : [countView<Message>(config.count, config.countLabel, config.slotProps?.count, h)]),
+      : [countView<Message>(h, config.count, config.countLabel, config.slotProps?.count)]),
   );
 };
 
@@ -428,8 +419,8 @@ export type ToggleGroupConfig<Message, Value extends string> = StyledConfig<Mess
   }>;
 
 const toggleGroup = <Message, Value extends string>(
-  config: ToggleGroupConfig<Message, Value>,
   h: Html.H<Message>,
+  config: ToggleGroupConfig<Message, Value>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyRoot(config, styles.inset, styles.group))
@@ -468,14 +459,14 @@ const toggleGroup = <Message, Value extends string>(
         }
         return btn.children(
           option.label,
-          ...optionAdornments<Message>(option, config.slotProps, h),
+          ...optionAdornments<Message>(h, option, config.slotProps),
         );
       }),
     );
 
 const buttonGroup = <Message>(
-  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; ariaLabel?: string }>,
   h: Html.H<Message>,
+  config: StyledConfig<Message> & Readonly<{ children: Children<Message>; ariaLabel?: string }>,
 ): View.Content<Message> => {
   let root = h.div.pipe(applyStyled(config, styles.group)).attr("role", "group");
   if (config.ariaLabel !== undefined) root = root.attr("aria-label", config.ariaLabel);
@@ -483,13 +474,13 @@ const buttonGroup = <Message>(
 };
 
 const form = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       children: Children<Message>;
       onSubmit: Message;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   let root = h.form.pipe(applyStyled(config)).on("submit", config.onSubmit);
   if (config.ariaLabel !== undefined) root = root.attr("aria-label", config.ariaLabel);

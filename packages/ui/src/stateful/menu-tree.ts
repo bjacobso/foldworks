@@ -74,8 +74,8 @@ const toKitItems = <Id extends string>(items: ReadonlyArray<Item<Id>>) =>
 
 /** Styled cascading menu / context menu backed by `effect/ui/kit`'s headless `Menu`. */
 export const view = <Message, Id extends string = string, R = never>(
-  config: ViewConfig<Message, Id, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, Id, R>,
 ): View.Content<Message, R> => {
   const openPath = config.openPath ?? [];
   const platform = config.platform ?? "other";

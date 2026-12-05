@@ -100,8 +100,8 @@ export const getResults = <Message = never, R = never>(
 
 /** Styled command palette backed by `effect/ui/kit`'s inline `Combobox`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> => {
   const results = getResults(config.query, config);
   const byValue = new Map(config.items.map((item) => [item.value, item]));

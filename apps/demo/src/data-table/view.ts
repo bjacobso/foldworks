@@ -24,8 +24,8 @@ import { Message } from "./message";
 import type { Model } from "./model";
 import { styles } from "./styles";
 
-const icon = (value: Parameters<typeof Icon.view>[0]["icon"], h: Html.H<Message>) =>
-  Icon.view({ icon: value, size: 14, strokeWidth: 2 }, h);
+const icon = (value: Parameters<typeof Icon.view>[1]["icon"], h: Html.H<Message>) =>
+  Icon.view(h, { icon: value, size: 14, strokeWidth: 2 });
 
 const columns = DataTable.defineColumns<Contact, Message>()([
   {

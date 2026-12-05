@@ -306,6 +306,7 @@ const shiftMonth = (year: number, month: number, delta: number) => {
 };
 
 export const view = <ParentMessage>(
+  h: Html.H<ParentMessage>,
   config: Config &
     Readonly<{
       model: Model;
@@ -315,24 +316,20 @@ export const view = <ParentMessage>(
       presentation?: ReadOnlyValue.Presentation;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
-  h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> => {
   const { model, toParentMessage: send } = config;
   const codec = config.codec ?? iso;
   if (config.presentation === "value") {
     return h.div.pipe(applySx(styles.column)).children(
       h.span.id(`${model.id}-label`).children(config.label),
-      ReadOnlyValue.view(
-        {
-          id: `${model.id}-input`,
-          ariaLabelledBy: `${model.id}-label`,
-          ...(config.value ? { value: codec.format(config.value) } : {}),
-          ...(config.name && !config.isDisabled
-            ? { name: config.name, formValue: config.value ? iso.format(config.value) : "" }
-            : {}),
-        },
-        h,
-      ),
+      ReadOnlyValue.view(h, {
+        id: `${model.id}-input`,
+        ariaLabelledBy: `${model.id}-label`,
+        ...(config.value ? { value: codec.format(config.value) } : {}),
+        ...(config.name && !config.isDisabled
+          ? { name: config.name, formValue: config.value ? iso.format(config.value) : "" }
+          : {}),
+      }),
     );
   }
 
@@ -381,18 +378,15 @@ export const view = <ParentMessage>(
     ),
     ...(model.isOpen
       ? [
-          Calendar.view(
-            {
-              year: model.viewYear,
-              month: model.viewMonth,
-              ...(config.value ? { selected: config.value } : {}),
-              onSelect: (date) => send(Message.SelectedDate({ date })),
-              onPreviousMonth: send(Message.ChangedMonth(prev)),
-              onNextMonth: send(Message.ChangedMonth(next)),
-              isDateDisabled: (date) => !isAllowed(date, config),
-            },
-            h,
-          ),
+          Calendar.view(h, {
+            year: model.viewYear,
+            month: model.viewMonth,
+            ...(config.value ? { selected: config.value } : {}),
+            onSelect: (date) => send(Message.SelectedDate({ date })),
+            onPreviousMonth: send(Message.ChangedMonth(prev)),
+            onNextMonth: send(Message.ChangedMonth(next)),
+            isDateDisabled: (date) => !isAllowed(date, config),
+          }),
         ]
       : []),
     ...(config.name && !config.isDisabled

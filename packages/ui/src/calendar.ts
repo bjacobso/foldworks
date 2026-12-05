@@ -11,6 +11,7 @@ const key = (date: DateValue): string =>
   `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
 
 const calendar = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       year: number;
@@ -22,7 +23,6 @@ const calendar = <Message>(
       onNextMonth?: Message;
       isDateDisabled?: (date: DateValue) => boolean;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const locale = config.locale ?? "en-US";
   const date = new Date(Date.UTC(config.year, config.month - 1, 1));

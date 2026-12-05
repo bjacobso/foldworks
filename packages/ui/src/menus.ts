@@ -21,8 +21,8 @@ export type MenuGroup<Message> = Readonly<{
 }>;
 
 const menuContent = <Message>(
-  groups: ReadonlyArray<MenuGroup<Message>>,
   h: Html.H<Message>,
+  groups: ReadonlyArray<MenuGroup<Message>>,
 ): View.Content<Message> =>
   h.div
     .pipe(applySx(styles.floating))
@@ -72,8 +72,8 @@ type MenuConfig<Message> = StyledConfig<Message> &
   }>;
 
 const dropdownMenu = <Message>(
-  config: MenuConfig<Message>,
   h: Html.H<Message>,
+  config: MenuConfig<Message>,
 ): View.Content<Message> =>
   h.div.pipe(applyStyled(config)).children(
     h.button
@@ -89,12 +89,13 @@ const dropdownMenu = <Message>(
           (config.ariaLabel === undefined
             ? h.div.id(`${config.id}-menu`)
             : h.div.id(`${config.id}-menu`).attr("aria-label", config.ariaLabel)
-          ).children(menuContent(config.groups, h)),
+          ).children(menuContent(h, config.groups)),
         ]
       : []),
   );
 
 const contextMenu = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       id: string;
@@ -103,15 +104,15 @@ const contextMenu = <Message>(
       isOpen: boolean;
       onOpen: Message;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config))
     .on("contextmenu", config.onOpen, { preventDefault: true })
     .attr("aria-haspopup", "menu")
-    .children(...config.children, ...(config.isOpen ? [menuContent(config.groups, h)] : []));
+    .children(...config.children, ...(config.isOpen ? [menuContent(h, config.groups)] : []));
 
 const menubar = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       menus: ReadonlyArray<
@@ -125,7 +126,6 @@ const menubar = <Message>(
       >;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.inset, styles.group))
@@ -142,7 +142,7 @@ const menubar = <Message>(
             .attr("aria-expanded", `${menu.isOpen}`)
             .on("click", menu.onToggle)
             .children(menu.label),
-          ...(menu.isOpen ? [menuContent(menu.groups, h)] : []),
+          ...(menu.isOpen ? [menuContent(h, menu.groups)] : []),
         ),
       ),
     );
@@ -159,6 +159,7 @@ type CommandItem<Message> = Readonly<{
 
 /** @deprecated Use Stateful.Command for keyboard selection and fuzzy search. */
 const command = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       query: string;
@@ -168,7 +169,6 @@ const command = <Message>(
       emptyLabel?: string;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const normalizedQuery = config.query.trim().toLocaleLowerCase();
   const visibleItems = config.items.filter(
@@ -228,6 +228,7 @@ const command = <Message>(
 };
 
 const combobox = <Message, Value extends string>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       id: string;
@@ -238,7 +239,6 @@ const combobox = <Message, Value extends string>(
       ariaLabel: string;
       isDisabled?: boolean;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div.pipe(applyStyled(config)).children(
     h.input

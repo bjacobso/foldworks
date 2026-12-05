@@ -44,9 +44,9 @@ const isEmpty = <Message>(value: string | Children<Message> | undefined): boolea
   value === undefined || (typeof value === "string" ? value.trim() === "" : value.length === 0);
 
 const valueView = <Message>(
+  h: Html.H<Message>,
   item: Item<Message>,
   config: ViewConfig<Message>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   if (isEmpty(item.value)) {
     return h.dd
@@ -73,8 +73,8 @@ const valueView = <Message>(
 };
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const horizontal = (config.layout ?? "horizontal") === "horizontal";
   const dividers = config.dividers === true;
@@ -106,7 +106,7 @@ export const view = <Message>(
           h.dt
             .pipe(applySlot(config.slotProps?.term, styles.term))
             .children(...toChildren(item.term)),
-          valueView(item, config, h),
+          valueView(h, item, config),
         ),
     ),
   );

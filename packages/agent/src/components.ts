@@ -229,14 +229,14 @@ const reasoningPanel = <ParentMessage>(
         h.span
           .pipe(applySx(s.reasoningIcon))
           .attr("aria-hidden", "true")
-          .children(Icon.view({ icon: Sparkles, size: 14 }, h)),
+          .children(Icon.view(h, { icon: Sparkles, size: 14 })),
         h.span
           .pipe(applySx(s.reasoningLabel))
           .children(
             config.label ?? (config.part.status === "Streaming" ? "Reasoning…" : "Reasoning"),
           ),
         ...(config.part.status === "Streaming"
-          ? [Spinner.view({ label: "Reasoning in progress" }, h)]
+          ? [Spinner.view(h, { label: "Reasoning in progress" })]
           : []),
       ),
       h.p
@@ -259,31 +259,25 @@ const messageActions = <ParentMessage>(
     .pipe(applySx(s.messageActions))
     .attrs({ role: "group", "aria-label": "Message actions" })
     .children(
-      Button.view(
-        {
-          label: config.isCopied === true ? "Copied" : "Copy",
-          icon: config.isCopied === true ? Check : Copy,
-          variant: "ghost",
-          size: "sm",
-          onClick: config.onCopy,
-          isDisabled: !config.turn.parts.some((part) => part._tag === "Text" && part.text),
-        },
-        h,
-      ),
+      Button.view(h, {
+        label: config.isCopied === true ? "Copied" : "Copy",
+        icon: config.isCopied === true ? Check : Copy,
+        variant: "ghost",
+        size: "sm",
+        onClick: config.onCopy,
+        isDisabled: !config.turn.parts.some((part) => part._tag === "Text" && part.text),
+      }),
       ...(config.onRegenerate === undefined
         ? []
         : [
-            Button.view(
-              {
-                label: "Regenerate",
-                icon: RefreshCcw,
-                variant: "ghost",
-                size: "sm",
-                onClick: config.onRegenerate,
-                isDisabled: config.canRegenerate === false,
-              },
-              h,
-            ),
+            Button.view(h, {
+              label: "Regenerate",
+              icon: RefreshCcw,
+              variant: "ghost",
+              size: "sm",
+              onClick: config.onRegenerate,
+              isDisabled: config.canRegenerate === false,
+            }),
           ]),
     );
 
@@ -301,29 +295,23 @@ const permissionRequest = <ParentMessage>(
         .children(
           h.h3
             .pipe(applySx(s.permissionHeading))
-            .children(Icon.view({ icon: LockKeyhole, size: 16 }, h), "Permission required"),
+            .children(Icon.view(h, { icon: LockKeyhole, size: 16 }), "Permission required"),
           ...(config.part.permissionReason
             ? [h.p.pipe(applySx(s.permissionCopy)).children(config.part.permissionReason)]
             : []),
           ...(config.presentation?.renderDetails?.(config.part, h) ?? []),
           h.div.pipe(applySx(s.permissionActions)).children(
-            Button.view(
-              {
-                label: config.presentation?.allowLabel ?? "Allow once",
-                icon: CheckCircle2,
-                onClick: config.onDecision("Allow"),
-              },
-              h,
-            ),
-            Button.view(
-              {
-                label: config.presentation?.denyLabel ?? "Deny",
-                icon: CircleX,
-                variant: "outline",
-                onClick: config.onDecision("Deny"),
-              },
-              h,
-            ),
+            Button.view(h, {
+              label: config.presentation?.allowLabel ?? "Allow once",
+              icon: CheckCircle2,
+              onClick: config.onDecision("Allow"),
+            }),
+            Button.view(h, {
+              label: config.presentation?.denyLabel ?? "Deny",
+              icon: CircleX,
+              variant: "outline",
+              onClick: config.onDecision("Deny"),
+            }),
             ...(config.presentation?.note === undefined
               ? []
               : [h.span.pipe(applySx(s.simulationNote)).children(config.presentation.note)]),
@@ -352,17 +340,14 @@ const toolCall = <ParentMessage>(
         h.span
           .pipe(applySx(s.toolIcon))
           .attr("aria-hidden", "true")
-          .children(Icon.view({ icon: Wrench, size: 14 }, h)),
+          .children(Icon.view(h, { icon: Wrench, size: 14 })),
         h.span.pipe(applySx(s.toolName)).children(config.part.name),
-        ...(config.part.status === "Running" ? [Spinner.view({ label: "Tool running" }, h)] : []),
-        Badge.view(
-          {
-            label: toolStatusLabel(config.part.status),
-            tone: toolTone(config.part.status),
-            dot: true,
-          },
-          h,
-        ),
+        ...(config.part.status === "Running" ? [Spinner.view(h, { label: "Tool running" })] : []),
+        Badge.view(h, {
+          label: toolStatusLabel(config.part.status),
+          tone: toolTone(config.part.status),
+          dot: true,
+        }),
       ),
       h.div.pipe(applySx(s.toolDetails)).children(
         h.span.pipe(applySx(s.codeLabel)).children("Input"),
@@ -432,7 +417,7 @@ const conversationTurn = <ParentMessage>(
       h.span
         .pipe(applySx(s.avatar, own && s.userAvatar))
         .attr("aria-hidden", "true")
-        .children(Icon.view({ icon: own ? User : Bot, size: 15 }, h)),
+        .children(Icon.view(h, { icon: own ? User : Bot, size: 15 })),
       h.div
         .pipe(applySx(s.turnBody, own && s.userBody))
         .children(
@@ -449,7 +434,7 @@ const conversationTurn = <ParentMessage>(
                   .children(
                     ...(config.turn.parts.length
                       ? config.turn.parts.map((part) => conversationPart(part, config, h))
-                      : [h.div.children(Spinner.view({ label: "Assistant is starting" }, h))]),
+                      : [h.div.children(Spinner.view(h, { label: "Assistant is starting" }))]),
                   ),
                 ...(config.actions === undefined
                   ? []
@@ -467,7 +452,7 @@ const emptyState = <ParentMessage>(
     h.span
       .pipe(applySx(s.emptyIcon))
       .attr("aria-hidden", "true")
-      .children(Icon.view({ icon: Sparkles, size: 25 }, h)),
+      .children(Icon.view(h, { icon: Sparkles, size: 25 })),
     h.h2.pipe(applySx(s.emptyTitle)).children(config.title ?? "Start a conversation"),
     h.p
       .pipe(applySx(s.emptyCopy))
@@ -475,16 +460,13 @@ const emptyState = <ParentMessage>(
     ...(config.suggestion === undefined
       ? []
       : [
-          Button.view(
-            {
-              label: config.suggestion.label,
-              icon: Sparkles,
-              size: "lg",
-              sx: s.suggestion,
-              onClick: config.suggestion.onSelect,
-            },
-            h,
-          ),
+          Button.view(h, {
+            label: config.suggestion.label,
+            icon: Sparkles,
+            size: "lg",
+            sx: s.suggestion,
+            onClick: config.suggestion.onSelect,
+          }),
         ]),
   );
 
@@ -497,24 +479,21 @@ const sessionBar = <ParentMessage>(
   const status = statusLabel(config.model);
   return h.header.pipe(applySx(s.sessionBar)).children(
     h.div.pipe(applySx(s.sessionControls)).children(
-      Stateful.Select.view(
-        {
-          key: `${config.model.id}-model-picker`,
-          id: `${config.model.id}-model-picker`,
-          open: config.model.isModelPickerOpen,
-          value: config.model.selectedModel,
-          ariaLabel: config.modelAriaLabel ?? "Agent model",
-          isDisabled: active,
-          options: config.models.map((option) => ({ value: option.id, label: option.label })),
-          onOpen: () => config.toParentMessage(Message.OpenedModelPicker()),
-          onClose: () => config.toParentMessage(Message.ClosedModelPicker()),
-          onSelect: (value) =>
-            value === null
-              ? config.toParentMessage(Message.ClosedModelPicker())
-              : config.toParentMessage(Message.SelectedModel({ value })),
-        },
-        h,
-      ),
+      Stateful.Select.view(h, {
+        key: `${config.model.id}-model-picker`,
+        id: `${config.model.id}-model-picker`,
+        open: config.model.isModelPickerOpen,
+        value: config.model.selectedModel,
+        ariaLabel: config.modelAriaLabel ?? "Agent model",
+        isDisabled: active,
+        options: config.models.map((option) => ({ value: option.id, label: option.label })),
+        onOpen: () => config.toParentMessage(Message.OpenedModelPicker()),
+        onClose: () => config.toParentMessage(Message.ClosedModelPicker()),
+        onSelect: (value) =>
+          value === null
+            ? config.toParentMessage(Message.ClosedModelPicker())
+            : config.toParentMessage(Message.SelectedModel({ value })),
+      }),
       ...(selected === undefined
         ? []
         : [
@@ -527,31 +506,25 @@ const sessionBar = <ParentMessage>(
           ]),
     ),
     h.div.pipe(applySx(s.sessionControls)).children(
-      Badge.view(
-        {
-          label: status,
-          tone:
-            status === "Failed"
-              ? "danger"
-              : status === "Waiting for approval"
-                ? "warning"
-                : status === "Complete"
-                  ? "success"
-                  : "info",
-          dot: true,
-        },
-        h,
-      ),
-      Button.view(
-        {
-          label: config.resetLabel ?? "Reset",
-          icon: RotateCcw,
-          variant: "ghost",
-          size: "sm",
-          onClick: config.toParentMessage(Message.Reset()),
-        },
-        h,
-      ),
+      Badge.view(h, {
+        label: status,
+        tone:
+          status === "Failed"
+            ? "danger"
+            : status === "Waiting for approval"
+              ? "warning"
+              : status === "Complete"
+                ? "success"
+                : "info",
+        dot: true,
+      }),
+      Button.view(h, {
+        label: config.resetLabel ?? "Reset",
+        icon: RotateCcw,
+        variant: "ghost",
+        size: "sm",
+        onClick: config.toParentMessage(Message.Reset()),
+      }),
     ),
   );
 };
@@ -617,25 +590,19 @@ const transcript = <ParentMessage>(
               ),
               ...(config.model.runState._tag === "Failed"
                 ? [
-                    Alert.view(
-                      {
-                        title: config.failureTitle ?? "The agent run failed",
-                        description: config.model.runState.message,
-                        tone: "danger",
-                        children: [
-                          Button.view(
-                            {
-                              label: config.retryLabel ?? "Retry",
-                              icon: RotateCcw,
-                              variant: "outline",
-                              onClick: config.toParentMessage(Message.Retried()),
-                            },
-                            h,
-                          ),
-                        ],
-                      },
-                      h,
-                    ),
+                    Alert.view(h, {
+                      title: config.failureTitle ?? "The agent run failed",
+                      description: config.model.runState.message,
+                      tone: "danger",
+                      children: [
+                        Button.view(h, {
+                          label: config.retryLabel ?? "Retry",
+                          icon: RotateCcw,
+                          variant: "outline",
+                          onClick: config.toParentMessage(Message.Retried()),
+                        }),
+                      ],
+                    }),
                   ]
                 : []),
             ),
@@ -656,55 +623,46 @@ const composer = <ParentMessage>(
       .on("submit", config.toParentMessage(Message.Submitted()))
       .children(
         h.label.pipe(applySx(s.srOnly)).attr("for", inputId).children("Message the agent"),
-        Textarea.view(
-          {
-            id: inputId,
-            value: config.model.draft,
-            rows: 2,
-            placeholder: active
-              ? (config.activePlaceholder ?? "Wait for the current run to finish…")
-              : (config.placeholder ?? "Message the agent…"),
-            ariaLabel: "Message the agent",
-            isDisabled: active,
-            onInput: (value) => config.toParentMessage(Message.ChangedDraft({ value })),
-            sx: s.textarea,
-            attrs: { "aria-describedby": helpId },
-            modify: (builder) =>
-              (builder as unknown as Html.H<ParentMessage>["textarea"]).on(
-                "keydown",
-                ({ key, shift, composing }) =>
-                  key === "Enter" && !shift && !composing
-                    ? config.toParentMessage(Message.Submitted())
-                    : undefined,
-                { preventDefault: true },
-              ) as unknown as typeof builder,
-          },
-          h,
-        ),
+        Textarea.view(h, {
+          id: inputId,
+          value: config.model.draft,
+          rows: 2,
+          placeholder: active
+            ? (config.activePlaceholder ?? "Wait for the current run to finish…")
+            : (config.placeholder ?? "Message the agent…"),
+          ariaLabel: "Message the agent",
+          isDisabled: active,
+          onInput: (value) => config.toParentMessage(Message.ChangedDraft({ value })),
+          sx: s.textarea,
+          attrs: { "aria-describedby": helpId },
+          modify: (builder) =>
+            (builder as unknown as Html.H<ParentMessage>["textarea"]).on(
+              "keydown",
+              ({ key, shift, composing }) =>
+                key === "Enter" && !shift && !composing
+                  ? config.toParentMessage(Message.Submitted())
+                  : undefined,
+              { preventDefault: true },
+            ) as unknown as typeof builder,
+        }),
         h.div.pipe(applySx(s.composerFooter)).children(
           h.span
             .pipe(applySx(s.composerHelp))
             .attr("id", helpId)
             .children(config.helpText ?? "Enter to send · Shift+Enter for a new line"),
           active
-            ? Button.view(
-                {
-                  label: config.stopLabel ?? "Stop",
-                  icon: CircleStop,
-                  variant: "danger",
-                  onClick: config.toParentMessage(Message.Stopped()),
-                },
-                h,
-              )
-            : Button.view(
-                {
-                  label: config.sendLabel ?? "Send",
-                  icon: Send,
-                  onClick: config.toParentMessage(Message.Submitted()),
-                  isDisabled: !config.model.draft.trim(),
-                },
-                h,
-              ),
+            ? Button.view(h, {
+                label: config.stopLabel ?? "Stop",
+                icon: CircleStop,
+                variant: "danger",
+                onClick: config.toParentMessage(Message.Stopped()),
+              })
+            : Button.view(h, {
+                label: config.sendLabel ?? "Send",
+                icon: Send,
+                onClick: config.toParentMessage(Message.Submitted()),
+                isDisabled: !config.model.draft.trim(),
+              }),
         ),
       ),
   );
@@ -765,15 +723,12 @@ const chat = <ParentMessage>(
       ...(!config.model.isFollowing && config.model.transcript.length
         ? [
             h.div.pipe(applySx(s.jump)).children(
-              Button.view(
-                {
-                  label: config.jumpLabel ?? "Jump to latest",
-                  variant: "secondary",
-                  size: "sm",
-                  onClick: config.toParentMessage(Message.JumpedLatest()),
-                },
-                h,
-              ),
+              Button.view(h, {
+                label: config.jumpLabel ?? "Jump to latest",
+                variant: "secondary",
+                size: "sm",
+                onClick: config.toParentMessage(Message.JumpedLatest()),
+              }),
             ),
           ]
         : []),

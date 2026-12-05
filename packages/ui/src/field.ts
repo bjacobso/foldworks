@@ -31,8 +31,8 @@ export type GroupConfig<Message> = StyledFieldConfig<Message> &
   Readonly<{ children: Children<Message> }>;
 
 export const group = <Message>(
-  config: GroupConfig<Message>,
   h: Html.H<Message>,
+  config: GroupConfig<Message>,
 ): View.Content<Message> =>
   h.div.pipe(applyRoot(config, fieldStyles.root)).children(...config.children);
 
@@ -48,8 +48,8 @@ export type ViewConfig<Message> = StyledFieldConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyRoot(config, fieldStyles.root))
@@ -62,6 +62,7 @@ export const view = <Message>(
         .children(...labelContent(config)),
       ...config.children,
       Description.view(
+        h,
         config.error ?? config.description,
         (el) => el.attr("id", `${config.id}-description`),
         applySlot(
@@ -69,7 +70,6 @@ export const view = <Message>(
           fieldStyles.description,
           config.error !== undefined && fieldStyles.error,
         ),
-        h,
       ),
     );
 
@@ -104,9 +104,9 @@ const supportingText = (config: CommonFields) => config.error ?? config.descript
 
 /** Label, read-only answer, and supporting text sharing the field's ids and slots. */
 const valueField = <Message>(
+  h: Html.H<Message>,
   config: CommonConfig<Message>,
   answer: Pick<ReadOnlyValue.ViewConfig<Message>, "value" | "formValue" | "name" | "isMultiline">,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   const labelId = `${config.id}-label`;
   const descriptionId = `${config.id}-description`;
@@ -116,22 +116,20 @@ const valueField = <Message>(
       .attr("id", labelId)
       .pipe(applySlot(config.slotProps?.label, fieldStyles.label))
       .children(...labelContent(config)),
-    ReadOnlyValue.view(
-      {
-        ...visibleAnswer,
-        ...(name === undefined || config.isDisabled === true ? {} : { name }),
-        ...(config.slotProps?.control === undefined
-          ? {}
-          : { slotProps: { root: config.slotProps.control } }),
-        ...(config.density === undefined ? {} : { density: config.density }),
-        id: config.id,
-        ariaLabelledBy: labelId,
-        ariaDescribedBy: descriptionId,
-        isInvalid: config.error !== undefined,
-      },
-      h,
-    ),
+    ReadOnlyValue.view(h, {
+      ...visibleAnswer,
+      ...(name === undefined || config.isDisabled === true ? {} : { name }),
+      ...(config.slotProps?.control === undefined
+        ? {}
+        : { slotProps: { root: config.slotProps.control } }),
+      ...(config.density === undefined ? {} : { density: config.density }),
+      id: config.id,
+      ariaLabelledBy: labelId,
+      ariaDescribedBy: descriptionId,
+      isInvalid: config.error !== undefined,
+    }),
     Description.view(
+      h,
       supportingText(config),
       (el) => el.attr("id", descriptionId),
       applySlot(
@@ -139,7 +137,6 @@ const valueField = <Message>(
         fieldStyles.description,
         config.error !== undefined && fieldStyles.error,
       ),
-      h,
     ),
   );
 };
@@ -148,9 +145,9 @@ const hasAdornments = <Message>(config: TextControlFields<Message>) =>
   config.startAdornment !== undefined || config.endAdornment !== undefined;
 
 const adornment = <Message>(
+  h: Html.H<Message>,
   side: "start" | "end",
   config: TextControlConfig<Message>,
-  h: Html.H<Message>,
 ): View.Content<Message> | undefined => {
   const children = side === "start" ? config.startAdornment : config.endAdornment;
   if (children === undefined) return undefined;
@@ -159,15 +156,16 @@ const adornment = <Message>(
 };
 
 const adornmentChildren = <Message>(
+  h: Html.H<Message>,
   side: "start" | "end",
   config: TextControlConfig<Message>,
-  h: Html.H<Message>,
 ): ReadonlyArray<View.Content<Message>> => {
-  const child = adornment(side, config, h);
+  const child = adornment(h, side, config);
   return child === undefined ? [] : [child];
 };
 
 const fieldSupportingView = <Message>(
+  h: Html.H<Message>,
   config: CommonConfig<Message>,
   field: {
     readonly description: View.Part<string, [], never>;
@@ -175,7 +173,6 @@ const fieldSupportingView = <Message>(
       element: B,
     ) => ReturnType<B["attr"]> | undefined;
   },
-  h: Html.H<Message>,
 ): View.Input<Message> => {
   if (config.error !== undefined) {
     return field
@@ -206,23 +203,19 @@ export type InputConfig<Message> = TextControlConfig<Message> &
   }>;
 
 export const input = <Message>(
-  config: InputConfig<Message>,
   h: Html.H<Message>,
+  config: InputConfig<Message>,
 ): View.Content<Message> => {
   if (config.presentation === "value") {
-    return valueField(
-      config,
-      {
-        ...(config.value === undefined
-          ? {}
-          : {
-              value: config.type === "password" && config.value !== "" ? "••••••••" : config.value,
-              formValue: config.value,
-            }),
-        ...(config.name === undefined ? {} : { name: config.name }),
-      },
-      h,
-    );
+    return valueField(h, config, {
+      ...(config.value === undefined
+        ? {}
+        : {
+            value: config.type === "password" && config.value !== "" ? "••••••••" : config.value,
+            formValue: config.value,
+          }),
+      ...(config.name === undefined ? {} : { name: config.name }),
+    });
   }
   return Field(h, {
     key: config.id,
@@ -279,9 +272,9 @@ export const input = <Message>(
               ),
             )
             .children(
-              ...adornmentChildren("start", config, h),
+              ...adornmentChildren(h, "start", config),
               control,
-              ...adornmentChildren("end", config, h),
+              ...adornmentChildren(h, "end", config),
             )
         : control;
 
@@ -292,7 +285,7 @@ export const input = <Message>(
             .label(h.label.pipe(applySlot(config.slotProps?.label, fieldStyles.label)))
             .children(...labelContent(config)),
           wrapped,
-          fieldSupportingView(config, field, h),
+          fieldSupportingView(h, config, field),
         );
     },
   });
@@ -311,22 +304,18 @@ export type TextareaConfig<Message> = TextControlConfig<Message> &
   }>;
 
 export const textarea = <Message>(
-  config: TextareaConfig<Message>,
   h: Html.H<Message>,
+  config: TextareaConfig<Message>,
 ): View.Content<Message> => {
   if (config.minRows !== undefined && (!Number.isInteger(config.minRows) || config.minRows < 1)) {
     throw new Error("Field textarea minRows must be a positive integer.");
   }
   if (config.presentation === "value") {
-    return valueField(
-      config,
-      {
-        ...(config.value === undefined ? {} : { value: config.value }),
-        ...(config.name === undefined ? {} : { name: config.name }),
-        isMultiline: true,
-      },
-      h,
-    );
+    return valueField(h, config, {
+      ...(config.value === undefined ? {} : { value: config.value }),
+      ...(config.name === undefined ? {} : { name: config.name }),
+      isMultiline: true,
+    });
   }
   return Field(h, {
     key: config.id,
@@ -391,9 +380,9 @@ export const textarea = <Message>(
               ),
             )
             .children(
-              ...adornmentChildren("start", config, h),
+              ...adornmentChildren(h, "start", config),
               control,
-              ...adornmentChildren("end", config, h),
+              ...adornmentChildren(h, "end", config),
             )
         : control;
 
@@ -404,7 +393,7 @@ export const textarea = <Message>(
             .label(h.label.pipe(applySlot(config.slotProps?.label, fieldStyles.label)))
             .children(...labelContent(config)),
           wrapped,
-          fieldSupportingView(config, field, h),
+          fieldSupportingView(h, config, field),
         );
     },
   });
@@ -419,20 +408,16 @@ export type SelectConfig<Message> = CommonConfig<Message> &
   }>;
 
 export const select = <Message>(
-  config: SelectConfig<Message>,
   h: Html.H<Message>,
+  config: SelectConfig<Message>,
 ): View.Content<Message> => {
   if (config.presentation === "value") {
     const value = ReadOnlyValue.optionLabel(config.value, config.options);
-    return valueField(
-      config,
-      {
-        ...(value === undefined ? {} : { value }),
-        ...(config.value === undefined ? {} : { formValue: config.value }),
-        ...(config.name === undefined ? {} : { name: config.name }),
-      },
-      h,
-    );
+    return valueField(h, config, {
+      ...(value === undefined ? {} : { value }),
+      ...(config.value === undefined ? {} : { formValue: config.value }),
+      ...(config.name === undefined ? {} : { name: config.name }),
+    });
   }
   return Field(h, {
     key: config.id,
@@ -472,7 +457,7 @@ export const select = <Message>(
               .children(option.label),
           ),
         ),
-        fieldSupportingView(config, field, h),
+        fieldSupportingView(h, config, field),
       );
     },
   });

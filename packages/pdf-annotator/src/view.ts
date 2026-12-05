@@ -102,7 +102,7 @@ const uploadControl = (
         .children(
           h.span
             .class("fk-pdf-annotator__upload-icon")
-            .children(Icon.view({ icon: Upload, size: appearance === "empty" ? 20 : 14 }, h)),
+            .children(Icon.view(h, { icon: Upload, size: appearance === "empty" ? 20 : 14 })),
           h.span.children(appearance === "empty" ? "Choose or drop a PDF" : "Replace PDF"),
           ...(appearance === "empty"
             ? [h.span.class("fk-pdf-annotator__upload-hint").children("Up to 25 MB")]
@@ -116,7 +116,7 @@ const emptyState = (model: Model, h: Html.H<Message>): View.Content<Message> => 
   return h.div.class("fk-pdf-annotator__empty").children(
     h.div
       .class("fk-pdf-annotator__empty-mark")
-      .children(Icon.view({ icon: FileText, size: 24 }, h)),
+      .children(Icon.view(h, { icon: FileText, size: 24 })),
     h.h2.children(
       loading ? "Preparing your PDF" : failed ? "That PDF did not open" : "Annotate a PDF",
     ),
@@ -130,15 +130,12 @@ const emptyState = (model: Model, h: Html.H<Message>): View.Content<Message> => 
     loading ? h.div.class("fk-pdf-annotator__loader") : uploadControl(model, "empty", h),
     ...(!loading && Option.isSome(model.sampleUrl)
       ? [
-          Button.view(
-            {
-              label: failed ? "Open sample instead" : "Try the sample document",
-              variant: "ghost",
-              size: "sm",
-              onClick: Message.ClickedLoadSample(),
-            },
-            h,
-          ),
+          Button.view(h, {
+            label: failed ? "Open sample instead" : "Try the sample document",
+            variant: "ghost",
+            size: "sm",
+            onClick: Message.ClickedLoadSample(),
+          }),
         ]
       : []),
   );
@@ -169,14 +166,14 @@ const paletteView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
             .children(
               h.span
                 .class("fk-pdf-annotator__palette-icon")
-                .children(Icon.view({ icon: item.icon, size: 15 }, h)),
+                .children(Icon.view(h, { icon: item.icon, size: 15 })),
               h.span
                 .class("fk-pdf-annotator__palette-copy")
                 .children(h.strong.children(item.label), h.small.children(item.description)),
               h.span
                 .class("fk-pdf-annotator__grip")
                 .attr("aria-hidden", "true")
-                .children(Icon.view({ icon: GripVertical, size: 14 }, h)),
+                .children(Icon.view(h, { icon: GripVertical, size: 14 })),
             ),
         ),
       ),
@@ -189,7 +186,7 @@ const annotationContent = (
   switch (annotation.kind) {
     case "checkbox":
       return annotation.value === true
-        ? Icon.view({ icon: Check, size: 18, strokeWidth: 3 }, h)
+        ? Icon.view(h, { icon: Check, size: 18, strokeWidth: 3 })
         : null;
     case "radio":
       return h.span.class("fk-pdf-annotator__radio-dot");
@@ -393,16 +390,13 @@ const jsonInspector = (model: Model, h: Html.H<Message>): View.Content<Message> 
           h.p.children("Annotation JSON"),
           h.span.children("Schema version 1 · PDF points"),
         ),
-        Button.view(
-          {
-            icon: X,
-            ariaLabel: "Close JSON inspector",
-            variant: "ghost",
-            size: "icon",
-            onClick: Message.ToggledJsonInspector(),
-          },
-          h,
-        ),
+        Button.view(h, {
+          icon: X,
+          ariaLabel: "Close JSON inspector",
+          variant: "ghost",
+          size: "icon",
+          onClick: Message.ToggledJsonInspector(),
+        }),
       ),
       h.textarea
         .class("fk-pdf-annotator__json-editor")
@@ -416,21 +410,20 @@ const jsonInspector = (model: Model, h: Html.H<Message>): View.Content<Message> 
             .children("Edit the complete versioned document, including custom kinds and metadata.")
         : h.p.class("fk-pdf-annotator__json-error").attr("role", "alert").children(model.jsonError),
       h.div.class("fk-pdf-annotator__json-actions").children(
-        Button.view({ label: "Apply JSON", size: "sm", onClick: Message.AppliedJsonDraft() }, h),
-        Button.view(
-          { label: "Reset", variant: "ghost", size: "sm", onClick: Message.ResetJsonDraft() },
-          h,
-        ),
-        Button.view(
-          {
-            label: "Download",
-            icon: Download,
-            variant: "ghost",
-            size: "sm",
-            onClick: Message.ClickedDownloadJson(),
-          },
-          h,
-        ),
+        Button.view(h, { label: "Apply JSON", size: "sm", onClick: Message.AppliedJsonDraft() }),
+        Button.view(h, {
+          label: "Reset",
+          variant: "ghost",
+          size: "sm",
+          onClick: Message.ResetJsonDraft(),
+        }),
+        Button.view(h, {
+          label: "Download",
+          icon: Download,
+          variant: "ghost",
+          size: "sm",
+          onClick: Message.ClickedDownloadJson(),
+        }),
       ),
     );
 
@@ -565,16 +558,13 @@ const inspectorView = (model: Model, h: Html.H<Message>): View.Content<Message> 
               )
               .children(
                 h.strong.children("Custom data"),
-                Button.view(
-                  {
-                    icon: Plus,
-                    ariaLabel: "Add custom attribute",
-                    variant: "ghost",
-                    size: "icon",
-                    onClick: Message.AddedAnnotationMetadata({ annotationId: annotation.id }),
-                  },
-                  h,
-                ),
+                Button.view(h, {
+                  icon: Plus,
+                  ariaLabel: "Add custom attribute",
+                  variant: "ghost",
+                  size: "icon",
+                  onClick: Message.AddedAnnotationMetadata({ annotationId: annotation.id }),
+                }),
               ),
             h.div.class("fk-pdf-annotator__metadata").children(
               ...Object.entries(annotation.metadata ?? {}).map(([key, value]) =>
@@ -599,19 +589,16 @@ const inspectorView = (model: Model, h: Html.H<Message>): View.Content<Message> 
                         value: nextValue,
                       }),
                     ),
-                  Button.view(
-                    {
-                      icon: X,
-                      ariaLabel: `Delete ${key} attribute`,
-                      variant: "ghost",
-                      size: "icon",
-                      onClick: Message.DeletedAnnotationMetadata({
-                        annotationId: annotation.id,
-                        key,
-                      }),
-                    },
-                    h,
-                  ),
+                  Button.view(h, {
+                    icon: X,
+                    ariaLabel: `Delete ${key} attribute`,
+                    variant: "ghost",
+                    size: "icon",
+                    onClick: Message.DeletedAnnotationMetadata({
+                      annotationId: annotation.id,
+                      key,
+                    }),
+                  }),
                 ),
               ),
               ...(Object.keys(annotation.metadata ?? {}).length === 0
@@ -622,26 +609,20 @@ const inspectorView = (model: Model, h: Html.H<Message>): View.Content<Message> 
               .class("fk-pdf-annotator__shortcut")
               .children("Arrow keys nudge by 1 pt. Hold Shift for 10 pt."),
             h.div.class("fk-pdf-annotator__inspector-actions").children(
-              Button.view(
-                {
-                  label: "Duplicate",
-                  icon: Copy,
-                  variant: "ghost",
-                  size: "sm",
-                  onClick: Message.DuplicatedAnnotation({ annotationId: annotation.id }),
-                },
-                h,
-              ),
-              Button.view(
-                {
-                  label: "Delete",
-                  icon: Trash2,
-                  variant: "danger",
-                  size: "sm",
-                  onClick: Message.DeletedAnnotation({ annotationId: annotation.id }),
-                },
-                h,
-              ),
+              Button.view(h, {
+                label: "Duplicate",
+                icon: Copy,
+                variant: "ghost",
+                size: "sm",
+                onClick: Message.DuplicatedAnnotation({ annotationId: annotation.id }),
+              }),
+              Button.view(h, {
+                label: "Delete",
+                icon: Trash2,
+                variant: "danger",
+                size: "sm",
+                onClick: Message.DeletedAnnotation({ annotationId: annotation.id }),
+              }),
             ),
           ]),
     );
@@ -656,7 +637,7 @@ const toolbarView = (model: Model, h: Html.H<Message>): View.Content<Message> | 
       .children(
         h.span
           .class("fk-pdf-annotator__document-icon")
-          .children(Icon.view({ icon: FileText, size: 15 }, h)),
+          .children(Icon.view(h, { icon: FileText, size: 15 })),
         h.div.children(
           h.strong.children(document.name),
           h.span.children(
@@ -665,97 +646,73 @@ const toolbarView = (model: Model, h: Html.H<Message>): View.Content<Message> | 
         ),
       ),
     h.div.class("fk-pdf-annotator__page-controls").children(
-      Button.view(
-        {
-          icon: ChevronLeft,
-          ariaLabel: "Previous page",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: document.currentPage <= 1 || model.isRenderingPage,
-          onClick: Message.RequestedPage({ page: document.currentPage - 1 }),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: ChevronLeft,
+        ariaLabel: "Previous page",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: document.currentPage <= 1 || model.isRenderingPage,
+        onClick: Message.RequestedPage({ page: document.currentPage - 1 }),
+      }),
       h.span
         .class("fk-pdf-annotator__page-label")
         .children(`Page ${document.currentPage} of ${document.pageCount}`),
-      Button.view(
-        {
-          icon: ChevronRight,
-          ariaLabel: "Next page",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: document.currentPage >= document.pageCount || model.isRenderingPage,
-          onClick: Message.RequestedPage({ page: document.currentPage + 1 }),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: ChevronRight,
+        ariaLabel: "Next page",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: document.currentPage >= document.pageCount || model.isRenderingPage,
+        onClick: Message.RequestedPage({ page: document.currentPage + 1 }),
+      }),
       h.span.class("fk-pdf-annotator__control-divider").attr("aria-hidden", "true"),
-      Button.view(
-        {
-          icon: ZoomOut,
-          ariaLabel: "Zoom out",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: model.zoom <= 0.25,
-          onClick: Message.ChangedZoom({ zoom: model.zoom - 0.25 }),
-        },
-        h,
-      ),
-      Button.view(
-        {
-          label: `${Math.round(model.zoom * 100)}%`,
-          ariaLabel: "Reset zoom to 100 percent",
-          variant: "ghost",
-          size: "sm",
-          onClick: Message.ChangedZoom({ zoom: 1 }),
-        },
-        h,
-      ),
-      Button.view(
-        {
-          icon: ZoomIn,
-          ariaLabel: "Zoom in",
-          variant: "ghost",
-          size: "icon",
-          isDisabled: model.zoom >= 4,
-          onClick: Message.ChangedZoom({ zoom: model.zoom + 0.25 }),
-        },
-        h,
-      ),
+      Button.view(h, {
+        icon: ZoomOut,
+        ariaLabel: "Zoom out",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: model.zoom <= 0.25,
+        onClick: Message.ChangedZoom({ zoom: model.zoom - 0.25 }),
+      }),
+      Button.view(h, {
+        label: `${Math.round(model.zoom * 100)}%`,
+        ariaLabel: "Reset zoom to 100 percent",
+        variant: "ghost",
+        size: "sm",
+        onClick: Message.ChangedZoom({ zoom: 1 }),
+      }),
+      Button.view(h, {
+        icon: ZoomIn,
+        ariaLabel: "Zoom in",
+        variant: "ghost",
+        size: "icon",
+        isDisabled: model.zoom >= 4,
+        onClick: Message.ChangedZoom({ zoom: model.zoom + 0.25 }),
+      }),
     ),
     h.div.class("fk-pdf-annotator__toolbar-actions").children(
       uploadControl(model, "compact", h),
-      Button.view(
-        {
-          label: "JSON",
-          icon: Braces,
-          variant: model.isJsonInspectorOpen ? "secondary" : "ghost",
-          size: "sm",
-          onClick: Message.ToggledJsonInspector(),
-        },
-        h,
-      ),
-      Button.view(
-        {
-          label: "Clear",
-          variant: "ghost",
-          size: "sm",
-          isDisabled: model.annotations.length === 0,
-          onClick: Message.ClickedClearAnnotations(),
-        },
-        h,
-      ),
-      Button.view(
-        {
-          label: model.exportStatus === "Exporting" ? "Creating…" : "Download PDF",
-          icon: Download,
-          size: "sm",
-          isDisabled: model.exportStatus === "Exporting",
-          onClick: Message.ClickedDownload(),
-        },
-        h,
-      ),
+      Button.view(h, {
+        label: "JSON",
+        icon: Braces,
+        variant: model.isJsonInspectorOpen ? "secondary" : "ghost",
+        size: "sm",
+        onClick: Message.ToggledJsonInspector(),
+      }),
+      Button.view(h, {
+        label: "Clear",
+        variant: "ghost",
+        size: "sm",
+        isDisabled: model.annotations.length === 0,
+        onClick: Message.ClickedClearAnnotations(),
+      }),
+      Button.view(h, {
+        label: model.exportStatus === "Exporting" ? "Creating…" : "Download PDF",
+        icon: Download,
+        size: "sm",
+        isDisabled: model.exportStatus === "Exporting",
+        onClick: Message.ClickedDownload(),
+      }),
     ),
   );
 };
@@ -774,7 +731,7 @@ const ghostView = (model: Model, h: Html.H<Message>): View.Content<Message> | nu
     .style(ghostStyle)
     .attr("aria-hidden", "true")
     .children(
-      ...(definition === undefined ? [] : [Icon.view({ icon: definition.icon, size: 14 }, h)]),
+      ...(definition === undefined ? [] : [Icon.view(h, { icon: definition.icon, size: 14 })]),
       definition?.label ?? kind,
     );
 };

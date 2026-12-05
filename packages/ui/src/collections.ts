@@ -16,12 +16,12 @@ type AccordionItem<Message> = Readonly<{
 }>;
 
 const accordion = <Message>(
-  config: Readonly<{ items: ReadonlyArray<AccordionItem<Message>> }>,
   h: Html.H<Message>,
+  config: Readonly<{ items: ReadonlyArray<AccordionItem<Message>> }>,
 ): View.Content<Message> =>
   h.div
     .pipe(applySx(layoutStyles.stack))
-    .children(...config.items.map((item) => Disclosure.view(item, h)));
+    .children(...config.items.map((item) => Disclosure.view(h, item)));
 
 export const Accordion = { view: accordion } as const;
 export const Collapsible = { view: Disclosure.view } as const;

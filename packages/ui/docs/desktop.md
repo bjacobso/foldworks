@@ -43,24 +43,18 @@ const save = {
   shortcut: Shortcuts.shortcut("s", "Mod", "Shift"),
 };
 // Add this hidden registration marker as a child in the view.
-Shortcuts.registration(
-  {
-    bindings: [save],
+Shortcuts.registration(h, {
+  bindings: [save],
+  platform: "other",
+  toParentMessage: (message) => Message.Invoked({ id: message.id }),
+});
+Button.view(h, {
+  command: {
+    definition: save,
     platform: "other",
-    toParentMessage: (message) => Message.Invoked({ id: message.id }),
+    toMessage: (id) => Message.Invoked({ id }),
   },
-  h,
-);
-Button.view(
-  {
-    command: {
-      definition: save,
-      platform: "other",
-      toMessage: (id) => Message.Invoked({ id }),
-    },
-  },
-  h,
-);
+});
 Stateful.Menu.fromCommand(save);
 Stateful.Command.fromCommand(save);
 ```

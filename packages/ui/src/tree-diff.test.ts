@@ -116,7 +116,7 @@ describe("TreeDiff view", () => {
         node("n", "new"),
       ]),
     ];
-    const html = render((h) => TreeDiff.view({ label: "Proposed change", before: flow, after }, h));
+    const html = render((h) => TreeDiff.view(h, { label: "Proposed change", before: flow, after }));
     expect(text(html, "p")).toBe("1 added");
     expect(findAll(html, "li").map((row) => View.textOf(row))).toEqual([
       "workflow",
@@ -144,7 +144,7 @@ describe("TreeDiff view", () => {
   it("counts a node that moved and was edited as both", () => {
     const before = [node("w", "workflow", [node("b"), node("y")])];
     const after = [node("w", "workflow", [node("y", "y", [node("b", "B!")])])];
-    const html = render((h) => TreeDiff.view({ label: "Change", before, after }, h));
+    const html = render((h) => TreeDiff.view(h, { label: "Change", before, after }));
     expect(text(html, "p")).toBe("1 moved · 1 edited");
     expect(text(html, '[data-status="Moved"]')).toBe("→B!was b (moved and edited)");
   });

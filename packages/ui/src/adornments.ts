@@ -8,10 +8,10 @@ import { contentStyles } from "./primitive.styles";
 
 /** A compact count shown after a label. `label` replaces the number for assistive technology. */
 export const countView = <Message>(
+  h: Html.H<Message>,
   count: number | string,
   label: string | undefined,
   slot: SlotProps<Message> | undefined,
-  h: Html.H<Message>,
   ...extra: ReadonlyArray<stylex.StyleXStyles>
 ): View.Content<Message> =>
   h.span
@@ -28,9 +28,9 @@ export const countView = <Message>(
 
 /** A decorative attention dot with a visually hidden explanation. */
 export const attentionView = <Message>(
+  h: Html.H<Message>,
   label: string,
   slot: SlotProps<Message> | undefined,
-  h: Html.H<Message>,
 ): ReadonlyArray<View.Content<Message>> => [
   h.span.pipe(applySlot(slot, styles.attentionDot)).attr("aria-hidden", "true"),
   h.span.pipe(applySlot(undefined, contentStyles.visuallyHidden)).children(label),
@@ -56,17 +56,17 @@ export const hasAdornments = <Message>(option: AdornedOption<Message>): boolean 
   option.count !== undefined || option.badge !== undefined || option.needsAttention === true;
 
 export const optionAdornments = <Message>(
+  h: Html.H<Message>,
   option: AdornedOption<Message>,
   slots: Readonly<Partial<Record<AdornmentSlot, SlotProps<Message>>>> | undefined,
-  h: Html.H<Message>,
 ): ReadonlyArray<View.Content<Message>> => [
   ...(option.count === undefined
     ? []
-    : [countView<Message>(option.count, option.countLabel, slots?.count, h)]),
+    : [countView<Message>(h, option.count, option.countLabel, slots?.count)]),
   ...(option.badge === undefined
     ? []
     : [h.span.pipe(applySlot(slots?.badge, styles.withAdornments)).children(...option.badge)]),
   ...(option.needsAttention === true
-    ? attentionView<Message>(option.attentionLabel ?? "Needs attention", slots?.attention, h)
+    ? attentionView<Message>(h, option.attentionLabel ?? "Needs attention", slots?.attention)
     : []),
 ];

@@ -29,7 +29,7 @@ const expectReadOnlyAnswer = (html: RenderedNode) => {
 describe("ReadOnlyValue", () => {
   it("exposes a focusable read-only textbox, not a disabled control", () => {
     const html = render((h) =>
-      ReadOnlyValue.view({ value: "Ada Lovelace", ariaLabel: "Legal name" }, h),
+      ReadOnlyValue.view(h, { value: "Ada Lovelace", ariaLabel: "Legal name" }),
     );
 
     expectReadOnlyAnswer(html);
@@ -39,9 +39,9 @@ describe("ReadOnlyValue", () => {
   });
 
   it("announces a missing answer and accepts a custom empty label", () => {
-    const fallback = render((h) => ReadOnlyValue.view({ ariaLabel: "Middle name" }, h));
+    const fallback = render((h) => ReadOnlyValue.view(h, { ariaLabel: "Middle name" }));
     const custom = render((h) =>
-      ReadOnlyValue.view({ ariaLabel: "Middle name", value: "", emptyLabel: "Not answered" }, h),
+      ReadOnlyValue.view(h, { ariaLabel: "Middle name", value: "", emptyLabel: "Not answered" }),
     );
 
     expect(attr(fallback, "div", "data-empty")).toBe("true");
@@ -52,16 +52,13 @@ describe("ReadOnlyValue", () => {
 
   it("marks multiline answers and submits a hidden form value", () => {
     const html = render((h) =>
-      ReadOnlyValue.view(
-        {
-          value: "Engineering",
-          formValue: "eng",
-          name: "department",
-          ariaLabel: "Department",
-          isMultiline: true,
-        },
-        h,
-      ),
+      ReadOnlyValue.view(h, {
+        value: "Engineering",
+        formValue: "eng",
+        name: "department",
+        ariaLabel: "Department",
+        isMultiline: true,
+      }),
     );
 
     expect(attr(html, "div", "aria-multiline")).toBe("true");
@@ -71,7 +68,7 @@ describe("ReadOnlyValue", () => {
 
   it("renders rich children in place of plain text", () => {
     const html = render((h) =>
-      ReadOnlyValue.view({ ariaLabel: "Address", children: [h.span("1 Main St")] }, h),
+      ReadOnlyValue.view(h, { ariaLabel: "Address", children: [h.span("1 Main St")] }),
     );
 
     expect(text(html, "div")).toBe("1 Main St");
@@ -81,13 +78,15 @@ describe("ReadOnlyValue", () => {
 describe("value presentation", () => {
   it("shows Input and Textarea answers without an editable control", () => {
     const input = render((h) =>
-      Input.view(
-        { ariaLabel: "Given name", value: "Ada", name: "given", presentation: "value" },
-        h,
-      ),
+      Input.view(h, {
+        ariaLabel: "Given name",
+        value: "Ada",
+        name: "given",
+        presentation: "value",
+      }),
     );
     const textarea = render((h) =>
-      Textarea.view({ ariaLabel: "Notes", value: "Line one\nLine two", presentation: "value" }, h),
+      Textarea.view(h, { ariaLabel: "Notes", value: "Line one\nLine two", presentation: "value" }),
     );
 
     expectReadOnlyAnswer(input);
@@ -100,10 +99,12 @@ describe("value presentation", () => {
 
   it("masks password answers with a fixed length", () => {
     const html = render((h) =>
-      Input.view(
-        { ariaLabel: "Password", type: "password", value: "hunter2", presentation: "value" },
-        h,
-      ),
+      Input.view(h, {
+        ariaLabel: "Password",
+        type: "password",
+        value: "hunter2",
+        presentation: "value",
+      }),
     );
 
     expect(text(html, '[role="textbox"]')).toBe("••••••••");
@@ -111,42 +112,33 @@ describe("value presentation", () => {
 
   it("omits form submission for explicitly disabled answers", () => {
     const input = render((h) =>
-      Input.view(
-        {
-          ariaLabel: "Given name",
-          value: "Ada",
-          name: "given",
-          isDisabled: true,
-          presentation: "value",
-        },
-        h,
-      ),
+      Input.view(h, {
+        ariaLabel: "Given name",
+        value: "Ada",
+        name: "given",
+        isDisabled: true,
+        presentation: "value",
+      }),
     );
     const field = render((h) =>
-      Field.input(
-        {
-          id: "name",
-          label: "Name",
-          value: "Ada",
-          name: "name",
-          isDisabled: true,
-          presentation: "value",
-        },
-        h,
-      ),
+      Field.input(h, {
+        id: "name",
+        label: "Name",
+        value: "Ada",
+        name: "name",
+        isDisabled: true,
+        presentation: "value",
+      }),
     );
     const native = render((h) =>
-      NativeSelect.view(
-        {
-          value: "ops",
-          options,
-          ariaLabel: "Team",
-          name: "team",
-          isDisabled: true,
-          presentation: "value",
-        },
-        h,
-      ),
+      NativeSelect.view(h, {
+        value: "ops",
+        options,
+        ariaLabel: "Team",
+        name: "team",
+        isDisabled: true,
+        presentation: "value",
+      }),
     );
 
     expect(has(input, 'input[type="hidden"]')).toBe(false);
@@ -164,11 +156,13 @@ describe("value presentation", () => {
       update: ($) => $.model,
       view: (h) =>
         h.div(
-          Label.view({ id: "given-label", for: "given", children: ["Given name"] }, h),
-          Input.view(
-            { id: "given", ariaLabelledBy: "given-label", value: "Ada", presentation: "value" },
-            h,
-          ),
+          Label.view(h, { id: "given-label", for: "given", children: ["Given name"] }),
+          Input.view(h, {
+            id: "given",
+            ariaLabelledBy: "given-label",
+            value: "Ada",
+            presentation: "value",
+          }),
         ),
     });
 
@@ -180,47 +174,41 @@ describe("value presentation", () => {
 
   it("shows option labels for native selects and radio groups", () => {
     const native = render((h) =>
-      NativeSelect.view(
-        { value: "ops", options, ariaLabel: "Team", name: "team", presentation: "value" },
-        h,
-      ),
+      NativeSelect.view(h, {
+        value: "ops",
+        options,
+        ariaLabel: "Team",
+        name: "team",
+        presentation: "value",
+      }),
     );
     const compact = render((h) =>
-      Select.control(
-        {
-          value: "eng",
-          options,
-          ariaLabel: "Team",
-          presentation: "value",
-          onChange: () => undefined as never,
-        },
-        h,
-      ),
+      Select.control(h, {
+        value: "eng",
+        options,
+        ariaLabel: "Team",
+        presentation: "value",
+        onChange: () => undefined as never,
+      }),
     );
     const radio = render((h) =>
-      RadioGroup.view(
-        {
-          name: "team",
-          value: "eng",
-          options,
-          ariaLabel: "Team",
-          presentation: "value",
-          onChange: () => undefined as never,
-        },
-        h,
-      ),
+      RadioGroup.view(h, {
+        name: "team",
+        value: "eng",
+        options,
+        ariaLabel: "Team",
+        presentation: "value",
+        onChange: () => undefined as never,
+      }),
     );
     const unanswered = render((h) =>
-      RadioGroup.view(
-        {
-          name: "team",
-          options,
-          ariaLabel: "Team",
-          presentation: "value",
-          onChange: () => undefined as never,
-        },
-        h,
-      ),
+      RadioGroup.view(h, {
+        name: "team",
+        options,
+        ariaLabel: "Team",
+        presentation: "value",
+        onChange: () => undefined as never,
+      }),
     );
 
     expect(text(native, '[role="textbox"]')).toBe("Operations");
@@ -235,16 +223,13 @@ describe("value presentation", () => {
 
   it("keeps checkbox semantics read-only instead of disabled", () => {
     const html = render((h) =>
-      Checkbox.view(
-        {
-          id: "consent",
-          label: "Consented to background check",
-          isChecked: true,
-          presentation: "value",
-          onToggle: () => undefined as never,
-        },
-        h,
-      ),
+      Checkbox.view(h, {
+        id: "consent",
+        label: "Consented to background check",
+        isChecked: true,
+        presentation: "value",
+        onToggle: () => undefined as never,
+      }),
     );
 
     expect(attr(html, '[role="checkbox"]', "aria-readonly")).toBe("true");
@@ -254,32 +239,26 @@ describe("value presentation", () => {
 
   it("formats number answers and links field labels and descriptions", () => {
     const number = render((h) =>
-      NumberField.view(
-        {
-          id: "hours",
-          label: "Hours per week",
-          description: "Scheduled hours",
-          value: 37.5,
-          presentation: "value",
-          formatValue: (value) => `${value} h`,
-          onChange: () => undefined as never,
-        },
-        h,
-      ),
+      NumberField.view(h, {
+        id: "hours",
+        label: "Hours per week",
+        description: "Scheduled hours",
+        value: 37.5,
+        presentation: "value",
+        formatValue: (value) => `${value} h`,
+        onChange: () => undefined as never,
+      }),
     );
     const field = render((h) =>
-      Field.select(
-        {
-          id: "team",
-          label: "Team",
-          description: "Primary team",
-          value: "ops",
-          options,
-          presentation: "value",
-          error: "Confirm the team",
-        },
-        h,
-      ),
+      Field.select(h, {
+        id: "team",
+        label: "Team",
+        description: "Primary team",
+        value: "ops",
+        options,
+        presentation: "value",
+        error: "Confirm the team",
+      }),
     );
 
     expect(text(number, '[role="textbox"]')).toBe("37.5 h");
@@ -314,15 +293,12 @@ describe("committed input values", () => {
           : { ...$.model, committed: message.value },
       view: (h, model) =>
         h.div(
-          Input.view<Message>(
-            {
-              ariaLabel: "Sample",
-              value: model.draft,
-              onInput: (value) => ({ _tag: "Typed", value }),
-              onChange: (value) => ({ _tag: "Committed", value }),
-            },
-            h,
-          ),
+          Input.view<Message>(h, {
+            ariaLabel: "Sample",
+            value: model.draft,
+            onInput: (value) => ({ _tag: "Typed", value }),
+            onChange: (value) => ({ _tag: "Committed", value }),
+          }),
           h.output(model.committed),
         ),
     });
@@ -346,10 +322,10 @@ describe("committed input values", () => {
 
     const html = render<Message>((h) =>
       h.div(
-        Field.input({ id: "a", label: "A", onChange: commit }, h),
-        Field.textarea({ id: "b", label: "B", onChange: commit }, h),
-        Field.input({ id: "c", label: "C", isReadOnly: true, onChange: commit }, h),
-        Textarea.view({ id: "notes", ariaLabel: "Notes", onChange: commit }, h),
+        Field.input(h, { id: "a", label: "A", onChange: commit }),
+        Field.textarea(h, { id: "b", label: "B", onChange: commit }),
+        Field.input(h, { id: "c", label: "C", isReadOnly: true, onChange: commit }),
+        Textarea.view(h, { id: "notes", ariaLabel: "Notes", onChange: commit }),
       ),
     );
 
@@ -363,17 +339,17 @@ describe("committed input values", () => {
 describe("Button icon and link", () => {
   it("requires an accessible label for icon buttons", () => {
     const html = render((h) =>
-      Button.icon({ icon: Minus, label: "Zoom out", size: "sm", onClick: undefined as never }, h),
+      Button.icon(h, { icon: Minus, label: "Zoom out", size: "sm", onClick: undefined as never }),
     );
 
     expect(attr(html, "button", "aria-label")).toBe("Zoom out");
     expect(attr(html, "button", "type")).toBe("button");
-    expect(() => render((h) => Button.icon({ icon: Minus, label: " " }, h))).toThrow(/label/);
+    expect(() => render((h) => Button.icon(h, { icon: Minus, label: " " }))).toThrow(/label/);
   });
 
   it("keeps button semantics for link-styled actions", () => {
     const html = render((h) =>
-      Button.view({ label: "Back to journeys", variant: "link", onClick: undefined as never }, h),
+      Button.view(h, { label: "Back to journeys", variant: "link", onClick: undefined as never }),
     );
 
     expect(attr(html, "button", "type")).toBe("button");

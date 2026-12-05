@@ -91,7 +91,7 @@ const toneFor = (status: string): Badge.Tone =>
           : "muted";
 
 const badge = (status: string, h: Html.H<Message>): View.Content<Message> =>
-  Badge.view({ label: status, tone: toneFor(status), dot: true }, h);
+  Badge.view(h, { label: status, tone: toneFor(status), dot: true });
 
 const dateLabel = (value: string): string => {
   const date = new Date(`${value}T00:00:00Z`);
@@ -116,27 +116,24 @@ const accessory = (model: Model, row: Row, h: Html.H<Message>): View.Content<Mes
       : []),
     ...(thread
       ? [
-          Button.view(
-            {
-              label: statusOf(thread),
-              ariaLabel: `Open thread: ${row.text}`,
-              variant: "ghost",
-              size: "xs",
-              attrs: {
-                "data-thread-status": statusOf(thread),
-                "data-thread-id": row.id,
-              },
-              onClick: Message.OpenedNode({ id: row.id }),
-              children: [
-                h.span
-                  .class(
-                    `orchestrator__dot orchestrator__dot--${statusOf(thread).toLowerCase().replaceAll(" ", "-")}`,
-                  )
-                  .attr("aria-hidden", "true"),
-              ],
+          Button.view(h, {
+            label: statusOf(thread),
+            ariaLabel: `Open thread: ${row.text}`,
+            variant: "ghost",
+            size: "xs",
+            attrs: {
+              "data-thread-status": statusOf(thread),
+              "data-thread-id": row.id,
             },
-            h,
-          ),
+            onClick: Message.OpenedNode({ id: row.id }),
+            children: [
+              h.span
+                .class(
+                  `orchestrator__dot orchestrator__dot--${statusOf(thread).toLowerCase().replaceAll(" ", "-")}`,
+                )
+                .attr("aria-hidden", "true"),
+            ],
+          }),
         ]
       : needing || working
         ? [
@@ -147,16 +144,13 @@ const accessory = (model: Model, row: Row, h: Html.H<Message>): View.Content<Mes
           ]
         : [
             h.span.class("orchestrator__open-note").children(
-              Button.view(
-                {
-                  icon: ArrowUpRight,
-                  ariaLabel: `Open details: ${row.text}`,
-                  variant: "ghost",
-                  size: "xs",
-                  onClick: Message.OpenedNode({ id: row.id }),
-                },
-                h,
-              ),
+              Button.view(h, {
+                icon: ArrowUpRight,
+                ariaLabel: `Open details: ${row.text}`,
+                variant: "ghost",
+                size: "xs",
+                onClick: Message.OpenedNode({ id: row.id }),
+              }),
             ),
           ]),
   );
@@ -181,18 +175,15 @@ const folded = (
               ? `${thread.context.length} context sources`
               : `${contextFor(model, row.id).length} context sources available`,
           ),
-        Button.view(
-          {
-            label: thread.agent.transcript.length ? "Open thread" : "Start task",
-            icon: thread.agent.transcript.length ? ArrowUpRight : Play,
-            variant: "ghost",
-            size: "xs",
-            onClick: thread.agent.transcript.length
-              ? Message.OpenedNode({ id: row.id })
-              : Message.StartedThread({ id: row.id }),
-          },
-          h,
-        ),
+        Button.view(h, {
+          label: thread.agent.transcript.length ? "Open thread" : "Start task",
+          icon: thread.agent.transcript.length ? ArrowUpRight : Play,
+          variant: "ghost",
+          size: "xs",
+          onClick: thread.agent.transcript.length
+            ? Message.OpenedNode({ id: row.id })
+            : Message.StartedThread({ id: row.id }),
+        }),
       ),
     ),
   };
@@ -249,74 +240,56 @@ const outlinePane = (model: Model, h: Html.H<Message>): View.Content<Message> =>
             .class("orchestrator__subtitle")
             .children("Think in bullets. Put a thought in motion."),
         ),
-        Button.view(
-          {
-            label: "New thread",
-            icon: Plus,
-            variant: "outline",
-            size: "sm",
-            onClick: Message.AddedThread(),
-          },
-          h,
-        ),
+        Button.view(h, {
+          label: "New thread",
+          icon: Plus,
+          variant: "outline",
+          size: "sm",
+          onClick: Message.AddedThread(),
+        }),
       ),
       h.div
         .class("orchestrator__tools")
         .attr("role", "toolbar")
         .attr("aria-label", "Workspace tools")
         .children(
-          Button.view(
-            {
-              icon: Undo2,
-              ariaLabel: "Undo outline edit",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: !History.canUndo(model.outline.history),
-              onClick: outlineMessage(Outliner.Message.ClickedUndo()),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              icon: Redo2,
-              ariaLabel: "Redo outline edit",
-              variant: "ghost",
-              size: "icon",
-              isDisabled: !History.canRedo(model.outline.history),
-              onClick: outlineMessage(Outliner.Message.ClickedRedo()),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              icon: ChevronsDownUp,
-              ariaLabel: "Collapse all branches",
-              variant: "ghost",
-              size: "icon",
-              onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: true })),
-            },
-            h,
-          ),
-          Button.view(
-            {
-              icon: ChevronsUpDown,
-              ariaLabel: "Expand all branches",
-              variant: "ghost",
-              size: "icon",
-              onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: false })),
-            },
-            h,
-          ),
+          Button.view(h, {
+            icon: Undo2,
+            ariaLabel: "Undo outline edit",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: !History.canUndo(model.outline.history),
+            onClick: outlineMessage(Outliner.Message.ClickedUndo()),
+          }),
+          Button.view(h, {
+            icon: Redo2,
+            ariaLabel: "Redo outline edit",
+            variant: "ghost",
+            size: "icon",
+            isDisabled: !History.canRedo(model.outline.history),
+            onClick: outlineMessage(Outliner.Message.ClickedRedo()),
+          }),
+          Button.view(h, {
+            icon: ChevronsDownUp,
+            ariaLabel: "Collapse all branches",
+            variant: "ghost",
+            size: "icon",
+            onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: true })),
+          }),
+          Button.view(h, {
+            icon: ChevronsUpDown,
+            ariaLabel: "Expand all branches",
+            variant: "ghost",
+            size: "icon",
+            onClick: outlineMessage(Outliner.Message.SetAllCollapsed({ collapsed: false })),
+          }),
           h.span.class("orchestrator__tool-spacer"),
-          Button.view(
-            {
-              label: model.showFoldedViews ? "Summaries on" : "Summaries off",
-              variant: "ghost",
-              size: "xs",
-              onClick: Message.ToggledFoldedViews(),
-            },
-            h,
-          ),
+          Button.view(h, {
+            label: model.showFoldedViews ? "Summaries on" : "Summaries off",
+            variant: "ghost",
+            size: "xs",
+            onClick: Message.ToggledFoldedViews(),
+          }),
         ),
       h.div.class("orchestrator__outline").children(keyedOutliner),
       h.footer
@@ -355,16 +328,13 @@ const contextView = (
               ...sources.map((source) =>
                 h.li.children(
                   h.p.children(source.text),
-                  Button.view(
-                    {
-                      label: "Reveal in outline",
-                      variant: "link",
-                      size: "xs",
-                      isDisabled: !find(model.outline.items, source.id),
-                      onClick: outlineMessage(Outliner.Message.Reveal({ id: source.id })),
-                    },
-                    h,
-                  ),
+                  Button.view(h, {
+                    label: "Reveal in outline",
+                    variant: "link",
+                    size: "xs",
+                    isDisabled: !find(model.outline.items, source.id),
+                    onClick: outlineMessage(Outliner.Message.Reveal({ id: source.id })),
+                  }),
                 ),
               ),
             ),
@@ -388,7 +358,7 @@ const resultView = (
     .class("orchestrator__detail-body")
     .attr("data-result-view", "true")
     .children(
-      Icon.view({ icon: CircleCheck, size: 24 }, h),
+      Icon.view(h, { icon: CircleCheck, size: 24 }),
       h.h3.children(thread.result ? "A result you can keep" : "Results land here"),
       h.p
         .class("orchestrator__result-text")
@@ -398,17 +368,14 @@ const resultView = (
         ),
       ...(thread.result
         ? [
-            Button.view(
-              {
-                label: promoted ? "Added to outline" : "Add result to outline",
-                icon: Plus,
-                variant: "outline",
-                size: "sm",
-                isDisabled: promoted,
-                onClick: Message.PromotedResult({ id }),
-              },
-              h,
-            ),
+            Button.view(h, {
+              label: promoted ? "Added to outline" : "Add result to outline",
+              icon: Plus,
+              variant: "outline",
+              size: "sm",
+              isDisabled: promoted,
+              onClick: Message.PromotedResult({ id }),
+            }),
             h.p
               .class("orchestrator__muted")
               .children(
@@ -458,14 +425,11 @@ const chatView = (
             /* Streamed inputs may be incomplete. */
           }
           return [
-            TreeDiff.view(
-              {
-                label: "Proposed thread result",
-                before: [],
-                after: [{ id: "result", label: recommendation, children: [] }],
-              },
-              builder,
-            ),
+            TreeDiff.view(builder, {
+              label: "Proposed thread result",
+              before: [],
+              after: [{ id: "result", label: recommendation, children: [] }],
+            }),
           ];
         },
       },
@@ -484,7 +448,7 @@ const detailPane = (model: Model, h: Html.H<Message>): View.Content<Message> => 
         h.div
           .class("orchestrator__welcome")
           .children(
-            Icon.view({ icon: Bot, size: 28 }, h),
+            Icon.view(h, { icon: Bot, size: 28 }),
             h.h2.children("A thread for any thought."),
             h.p.children(
               "Open a task to see its conversation, context, and result. Keep your notes and your work together.",
@@ -513,57 +477,45 @@ const detailPane = (model: Model, h: Html.H<Message>): View.Content<Message> => 
       h.header.class("orchestrator__detail-header").children(
         h.div.class("orchestrator__row").children(
           h.span.class("orchestrator__eyebrow").children(path.join(" / ") || "WORKSPACE"),
-          Button.view(
-            {
-              icon: X,
-              ariaLabel: "Close details",
-              variant: "ghost",
-              size: "xs",
-              onClick: Message.ClosedDetail(),
-            },
-            h,
-          ),
+          Button.view(h, {
+            icon: X,
+            ariaLabel: "Close details",
+            variant: "ghost",
+            size: "xs",
+            onClick: Message.ClosedDetail(),
+          }),
         ),
         h.h2.children(node.text),
         h.div.class("orchestrator__row").children(
           ...(thread
             ? [badge(statusOf(thread), h)]
-            : [Badge.view({ label: "Note", tone: "muted" }, h)]),
-          Button.view(
-            {
-              label: "Focus branch",
-              icon: Focus,
-              variant: "ghost",
-              size: "xs",
-              onClick: outlineMessage(Outliner.Message.Hoisted({ id })),
-            },
-            h,
-          ),
+            : [Badge.view(h, { label: "Note", tone: "muted" })]),
+          Button.view(h, {
+            label: "Focus branch",
+            icon: Focus,
+            variant: "ghost",
+            size: "xs",
+            onClick: outlineMessage(Outliner.Message.Hoisted({ id })),
+          }),
         ),
         h.div.class("orchestrator__due").children(
-          DateInput.view(
-            {
-              model: model.dateInputs[id] ?? dateInputFor(id, model.dates[id]),
-              value: DateInput.iso.parse(model.dates[id] ?? "") ?? null,
-              label: "Due date",
-              toParentMessage: (message) => Message.GotDueDateMessage({ id, message }),
-            },
-            h,
-          ),
+          DateInput.view(h, {
+            model: model.dateInputs[id] ?? dateInputFor(id, model.dates[id]),
+            value: DateInput.iso.parse(model.dates[id] ?? "") ?? null,
+            label: "Due date",
+            toParentMessage: (message) => Message.GotDueDateMessage({ id, message }),
+          }),
         ),
-        SegmentedControl.view(
-          {
-            value: model.detailView,
-            ariaLabel: "Detail view",
-            options: [
-              { value: "Thread", label: "Thread" },
-              { value: "Context", label: "Context" },
-              { value: "Result", label: "Result", isDisabled: !thread },
-            ],
-            onChange: (value) => Message.ChangedDetailView({ value }),
-          },
-          h,
-        ),
+        SegmentedControl.view(h, {
+          value: model.detailView,
+          ariaLabel: "Detail view",
+          options: [
+            { value: "Thread", label: "Thread" },
+            { value: "Context", label: "Context" },
+            { value: "Result", label: "Result", isDisabled: !thread },
+          ],
+          onChange: (value) => Message.ChangedDetailView({ value }),
+        }),
       ),
       ...(model.detailView === "Context"
         ? [contextView(model, id, thread, h)]
@@ -579,16 +531,13 @@ const detailPane = (model: Model, h: Html.H<Message>): View.Content<Message> => 
                     .children(
                       "Attaching a thread keeps this bullet and its notes in place. You choose when to start.",
                     ),
-                  Button.view(
-                    {
-                      label: "Attach a thread",
-                      icon: Bot,
-                      variant: "outline",
-                      size: "sm",
-                      onClick: Message.AttachedThread({ id }),
-                    },
-                    h,
-                  ),
+                  Button.view(h, {
+                    label: "Attach a thread",
+                    icon: Bot,
+                    variant: "outline",
+                    size: "sm",
+                    onClick: Message.AttachedThread({ id }),
+                  }),
                 ),
               ]),
     );
@@ -609,20 +558,17 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
         ...(working ? [badge(`${working} working`, h)] : []),
         ...(needing
           ? [
-              Button.view(
-                {
-                  label: `${needing} needs you`,
-                  variant: "ghost",
-                  size: "xs",
-                  onClick: Message.OpenedNode({
-                    id: Object.entries(model.threads).find(
-                      ([id, thread]) =>
-                        find(model.outline.items, id) && statusOf(thread) === "Needs you",
-                    )![0],
-                  }),
-                },
-                h,
-              ),
+              Button.view(h, {
+                label: `${needing} needs you`,
+                variant: "ghost",
+                size: "xs",
+                onClick: Message.OpenedNode({
+                  id: Object.entries(model.threads).find(
+                    ([id, thread]) =>
+                      find(model.outline.items, id) && statusOf(thread) === "Needs you",
+                  )![0],
+                }),
+              }),
             ]
           : []),
         h.span.class("orchestrator__tool-spacer"),
@@ -631,30 +577,27 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
             ? "Saved locally"
             : "Could not save · browser storage unavailable",
         ),
-        Badge.view({ label: "Local simulation", variant: "outline", tone: "muted" }, h),
+        Badge.view(h, { label: "Local simulation", variant: "outline", tone: "muted" }),
       ),
-      SplitView.view(
-        {
-          ariaLabel: "Outline workspace",
-          collapseBelow: "lg",
-          gap: "none",
-          panes: [
-            {
-              key: "outline",
-              label: "Outline",
-              width: "minmax(320px, 1fr)",
-              children: [outlinePane(model, h)],
-            },
-            {
-              key: "detail",
-              label: "Details",
-              width: "minmax(340px, 430px)",
-              children: [detailPane(model, h)],
-            },
-          ],
-        },
-        h,
-      ),
+      SplitView.view(h, {
+        ariaLabel: "Outline workspace",
+        collapseBelow: "lg",
+        gap: "none",
+        panes: [
+          {
+            key: "outline",
+            label: "Outline",
+            width: "minmax(320px, 1fr)",
+            children: [outlinePane(model, h)],
+          },
+          {
+            key: "detail",
+            label: "Details",
+            width: "minmax(340px, 430px)",
+            children: [detailPane(model, h)],
+          },
+        ],
+      }),
       h.div
         .class("orchestrator__sr-only")
         .attr("role", "status")

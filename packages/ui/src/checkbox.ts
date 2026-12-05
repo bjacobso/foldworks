@@ -29,8 +29,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const isReadOnly = config.presentation === "value" || config.isReadOnly === true;
   const labelId = `${config.id}-label`;
@@ -80,14 +80,11 @@ export const view = <Message>(
             ...(config.isChecked || config.isIndeterminate === true
               ? [
                   checkbox.indicator(h.span).children(
-                    Icon.view(
-                      {
-                        icon: config.isIndeterminate === true ? Minus : Check,
-                        size: 13,
-                        strokeWidth: 2.5,
-                      },
-                      h,
-                    ),
+                    Icon.view(h, {
+                      icon: config.isIndeterminate === true ? Minus : Check,
+                      size: 13,
+                      strokeWidth: 2.5,
+                    }),
                   ),
                 ]
               : []),
@@ -105,10 +102,10 @@ export const view = <Message>(
               )
               .children(config.label),
             Description.view(
+              h,
               config.description,
               (el) => el.attr("id", descriptionId),
               applySlot(config.slotProps?.description, choiceStyles.description),
-              h,
             ),
           ),
         );

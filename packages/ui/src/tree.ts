@@ -386,6 +386,7 @@ const styles = stylex.create({
 });
 
 export const view = <ParentMessage>(
+  h: Html.H<ParentMessage>,
   config: Config &
     Readonly<{
       model: Model;
@@ -395,7 +396,6 @@ export const view = <ParentMessage>(
       onCheckedChange?: (id: string, checked: boolean) => ParentMessage;
       toParentMessage: (message: Message) => ParentMessage;
     }>,
-  h: Html.H<ParentMessage>,
 ): View.Content<ParentMessage> => {
   const { toParentMessage } = config;
   const model = reconcile(config.model, config.nodes);
@@ -456,31 +456,25 @@ export const view = <ParentMessage>(
           .pipe((el) => appendInlineStyle(el, { paddingInlineStart: `${8 + (level - 1) * 16}px` }))
           .children(
             toggle.children(
-              Icon.view(
-                {
-                  icon: node.branch
-                    ? model.expandedIds.includes(node.id)
-                      ? ChevronDown
-                      : ChevronRight
-                    : FileText,
-                  size: 14,
-                },
-                h,
-              ),
+              Icon.view(h, {
+                icon: node.branch
+                  ? model.expandedIds.includes(node.id)
+                    ? ChevronDown
+                    : ChevronRight
+                  : FileText,
+                size: 14,
+              }),
             ),
             ...checkbox,
             editing
-              ? EditableText.control(
-                  {
-                    id: `${model.id}-rename`,
-                    label: `Rename ${node.label}`,
-                    value: model.draft,
-                    onChange: (value) => toParentMessage(Message.ChangedDraft({ value })),
-                    onCommit: toParentMessage(Message.CommittedRename()),
-                    onCancel: toParentMessage(Message.CancelledRename()),
-                  },
-                  h,
-                )
+              ? EditableText.control(h, {
+                  id: `${model.id}-rename`,
+                  label: `Rename ${node.label}`,
+                  value: model.draft,
+                  onChange: (value) => toParentMessage(Message.ChangedDraft({ value })),
+                  onCommit: toParentMessage(Message.CommittedRename()),
+                  onCancel: toParentMessage(Message.CancelledRename()),
+                })
               : h.span
                   .pipe(applySx(styles.label))
                   .attr("title", node.label)
@@ -551,49 +545,37 @@ export const view = <ParentMessage>(
             .children(
               model.editingId
                 ? [
-                    Button.view(
-                      {
-                        label: "Save name",
-                        size: "xs",
-                        onClick: toParentMessage(Message.CommittedRename()),
-                      },
-                      h,
-                    ),
-                    Button.view(
-                      {
-                        label: "Cancel rename",
-                        size: "xs",
-                        variant: "ghost",
-                        onClick: toParentMessage(Message.CancelledRename()),
-                      },
-                      h,
-                    ),
+                    Button.view(h, {
+                      label: "Save name",
+                      size: "xs",
+                      onClick: toParentMessage(Message.CommittedRename()),
+                    }),
+                    Button.view(h, {
+                      label: "Cancel rename",
+                      size: "xs",
+                      variant: "ghost",
+                      onClick: toParentMessage(Message.CancelledRename()),
+                    }),
                   ]
                 : [
-                    Button.view(
-                      {
-                        label: "Rename",
+                    Button.view(h, {
+                      label: "Rename",
+                      size: "xs",
+                      variant: "ghost",
+                      isDisabled: !active?.renamable,
+                      onClick: toParentMessage(Message.StartedRename()),
+                    }),
+                    ...(["Up", "Down", "Indent", "Outdent"] as const).map((direction) =>
+                      Button.view(h, {
+                        label:
+                          direction === "Up" || direction === "Down"
+                            ? `Move ${direction.toLowerCase()}`
+                            : direction,
                         size: "xs",
                         variant: "ghost",
-                        isDisabled: !active?.renamable,
-                        onClick: toParentMessage(Message.StartedRename()),
-                      },
-                      h,
-                    ),
-                    ...(["Up", "Down", "Indent", "Outdent"] as const).map((direction) =>
-                      Button.view(
-                        {
-                          label:
-                            direction === "Up" || direction === "Down"
-                              ? `Move ${direction.toLowerCase()}`
-                              : direction,
-                          size: "xs",
-                          variant: "ghost",
-                          isDisabled: !moveTarget(model, direction, config),
-                          onClick: toParentMessage(Message.Moved({ direction })),
-                        },
-                        h,
-                      ),
+                        isDisabled: !moveTarget(model, direction, config),
+                        onClick: toParentMessage(Message.Moved({ direction })),
+                      }),
                     ),
                   ],
             ),

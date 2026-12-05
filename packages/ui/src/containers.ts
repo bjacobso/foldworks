@@ -6,13 +6,13 @@ import { applyStyled, type Children, type StyledConfig } from "./catalog.shared"
 import { appendInlineStyle, applySx } from "./sx";
 
 const scrollArea = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       children: Children<Message>;
       maxHeight?: string;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   let root = h.div.pipe(applyStyled(config, styles.scrollArea));
   if (config.maxHeight !== undefined) {
@@ -25,12 +25,12 @@ const scrollArea = <Message>(
 };
 
 const resizable = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       children: Children<Message>;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   let root = h.div.pipe(applyStyled(config, styles.surface, styles.resizable));
   if (config.ariaLabel !== undefined) {
@@ -40,13 +40,13 @@ const resizable = <Message>(
 };
 
 const carousel = <Message>(
+  h: Html.H<Message>,
   config: StyledConfig<Message> &
     Readonly<{
       id: string;
       slides: ReadonlyArray<Readonly<{ label: string; content: Children<Message> }>>;
       ariaLabel?: string;
     }>,
-  h: Html.H<Message>,
 ): View.Content<Message> =>
   h.div
     .pipe(applyStyled(config, styles.carousel))

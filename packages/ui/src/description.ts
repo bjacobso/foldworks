@@ -10,10 +10,10 @@ const applyOptional =
     modifier === undefined ? builder : modifier(builder);
 
 export const view = <Message>(
+  h: Html.H<Message>,
   description: string | undefined,
   baseModifier: ElementModifier<Message> | undefined,
   visibleModifier: ElementModifier<Message>,
-  h: Html.H<Message>,
 ): View.Content<Message> => {
   if (description === undefined) {
     return h.span

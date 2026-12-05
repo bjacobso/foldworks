@@ -25,8 +25,8 @@ export type ViewConfig<Message, R = never> = Omit<
 
 /** Styled alert dialog backed by `effect/ui/kit`'s headless `AlertDialog`. */
 export const view = <Message, R = never>(
-  config: ViewConfig<Message, R>,
   h: Html.H<Message>,
+  config: ViewConfig<Message, R>,
 ): View.Content<Message, R> =>
   KitAlertDialog(h, {
     ...(config.key === undefined ? {} : { key: config.key }),
@@ -50,5 +50,5 @@ export const view = <Message, R = never>(
       Settled: ({ open }) => config.onSettled?.(open),
     },
     view: (parts) =>
-      Dialog.renderParts(parts, { ...config, placement: config.placement ?? "center" }, h),
+      Dialog.renderParts(h, parts, { ...config, placement: config.placement ?? "center" }),
   });

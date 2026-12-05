@@ -27,8 +27,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> =>
   Collapsible(h, {
     key: config.id,
@@ -56,7 +56,7 @@ export const view = <Message>(
                     config.isOpen && disclosureStyles.iconOpen,
                   ),
                 )
-                .children(Icon.view({ icon: ChevronDown, size: 16 }, h)),
+                .children(Icon.view(h, { icon: ChevronDown, size: 16 })),
             ),
           collapsible
             .panel(

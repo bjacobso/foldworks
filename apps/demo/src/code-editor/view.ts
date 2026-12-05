@@ -106,56 +106,40 @@ export const view = (
           ),
         ),
       h.div.class("code-demo__toolbar").children(
-        Select.control(
-          {
-            ariaLabel: "Example language",
-            value: model.editor.document.languageId,
-            options: [
-              { value: "json", label: "JSON configuration" },
-              { value: "yaml", label: "YAML configuration" },
-              { value: environmentLanguage, label: "Environment file" },
-              { value: "typescript", label: "TypeScript" },
-              { value: "text", label: "Plain text" },
-            ],
-            onChange: (languageId) => Message.LoadSample({ languageId }),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            label: "Load 2,000 lines",
-            variant: "outline",
-            onClick: Message.LoadSample({ languageId: "large" }),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            label: model.editor.options.lineWrapping ? "Unwrap lines" : "Wrap lines",
-            variant: "outline",
-            onClick: Message.ToggleWrapping(),
-          },
-          h,
-        ),
-        Button.view(
-          {
-            label:
-              model.workspace.orientation === "Horizontal" ? "Stack documents" : "Side by side",
-            variant: "outline",
-            onClick: Message.ArrangeDocuments(),
-          },
-          h,
-        ),
+        Select.control(h, {
+          ariaLabel: "Example language",
+          value: model.editor.document.languageId,
+          options: [
+            { value: "json", label: "JSON configuration" },
+            { value: "yaml", label: "YAML configuration" },
+            { value: environmentLanguage, label: "Environment file" },
+            { value: "typescript", label: "TypeScript" },
+            { value: "text", label: "Plain text" },
+          ],
+          onChange: (languageId) => Message.LoadSample({ languageId }),
+        }),
+        Button.view(h, {
+          label: "Load 2,000 lines",
+          variant: "outline",
+          onClick: Message.LoadSample({ languageId: "large" }),
+        }),
+        Button.view(h, {
+          label: model.editor.options.lineWrapping ? "Unwrap lines" : "Wrap lines",
+          variant: "outline",
+          onClick: Message.ToggleWrapping(),
+        }),
+        Button.view(h, {
+          label: model.workspace.orientation === "Horizontal" ? "Stack documents" : "Side by side",
+          variant: "outline",
+          onClick: Message.ArrangeDocuments(),
+        }),
         h.div.class("code-demo__save").children(
-          Badge.view(
-            {
-              label: dirty ? "Unsaved changes" : "Snapshot saved",
-              tone: dirty ? "warning" : "success",
-              dot: true,
-            },
-            h,
-          ),
-          Button.view({ label: "Save snapshot", onClick: Message.Save(), isDisabled: !dirty }, h),
+          Badge.view(h, {
+            label: dirty ? "Unsaved changes" : "Snapshot saved",
+            tone: dirty ? "warning" : "success",
+            dot: true,
+          }),
+          Button.view(h, { label: "Save snapshot", onClick: Message.Save(), isDisabled: !dirty }),
         ),
       ),
       ...(["json", "yaml"].includes(model.editor.document.languageId)
@@ -173,106 +157,94 @@ export const view = (
             ),
           ]),
       h.div.class("code-demo__workspace").children(
-        Workspace.view(
-          {
-            model: model.navigator,
-            toParentMessage: (message) => Message.Navigator({ message }),
-            primary: {
-              label: "Files",
-              children: [
-                Tree.view(
-                  {
-                    model: model.fileTree,
-                    nodes: model.files,
-                    label: "Workspace files",
-                    toParentMessage: (message) => Message.FileTree({ message }),
-                  },
-                  h,
-                ),
-                ...(environment === undefined ? [] : [settingsPanel(model, environment, h)]),
-              ],
-            },
-            secondary: {
-              label: "Documents",
-              showHeader: false,
-              scroll: "Contained",
-              children: [
-                Workspace.view(
-                  {
-                    model: model.workspace,
-                    toParentMessage: (message) => Message.Workspace({ message }),
-                    secondary: {
-                      label: "Working document",
-                      showHeader: false,
-                      children: [
-                        CodeEditor.view(
-                          {
-                            model: {
-                              ...model.editor,
-                              options: { ...model.editor.options, theme },
-                            },
-                            label: "Working document",
-                            toParentMessage: (message) => Message.Editor({ message }),
-                            ...(environment === undefined
-                              ? {}
-                              : {
-                                  meta: "Environment · checked by the deploy host",
-                                  highlights:
-                                    model.selectedSetting === null
-                                      ? []
-                                      : occurrences(environment, model.selectedSetting),
-                                  hover: ({ offset, document }) => {
-                                    const description = describe(analyze(document.text), offset);
-                                    return description === undefined
-                                      ? null
-                                      : {
-                                          from: description.from,
-                                          to: description.to,
-                                          content: hoverContent(description, h),
-                                        };
-                                  },
-                                }),
-                          },
-                          h,
-                        ),
-                      ],
-                    },
-                    primary: {
-                      label: "Reference",
-                      children: [
-                        h.div.class("code-demo__reference-actions").children(
-                          Button.view(
-                            {
-                              label: model.reference.options.readOnly
-                                ? "Enable reference editing"
-                                : "Make reference read only",
-                              variant: "outline",
-                              onClick: Message.ToggleReadOnly(),
-                            },
-                            h,
-                          ),
-                        ),
-                        CodeEditor.view(
-                          {
-                            model: {
-                              ...model.reference,
-                              options: { ...model.reference.options, theme },
-                            },
-                            label: "TypeScript reference",
-                            toParentMessage: (message) => Message.Reference({ message }),
-                          },
-                          h,
-                        ),
-                      ],
-                    },
-                  },
-                  h,
-                ),
-              ],
-            },
+        Workspace.view(h, {
+          model: model.navigator,
+          toParentMessage: (message) => Message.Navigator({ message }),
+          primary: {
+            label: "Files",
+            children: [
+              Tree.view(h, {
+                model: model.fileTree,
+                nodes: model.files,
+                label: "Workspace files",
+                toParentMessage: (message) => Message.FileTree({ message }),
+              }),
+              ...(environment === undefined ? [] : [settingsPanel(model, environment, h)]),
+            ],
           },
-          h,
-        ),
+          secondary: {
+            label: "Documents",
+            showHeader: false,
+            scroll: "Contained",
+            children: [
+              Workspace.view(h, {
+                model: model.workspace,
+                toParentMessage: (message) => Message.Workspace({ message }),
+                secondary: {
+                  label: "Working document",
+                  showHeader: false,
+                  children: [
+                    CodeEditor.view(
+                      {
+                        model: {
+                          ...model.editor,
+                          options: { ...model.editor.options, theme },
+                        },
+                        label: "Working document",
+                        toParentMessage: (message) => Message.Editor({ message }),
+                        ...(environment === undefined
+                          ? {}
+                          : {
+                              meta: "Environment · checked by the deploy host",
+                              highlights:
+                                model.selectedSetting === null
+                                  ? []
+                                  : occurrences(environment, model.selectedSetting),
+                              hover: ({ offset, document }) => {
+                                const description = describe(analyze(document.text), offset);
+                                return description === undefined
+                                  ? null
+                                  : {
+                                      from: description.from,
+                                      to: description.to,
+                                      content: hoverContent(description, h),
+                                    };
+                              },
+                            }),
+                      },
+                      h,
+                    ),
+                  ],
+                },
+                primary: {
+                  label: "Reference",
+                  children: [
+                    h.div.class("code-demo__reference-actions").children(
+                      Button.view(h, {
+                        label: model.reference.options.readOnly
+                          ? "Enable reference editing"
+                          : "Make reference read only",
+                        variant: "outline",
+                        onClick: Message.ToggleReadOnly(),
+                      }),
+                    ),
+                    CodeEditor.view(
+                      {
+                        model: {
+                          ...model.reference,
+                          options: { ...model.reference.options, theme },
+                        },
+                        label: "TypeScript reference",
+                        toParentMessage: (message) => Message.Reference({ message }),
+                      },
+                      h,
+                    ),
+                  ],
+                },
+              }),
+            ],
+          },
+        }),
       ),
       h.p(
         "JSON and YAML share one Effect Schema, with syntax and field errors shown as squiggles. Highlighting uses a small lexer and suggestions use document words. The environment file's highlighting, problems, hover, and suggestions come from one host language service instead. Multi-cursor editing and full international text layout remain future work.",

@@ -166,25 +166,22 @@ describe("desktop primitives", () => {
               id === "compact" ? $.evolve({ compact: isChecked }) : $.model,
           }),
         view: (h, model) =>
-          Menu.view(
-            {
-              open: true,
-              openPath: ["view"],
-              label: "Workspace menu",
-              items: [
-                {
-                  id: "view",
-                  label: "View",
-                  children: [
-                    { id: "disabled", label: "Disabled", isDisabled: true },
-                    { id: "compact", label: "Compact", kind: "checkbox", isChecked: model.compact },
-                  ],
-                },
-              ],
-              onSelect: (id, isChecked) => MenuMsg.Selected({ id, isChecked }),
-            },
-            h,
-          ),
+          Menu.view(h, {
+            open: true,
+            openPath: ["view"],
+            label: "Workspace menu",
+            items: [
+              {
+                id: "view",
+                label: "View",
+                children: [
+                  { id: "disabled", label: "Disabled", isDisabled: true },
+                  { id: "compact", label: "Compact", kind: "checkbox", isChecked: model.compact },
+                ],
+              },
+            ],
+            onSelect: (id, isChecked) => MenuMsg.Selected({ id, isChecked }),
+          }),
       });
 
       const play = yield* HtmlPlay.make(Host, {});
@@ -235,20 +232,17 @@ describe("desktop primitives", () => {
 
   it("derives button labels, execution and ARIA from a shared definition", () => {
     const html = render((h) =>
-      Button.view(
-        {
-          command: {
-            definition: {
-              id: "save",
-              label: "Save",
-              shortcut: Shortcuts.shortcut("s", "Mod"),
-            },
-            platform: "mac",
-            toMessage: () => undefined as never,
+      Button.view(h, {
+        command: {
+          definition: {
+            id: "save",
+            label: "Save",
+            shortcut: Shortcuts.shortcut("s", "Mod"),
           },
+          platform: "mac",
+          toMessage: () => undefined as never,
         },
-        h,
-      ),
+      }),
     );
     expect(attr(html, "button", "aria-keyshortcuts")).toBe("Meta+s");
     expect(text(html, "button")).toContain("Save");

@@ -25,8 +25,8 @@ export type ViewConfig<Message> = StyledConfig<Message> &
   }>;
 
 export const view = <Message>(
-  config: ViewConfig<Message>,
   h: Html.H<Message>,
+  config: ViewConfig<Message>,
 ): View.Content<Message> => {
   const currentIndex = config.steps.findIndex((step) => step.id === config.currentStepId);
   if (currentIndex < 0 && config.steps.length > 0)
@@ -50,9 +50,9 @@ export const view = <Message>(
               (index < currentIndex ? "complete" : index === currentIndex ? "current" : "upcoming");
             const marker =
               status === "complete"
-                ? Icon.view({ icon: Check, size: 14 }, h)
+                ? Icon.view(h, { icon: Check, size: 14 })
                 : status === "error"
-                  ? Icon.view({ icon: TriangleAlert, size: 14 }, h)
+                  ? Icon.view(h, { icon: TriangleAlert, size: 14 })
                   : String(index + 1);
             const copy = [
               h.span.pipe(applySx(styles.stepLabel)).children(step.label),

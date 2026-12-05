@@ -60,7 +60,7 @@ const checkbox = <Message>(
     .children(
       ...(state === "None"
         ? []
-        : [Icon.view({ icon: state === "Some" ? Minus : Check, size: 12, strokeWidth: 2.75 }, h)]),
+        : [Icon.view(h, { icon: state === "Some" ? Minus : Check, size: 12, strokeWidth: 2.75 })]),
     );
 
 export const view = <Row, Message>(
@@ -165,19 +165,16 @@ export const view = <Row, Message>(
                           .class("fk-data-table__sort-icon")
                           .attr("aria-hidden", "true")
                           .children(
-                            Icon.view(
-                              {
-                                icon:
-                                  direction === "Ascending"
-                                    ? ArrowUp
-                                    : direction === "Descending"
-                                      ? ArrowDown
-                                      : ChevronsUpDown,
-                                size: 13,
-                                strokeWidth: 2.1,
-                              },
-                              h,
-                            ),
+                            Icon.view(h, {
+                              icon:
+                                direction === "Ascending"
+                                  ? ArrowUp
+                                  : direction === "Descending"
+                                    ? ArrowDown
+                                    : ChevronsUpDown,
+                              size: 13,
+                              strokeWidth: 2.1,
+                            }),
                           ),
                       )
                   : h.div.class("fk-data-table__header-label").children(content),
@@ -198,7 +195,7 @@ export const view = <Row, Message>(
                         h.td
                           .class("fk-data-table__selection-cell")
                           .style({ left: "0px" })
-                          .children(Skeleton.view({ width: "16px", height: "16px" }, h)),
+                          .children(Skeleton.view(h, { width: "16px", height: "16px" })),
                       ]
                     : []),
                   ...columns.map((column) =>
@@ -206,10 +203,11 @@ export const view = <Row, Message>(
                       .pipe(applyPin(column, "body"))
                       .attr("data-cell-column-id", column.definition.id)
                       .children(
-                        Skeleton.view(
-                          { shape: "text", width: "min(75%, 140px)", height: "10px" },
-                          h,
-                        ),
+                        Skeleton.view(h, {
+                          shape: "text",
+                          width: "min(75%, 140px)",
+                          height: "10px",
+                        }),
                       ),
                   ),
                 ),
