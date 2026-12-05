@@ -227,6 +227,7 @@ export default defineConfig({
     join(consumerDirectory, "src", "main.ts"),
     `import "@foldworks/ui/layers.css";
 import "@foldworks/ui/base.css";
+import "@foldworks/ui/styles.css";
 import "@foldworks/ui/themes/shadcn.css";
 import "@foldworks/editor/styles.css";
 import "@foldworks/code-editor/styles.css";

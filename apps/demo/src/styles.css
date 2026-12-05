@@ -1,6 +1,7 @@
 @import "@foldworks/diagram/styles.css";
 @import "@foldworks/editor/styles.css";
 @import "@foldworks/ui/base.css";
+@import "@foldworks/ui/styles.css";
 @import "@foldworks/ui/themes/shadcn.css";
 @import "@foldworks/ui/themes/blueprint.css";
 @import "@foldworks/ui/themes/office.css";

@@ -85,6 +85,9 @@ importers:
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)(vitest@5.1.2(@types/node@24.13.3)(vite@8.2.2(@types/node@24.13.3)(esbuild@0.27.7)(yaml@2.9.1)))
+      '@stylexjs/unplugin':
+        specifier: 'catalog:'
+        version: 0.19.0(unplugin@2.3.11)
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

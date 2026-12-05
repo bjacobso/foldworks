@@ -29,6 +29,15 @@ const dynamicStyle = Symbol("foldworks-stylex-test-dynamic");
 const isDynamicStyle = (value: unknown): value is DynamicStyle & { [dynamicStyle]: true } =>
   typeof value === "object" && value !== null && dynamicStyle in value;
 
+const isCompiledStyle = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && "$$css" in value;
+
+const isInlineVars = (value: unknown): value is Readonly<Record<string, string | number>> => {
+  if (typeof value !== "object" || value === null || "$$css" in value) return false;
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every((key) => key.startsWith("--"));
+};
+
 const inlineValues = (declarations: unknown): Record<string, string | number> => {
   if (typeof declarations !== "object" || declarations === null) return {};
   const values: Record<string, string | number> = {};
@@ -73,6 +82,14 @@ const collect = (
     } else if (isDynamicStyle(entry)) {
       classNames.push(entry.className);
       Object.assign(style, entry.style);
+    } else if (isCompiledStyle(entry)) {
+      for (const [key, value] of Object.entries(entry)) {
+        if (key !== "$$css" && typeof value === "string" && value !== "") {
+          classNames.push(value);
+        }
+      }
+    } else if (isInlineVars(entry)) {
+      Object.assign(style, entry);
     }
   }
 };
